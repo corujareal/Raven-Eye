@@ -2,13 +2,7 @@
 
 # RAVEN EYE // 6.6.6
 
-<pre>
-        .-.
-   ____/ o \___
-   \    ___   /
-    \__/   \_/
-       RAVEN
-</pre>
+<img src="assets/banner.svg" alt="RAVEN EYE" width="880">
 
 **I SEE YOU.**
 
@@ -21,9 +15,13 @@ Plataforma modular de reconhecimento e auditoria de segurança web.
 
 [Instalação](#execução) · [Scanner](#scanner-de-vulnerabilidades) · [CLI](#cli-unificada) · [Relatórios](#exportação-de-relatórios) · [Arquitetura](#estrutura-organizada)
 
+[Português](#documentação-em-português) · [English](#english-guide)
+
 </div>
 
 ---
+
+## Documentação em português
 
 ## 01 // Visão geral
 
@@ -347,3 +345,41 @@ pyproject.toml               # metadados/deps para `pip install .` e config de t
 ```
 
 O diretório `reports/PDF/` é criado/preservado para acesso rápido aos PDFs gerados; nenhum PDF de runtime é empacotado no release.
+
+---
+
+## English guide
+
+RavenEye 6.6.6 is a modular web security assessment and reconnaissance framework. It combines discovery, web crawling, evidence-based vulnerability assessment, optional external intelligence providers, local SQLite persistence and reporting. It is intended for authorized assessments and lab environments.
+
+### Installation and first run
+
+Requirements: Python 3.10 or newer, below 3.15, and a supported Linux/Unix environment. The installer installs the user-space runtime and may request permission for browser dependencies. Android/Termux uses static crawling only; headless rendering is optional and depends on platform support.
+
+```bash
+git clone https://github.com/corujareal/Raven-Eye.git
+cd Raven-Eye
+./installer/install.sh --dry-run
+./installer/install.sh
+raven --help
+raven doctor
+raven
+```
+
+The installer provides the `raven` command; running it without arguments opens the interactive menu. Use `raven <command> -h` for command-specific help. A local virtual environment is also supported via `pip install .` and the `RavenEye.py` launcher. Uninstall with `sh installer/uninstall.sh`; user-generated logs, configuration, databases and reports are not deleted automatically.
+
+| Module | Purpose |
+| --- | --- |
+| Crawler | Maps web applications; static and optional browser-based modes |
+| Scanner | Records evidence, severity, confidence and remediation; distinguishes candidate findings |
+| Integrations | Optional configured intelligence-provider enrichment |
+| CVE correlation | Matches identified product versions against a configured local CVE database |
+| Database | Stores findings, fingerprints and cache locally |
+| Reports | TXT, JSON, HTML, Markdown, CSV and PDF |
+| Doctor | Local runtime and dependency diagnostics |
+
+### Architecture and safeguards
+
+The `raveneye/` package contains the newer modular asynchronous engine; `raveneye_pkg/` provides legacy compatibility. The default legacy crawler remains available while the asynchronous engine is being validated. Browser rendering is optional and scope-restricted. A failed browser setup does not invalidate the static runtime. Scanner operations require explicit target confirmation, and heuristic findings are not proof of exploitation.
+
+Use only on systems you own or are explicitly authorized to assess. Store API keys in environment variables rather than relying on Base64-obfuscated configuration, keep outputs private, and review findings before drawing conclusions. See the Portuguese reference above and [development history](docs/DEVELOPMENT_HISTORY.md) for detailed implementation notes.
