@@ -1,27 +1,31 @@
 <div align="center">
 
-# RAVEN EYE // 6.6.6
-
 <img src="assets/banner.svg" alt="RAVEN EYE" width="880">
+
+# RAVEN EYE // 6.6.6
 
 **I SEE YOU.**
 
-![Version](https://img.shields.io/badge/version-6.6.6-C40233?style=flat-square)
-![Python](https://img.shields.io/badge/Python-3.10%2B-101010?style=flat-square&logo=python&logoColor=C40233)
-![Linux](https://img.shields.io/badge/Linux-101010?style=flat-square&logo=linux&logoColor=C40233)
-![Termux](https://img.shields.io/badge/Termux-static%20mode-C40233?style=flat-square)
+![Version](https://img.shields.io/badge/version-6.6.6-C40233?style=for-the-badge)
+![Python](https://img.shields.io/badge/Python-3.10%2B-101010?style=for-the-badge&logo=python&logoColor=EF365B)
+![Linux](https://img.shields.io/badge/Linux-101010?style=for-the-badge&logo=linux&logoColor=EF365B)
+![Termux](https://img.shields.io/badge/Termux-static%20mode-C40233?style=for-the-badge)
 
 Plataforma modular de reconhecimento e auditoria de segurança web.
 
 [Instalação](#execução) · [Scanner](#scanner-de-vulnerabilidades) · [CLI](#cli-unificada) · [Relatórios](#exportação-de-relatórios) · [Arquitetura](#estrutura-organizada)
 
-[Português](#documentação-em-português) · [English](#english-guide)
+[![PORTUGUÊS](https://img.shields.io/badge/PORTUGU%C3%8AS-C40233?style=for-the-badge&labelColor=101014)](#documentação-em-português) [![ENGLISH](https://img.shields.io/badge/ENGLISH-C40233?style=for-the-badge&labelColor=101014)](#english-guide) [![PROFILE](https://img.shields.io/badge/PROFILE-C40233?style=for-the-badge&labelColor=101014)](https://github.com/corujareal)
 
 </div>
+
+> **WEB SECURITY** — Modular web assessment and reconnaissance / Auditoria web e reconhecimento autorizado.
 
 ---
 
 ## Documentação em português
+
+![Português — documentação](assets/section-pt.svg)
 
 ## 01 // Visão geral
 
@@ -350,6 +354,8 @@ O diretório `reports/PDF/` é criado/preservado para acesso rápido aos PDFs ge
 
 ## English guide
 
+![English — documentation](assets/section-en.svg)
+
 RavenEye 6.6.6 is a modular web security assessment and reconnaissance framework. It combines discovery, web crawling, evidence-based vulnerability assessment, optional external intelligence providers, local SQLite persistence and reporting. It is intended for authorized assessments and lab environments.
 
 ### Installation and first run
@@ -383,3 +389,11 @@ The installer provides the `raven` command; running it without arguments opens t
 The `raveneye/` package contains the newer modular asynchronous engine; `raveneye_pkg/` provides legacy compatibility. The default legacy crawler remains available while the asynchronous engine is being validated. Browser rendering is optional and scope-restricted. A failed browser setup does not invalidate the static runtime. Scanner operations require explicit target confirmation, and heuristic findings are not proof of exploitation.
 
 Use only on systems you own or are explicitly authorized to assess. Store API keys in environment variables rather than relying on Base64-obfuscated configuration, keep outputs private, and review findings before drawing conclusions. See the Portuguese reference above and [development history](docs/DEVELOPMENT_HISTORY.md) for detailed implementation notes.
+
+<div align="center">
+
+[![Coruja — Observe. Understand. Adapt.](assets/footer.svg)](https://github.com/corujareal)
+
+[Back to top / Voltar ao início](#readme)
+
+</div>
