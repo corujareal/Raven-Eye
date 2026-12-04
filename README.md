@@ -1,4 +1,48 @@
-# RavenEye v6.6.6 — I see you
+<div align="center">
+
+# RAVEN EYE // 6.6.6
+
+<pre>
+        .-.
+   ____/ o \___
+   \    ___   /
+    \__/   \_/
+       RAVEN
+</pre>
+
+**I SEE YOU.**
+
+![Version](https://img.shields.io/badge/version-6.6.6-C40233?style=flat-square)
+![Python](https://img.shields.io/badge/Python-3.10%2B-101010?style=flat-square&logo=python&logoColor=C40233)
+![Linux](https://img.shields.io/badge/Linux-101010?style=flat-square&logo=linux&logoColor=C40233)
+![Termux](https://img.shields.io/badge/Termux-static%20mode-C40233?style=flat-square)
+
+Plataforma modular de reconhecimento e auditoria de segurança web.
+
+[Instalação](#execução) · [Scanner](#scanner-de-vulnerabilidades) · [CLI](#cli-unificada) · [Relatórios](#exportação-de-relatórios) · [Arquitetura](#estrutura-organizada)
+
+</div>
+
+---
+
+## 01 // Visão geral
+
+O RavenEye reúne descoberta de ativos, crawling, análise de segurança, persistência local e relatórios em uma interface de terminal. O projeto mantém uma engine assíncrona em evolução e uma camada legada para compatibilidade.
+
+| Componente | Finalidade |
+| --- | --- |
+| Crawler | Descoberta e mapeamento de aplicações web |
+| Scanner | Avaliação de indícios e evidências de vulnerabilidades |
+| Integrações | Enriquecimento por fontes externas configuradas |
+| Database | Persistência local SQLite |
+| Reports | Exportação TXT, JSON, HTML, Markdown, CSV e PDF |
+| Doctor | Diagnóstico local do runtime |
+
+**Requisitos declarados:** Python >= 3.10 e < 3.15. A disponibilidade dos navegadores depende da plataforma; Termux utiliza modo estático.
+
+> Uso restrito a laboratórios próprios e avaliações expressamente autorizadas. Resultados heurísticos não equivalem a vulnerabilidades confirmadas.
+
+---
 
 ## Execução
 
