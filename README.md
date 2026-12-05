@@ -6,16 +6,16 @@
 
 **I SEE YOU.**
 
-![Version](https://img.shields.io/badge/version-6.6.6-C40233?style=for-the-badge)
-![Python](https://img.shields.io/badge/Python-3.10%2B-101010?style=for-the-badge&logo=python&logoColor=EF365B)
-![Linux](https://img.shields.io/badge/Linux-101010?style=for-the-badge&logo=linux&logoColor=EF365B)
-![Termux](https://img.shields.io/badge/Termux-static%20mode-C40233?style=for-the-badge)
+![Version](assets/hud-tech-version.svg)
+![Python](assets/hud-tech-python.svg)
+![Linux](assets/hud-tech-linux.svg)
+![Termux](assets/hud-tech-termux.svg)
 
 Plataforma modular de reconhecimento e auditoria de segurança web.
 
 [Instalação](#execução) · [Scanner](#scanner-de-vulnerabilidades) · [CLI](#cli-unificada) · [Relatórios](#exportação-de-relatórios) · [Arquitetura](#estrutura-organizada)
 
-[![PORTUGUÊS](https://img.shields.io/badge/PORTUGU%C3%8AS-C40233?style=for-the-badge&labelColor=101014)](#documentação-em-português) [![ENGLISH](https://img.shields.io/badge/ENGLISH-C40233?style=for-the-badge&labelColor=101014)](#english-guide) [![PROFILE](https://img.shields.io/badge/PROFILE-C40233?style=for-the-badge&labelColor=101014)](https://github.com/corujareal)
+[![PORTUGUÊS](assets/hud-nav-pt.svg)](#documentação-em-português) [![ENGLISH](assets/hud-nav-en.svg)](#english-guide) [![PROFILE](assets/hud-nav-profile.svg)](https://github.com/corujareal)
 
 </div>
 
@@ -28,6 +28,8 @@ Plataforma modular de reconhecimento e auditoria de segurança web.
 ![Português — documentação](assets/section-pt.svg)
 
 ## 01 // Visão geral
+
+![VISÃO GERAL](assets/hud-section-01.svg)
 
 O RavenEye reúne descoberta de ativos, crawling, análise de segurança, persistência local e relatórios em uma interface de terminal. O projeto mantém uma engine assíncrona em evolução e uma camada legada para compatibilidade.
 
@@ -47,6 +49,8 @@ O RavenEye reúne descoberta de ativos, crawling, análise de segurança, persis
 ---
 
 ## Execução
+
+![EXECUÇÃO](assets/hud-section-02.svg)
 
 ### Instalação completa em Linux (com `sudo raven` já pronto ao final)
 
@@ -157,6 +161,8 @@ instalação anterior.
 
 ## Dependências
 
+![DEPENDÊNCIAS](assets/hud-section-03.svg)
+
 Não há mais `requirements*.txt`. `pyproject.toml` declara as dependências para
 `pip install .`; o instalador autônomo mantém as listas `CORE_DEPS`,
 `FULL_DEPS`, `PROTOCOL_DEPS` e `TEST_DEPS`, pois precisa funcionar sem Poetry.
@@ -167,6 +173,8 @@ runtime (por exemplo, `Pillow` → `PIL`). Assim, uma dependência nova precisa 
 declarada, instalada, verificada e diagnosticada antes de entrar no projeto.
 
 ## API / integrações
+
+![API / INTEGRAÇÕES](assets/hud-section-04.svg)
 - Shodan: https://developer.shodan.io/api
 - VirusTotal: https://docs.virustotal.com/reference/overview
 - Google Programmable Search / Custom Search JSON API: https://developers.google.com/custom-search/v1/overview
@@ -188,6 +196,8 @@ The CLI loads the nearest `.env` from its working directory or a parent folder;
 already exported environment variables take precedence.
 
 ## Scanner de vulnerabilidades
+
+![SCANNER DE VULNERABILIDADES](assets/hud-section-05.svg)
 O scanner é um módulo independente do crawler e do NUKE/C4. Ele usa evidência, baseline, confidence e deduplicação. Indícios não confirmados permanecem como candidatos e não são apresentados como exploração comprovada.
 
 Antes de cada execução, a interface pede confirmação explícita para o Scanner;
@@ -205,18 +215,26 @@ normalizado (`product`, `version`, `cve`) ou uma exportação JSON do NVD; o Rav
 não baixa feeds nem executa exploits automaticamente.
 
 ## Banco
+
+![BANCO](assets/hud-section-06.svg)
 O SQLite é inicializado automaticamente. Ele armazena cache, fingerprints, CVEs, scans e findings. Chaves API configuradas pelo menu são ofuscadas em Base64 no arquivo JSON, não criptografadas; prefira variáveis de ambiente e proteja o arquivo de configuração.
 
 ## Relatórios
+
+![RELATÓRIOS](assets/hud-section-07.svg)
 Os relatórios de scan contêm somente resultados, evidências redigidas, impacto, severidade, confiança e remediação. Notas de desenvolvimento ficam consolidadas em `docs/DEVELOPMENT_HISTORY.md` e não são misturadas aos relatórios.
 
 ## Identidade
+
+![IDENTIDADE](assets/hud-section-08.svg)
 Versão: **6.6.6**
 
 Lema: **I see you**
 
 
 ## CLI unificada
+
+![CLI UNIFICADA](assets/hud-section-09.svg)
 
 A entrada recomendada, uma vez instalado, é `raven` — um único comando, no
 estilo `nmap`: sem argumentos abre o menu interativo, com um comando/URL roda
@@ -260,6 +278,8 @@ Ciclo de manutenção: **verificar → forçar em ambiente controlado → encont
 
 ## Diagnóstico local
 
+![DIAGNÓSTICO LOCAL](assets/hud-section-10.svg)
+
 Use o comando `doctor` para verificar o ambiente sem fazer requisições de rede:
 
 ```bash
@@ -274,6 +294,8 @@ Firefox e WebKit aparecem como engines opcionais.
 
 ## Exportação de relatórios
 
+![EXPORTAÇÃO DE RELATÓRIOS](assets/hud-section-11.svg)
+
 O RavenEye 6.6.6 suporta relatórios TXT, JSON, HTML, Markdown, CSV e **PDF**. O PDF é gerado localmente, sem CDN ou serviço externo, com uma identidade visual de túnel VPN em azul-marinho e ciano. O resumo separa findings `CONFIRMED`, `PROBABLE` e `POSSIBLE`, e pode incluir as respostas filtradas do SearXNG e o estado das integrações de API. Imagens locais já anexadas ao resultado também podem ser incorporadas.
 
 Cada execução integrada gera `<base>_events.jsonl`, um log estruturado versionado com métricas do crawler, URLs de JavaScript e endpoints com valores de query removidos, estado de APIs, respostas automatizadas em escopo e findings classificados. Correspondências antigas por nome de caminho aparecem como indícios não verificados, fora da contagem de vulnerabilidades. Padrões de segredo em JavaScript registram tipo e arquivo; o valor detectado é ocultado em TXT, CSV, JSON e PDF. O arquivo é escrito atomicamente antes dos exportadores e recebe permissão privada quando o sistema oferece modos POSIX. Consultas de dorks, corpos de resposta e credenciais não são gravados; evidências do scanner ficam limitadas a hashes e metadados HTTP. O arquivo fica disponível no Leitor de Logs em “Eventos do scan — JSONL”. Veja [docs/scan-event-log-v1.md](docs/scan-event-log-v1.md).
@@ -286,6 +308,8 @@ Dependências PDF: `reportlab` e `Pillow` — instaladas como parte obrigatória
 
 ## Exportação do Leitor de Logs
 
+![EXPORTAÇÃO DO LEITOR DE LOGS](assets/hud-section-12.svg)
+
 Ao digitar `export` no leitor de logs, o RavenEye apresenta os formatos disponíveis:
 
 - CSV (`.csv`)
@@ -297,6 +321,8 @@ O PDF é validado após a geração e a extensão correta é adicionada automati
 
 ## Compatibilidade Android
 
+![COMPATIBILIDADE ANDROID](assets/hud-section-13.svg)
+
 Android/Termux não está entre os sistemas oficialmente suportados pelo
 Playwright Python. O instalador pula o browser e tenta preparar o runtime base;
 em Linux/Unix sem browser compatível, o modo estático também continua disponível.
@@ -307,6 +333,8 @@ Chromium headless não iniciar, ele informa a limitação e mantém o modo está
 
 ## Linux com pacman (Archcraft/Arch Linux)
 
+![LINUX COM PACMAN (ARCHCRAFT/ARCH LINUX)](assets/hud-section-14.svg)
+
 Em distribuições Arch, o instalador instala o Chromium com `pacman` (que resolve
 suas dependências nativas), sem usar o fallback `apt-get` do Playwright. O crawler
 aponta Playwright para o Chromium nativo; assim evita os ABIs Ubuntu exigidos
@@ -315,10 +343,14 @@ instalador mostra o diagnóstico local e mantém o crawler estático disponível
 
 ## Verificação local do runtime
 
+![VERIFICAÇÃO LOCAL DO RUNTIME](assets/hud-section-15.svg)
+
 Rode `python3 scripts/termux_smoke.py` para conferir dependências e capacidades.
 O comando faz apenas checagens locais e não realiza requisições de rede.
 
 ## Arquitetura durante a transição
+
+![ARQUITETURA DURANTE A TRANSIÇÃO](assets/hud-section-16.svg)
 
 `raveneye/` contém os módulos novos e assíncronos. `raveneye_pkg/` é mantido temporariamente como camada legada para backward compatibility. A presença de APIs síncronas nessa camada legada não significa que elas sejam usadas pelos módulos novos; a migração é incremental e cada remoção exige regressão verde.
 
@@ -326,6 +358,8 @@ O comando faz apenas checagens locais e não realiza requisições de rede.
 ---
 
 ## Estrutura organizada
+
+![ESTRUTURA ORGANIZADA](assets/hud-section-17.svg)
 
 ```text
 RavenEye.py                 # launcher principal (também é o que 'raven' executa)
