@@ -5,6 +5,8 @@ __pycache__/
 .ruff_cache/
 .coverage
 .env
+.env.*
+!.env.example
 raven_eye_config.json
 .venv/
 venv/
@@ -16,3 +18,17 @@ reports/PDF/INDEX.txt
 .raveneye_trash/
 output/
 raveneye_audit_log.txt
+
+# Local test and build artifacts
+htmlcov/
+*.egg-info/
+/build/
+/dist/
+*.log
+.DS_Store
+Thumbs.db
+*.swp
+*~
+data/*.db-*
+data/*.sqlite-*
+data/*.sqlite3-*
