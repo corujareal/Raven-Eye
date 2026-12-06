@@ -424,6 +424,20 @@ The `raveneye/` package contains the newer modular asynchronous engine; `raveney
 
 Use only on systems you own or are explicitly authorized to assess. Store API keys in environment variables rather than relying on Base64-obfuscated configuration, keep outputs private, and review findings before drawing conclusions. See the Portuguese reference above and [development history](docs/DEVELOPMENT_HISTORY.md) for detailed implementation notes.
 
+---
+
+<div align="center">
+
+**SUPPORT // DEVELOPMENT**
+
+Apoie voluntariamente o desenvolvimento e a manutenção deste projeto. / Voluntarily support the development and maintenance of this project.
+
+[![LivePix — Support Development](https://img.shields.io/badge/LIVEPIX-SUPPORT_DEVELOPMENT-C40233?style=for-the-badge&labelColor=101014)](https://livepix.gg/corujareal)
+
+</div>
+
+---
+
 <div align="center">
 
 [![Coruja — Observe. Understand. Adapt.](assets/footer.svg)](https://github.com/corujareal)
