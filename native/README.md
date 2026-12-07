@@ -7,13 +7,25 @@ operation, scanner or crawler is implemented by the native extension.
 To experiment in an isolated development virtual environment with Rust and
 Maturin installed:
 
-    maturin develop --manifest-path native/Cargo.toml
+    maturin develop --manifest-path native/Cargo.toml --locked
     python -m pytest tests/core/test_v7_local_data.py
 
-No installer or end-user dependency on Cargo is introduced. Before shipping
-native wheels, pin and audit dependencies, generate the Cargo lockfile, verify
-platform support (including Termux), and benchmark against the Python fallback.
-No speedup is claimed until measured.
+No installer or end-user dependency on Cargo is introduced. This standalone
+crate has its own committed native/Cargo.lock (no parent workspace).
+Build wheels explicitly with the lockfile:
+    
+    cargo fetch --locked --manifest-path native/Cargo.toml
+    maturin build --manifest-path native/Cargo.toml --locked --offline --release
+    cargo audit --file native/Cargo.lock --deny warnings
+
+CI pins Maturin 1.16.0, fetches the locked crates before building offline in
+fresh Cargo cache/target directories, checks the lockfile is unchanged, and
+audits the entire lockfile with pinned cargo-audit 0.22.2 (no ignored advisories).
+The Poetry Python wheel remains Python-only. Updating dependencies is an
+explicit maintenance operation; review the lockfile diff and rerun audit,
+build and parity tests. Locked dependency versions are not proof of
+byte-for-byte reproducible binaries. Platform validation including Termux
+remains separate.
 
 
 ## Repeatable local benchmark

@@ -149,3 +149,20 @@ remain separately scoped. See docs/LOCAL_DATA.md for cache inventory,
 retention and manual cleanup. Synthetic storage regressions added to
 selected and full isolated CI. New results pending. No new automatic
 purge or offensive feature changes.
+
+## Native dependency lock and audit
+
+Baseline ba650e8 generated a fresh 20-dependency resolution in each native
+build. Bootstrap commit 4752760 generated the actual standalone native
+Cargo.lock with Cargo 1.100.1 in [run 47911383900](https://github.com/corujareal/Raven-Eye/actions/runs/47911383900/job/146949468042)
+on 2026-12-07 UTC. SHA256 reported by generator:
+3e403002c8fff5dc81babaddb57951292565e75d6146fd449eef09619455cf91.
+One direct dependency (PyO3 0.23.5), 19 transitive dependencies from crates.io;
+no new runtime features or Rust source changes. The lockfile uses registry
+checksums; CI enforces locked resolution, offline compilation after fetching,
+and an unchanged tracked lockfile. Maturin 1.16.0 and cargo-audit 0.22.2 pinned.
+Rust audit fails on vulnerabilities or warnings; no advisory exemptions.
+Temporary generation workflow removed after extracting its output. Native
+target build artifacts excluded from local source archives and installer
+copy; Cargo.lock remains included. Audit/build results pending at this
+revision. No byte-for-byte reproducibility or platform certification claimed.

@@ -638,7 +638,7 @@ fi
 TAR_HELP=$(tar --help 2>/dev/null || true)
 if case "$TAR_HELP" in *--warning*) true ;; *) false ;; esac; then
   tar --warning=no-timestamp -C "$ROOT" \
-    --exclude='./.git' --exclude='./venv' --exclude='./.venv' --exclude='./__pycache__' \
+    --exclude='./.git' --exclude='./native/target' --exclude='./venv' --exclude='./.venv' --exclude='./__pycache__' \
     --exclude='./.pytest_cache' --exclude='./output' --exclude='./data' \
     --exclude='./reports' --exclude='.env' --exclude='./raven_eye_config.json' \
     --exclude='*.log' --exclude='*.log.*' --exclude='./RavenEye_dorks_*.txt' \
@@ -649,7 +649,7 @@ if case "$TAR_HELP" in *--warning*) true ;; *) false ;; esac; then
     }
 else
   tar -C "$ROOT" \
-    --exclude='./.git' --exclude='./venv' --exclude='./.venv' --exclude='./__pycache__' \
+    --exclude='./.git' --exclude='./native/target' --exclude='./venv' --exclude='./.venv' --exclude='./__pycache__' \
     --exclude='./.pytest_cache' --exclude='./output' --exclude='./data' \
     --exclude='./reports' --exclude='.env' --exclude='./raven_eye_config.json' \
     --exclude='*.log' --exclude='*.log.*' --exclude='./RavenEye_dorks_*.txt' \
