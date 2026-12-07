@@ -166,3 +166,24 @@ Temporary generation workflow removed after extracting its output. Native
 target build artifacts excluded from local source archives and installer
 copy; Cargo.lock remains included. Audit/build results pending at this
 revision. No byte-for-byte reproducibility or platform certification claimed.
+
+
+### RustSec findings and narrow remediation
+
+Actual audit at 8c5c256 on 2026-12-07 20:30:13 UTC using cargo-audit
+0.22.2 loaded 1627 advisories and scanned 21 entries, failing with
+RUSTSEC-2026-0177 (PyO3 closure Sync bound; fixed >=0.29.0) and
+RUSTSEC-2025-0020 (PyString conversion buffer overflow; fixed >=0.24.1).
+Evidence: https://github.com/corujareal/Raven-Eye/actions/runs/47911676134/job/146950524145.
+The sanitizer does not directly invoke these named APIs; reachability
+is not established, but the dependency gate remains mandatory.
+Updated only PyO3's manifest requirement from 0.23 to 0.29.
+The temporary resolver job reported 0.29.3, despite the command requesting
+--precise 0.29.0; retain the actual emitted lock rather than claiming
+0.29.0 or manually fabricating the resolution. Verify it independently
+through cargo fetch/build --locked and RustSec audit.
+Resolver: https://github.com/corujareal/Raven-Eye/actions/runs/47912315061/job/146952807824.
+New lock: 14 external crates (1 direct, 13 transitive), 6 fewer than the
+previous lock. SHA256: edacb10eef482b537af18d424b2e4e26b8d75f2be499eb6ccde39b591e8cfdbd.
+No advisory ignores, no Rust sanitizer source change. Fresh CI pending;
+do not infer a successful audit or build from the previous revision.
