@@ -10,6 +10,7 @@ import tempfile
 import stat
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit, parse_qsl
 from raveneye.core.json_safety import loads as strict_json_loads
 from raveneye.core import credential_vault
 from raveneye_pkg.terminal import Fore, Style
@@ -63,6 +64,70 @@ _SECRET_FIELDS = {name for field, decoded, _env in _API_KEY_SPECS.values()
 
 def _has_legacy_keys(config: dict) -> bool:
     return any(config.get(name) for name in _SECRET_FIELDS)
+
+
+_URL_SETTINGS = {
+    "proxy": {"http", "https", "socks4", "socks4a", "socks5", "socks5h"},
+    "searxng_url": {"http", "https"},
+}
+_AUTH_QUERY_NAMES = {
+    "user", "username", "userid", "login", "password", "passwd", "pwd",
+    "pass", "apikey", "key", "accesskey", "secretkey", "token", "accesstoken",
+    "refreshtoken", "idtoken", "authtoken", "bearer", "authorization",
+    "proxyauthorization", "auth", "authentication", "secret", "clientsecret",
+    "clientid", "credential", "credentials", "cookie", "session", "sessionid",
+    "signature", "sig", "xapikey", "jwt", "oauth", "oauth2", "oauth_token",
+    "code", "assertion", "privatekey", "proxypassword", "proxyuser",
+}
+
+
+def _url_setting_safe(field: str, value: object) -> bool:
+    """Persistence-only policy. Never return or include the URL in diagnostics."""
+    if not isinstance(value, str):
+        return False
+    if not value:
+        return True
+    # urlsplit removes some whitespace/control characters silently. Refuse
+    # ambiguous input rather than persisting a different interpretation.
+    if any(c.isspace() or ord(c) < 32 or 127 <= ord(c) <= 159 for c in value):
+        return False
+    if "\\" in value or re.search(r"%(?![0-9A-Fa-f]{2})", value):
+        return False
+    try:
+        parts = urlsplit(value)
+        if parts.scheme.lower() not in _URL_SETTINGS[field] or not parts.hostname:
+            return False
+        if not parts.netloc or "@" in parts.netloc or "%" in parts.netloc:
+            return False
+        if parts.username is not None or parts.password is not None:
+            return False
+        # Force validation of the port; reject ambiguous empty port syntax.
+        port = parts.port
+        if parts.netloc.endswith(":") or port == 0:
+            return False
+        if not re.fullmatch(r"[A-Za-z0-9_.:\-\[\]]+", parts.netloc):
+            return False
+        # Fragments and alternate query delimiters are ambiguous for
+        # authentication. Do not silently strip or rewrite any component.
+        if "#" in value or ";" in parts.query:
+            return False
+        for key, _ in parse_qsl(parts.query, keep_blank_values=True,
+                                strict_parsing=True, errors="strict", max_num_fields=256):
+            if not re.fullmatch(r"[A-Za-z0-9_.~-]+", key):
+                return False
+            normalized = re.sub(r"[^a-z0-9]", "", key.casefold())
+            if (normalized in _AUTH_QUERY_NAMES or
+                    normalized.endswith(("apikey", "token", "password", "passwd",
+                                         "secret", "signature", "credential", "authorization"))):
+                return False
+    except (ValueError, UnicodeError):
+        return False
+    return True
+
+
+def _unsafe_url_settings(config: dict) -> bool:
+    return any(field in config and not _url_setting_safe(field, config[field])
+               for field in _URL_SETTINGS)
 
 
 def get_api_key(provider: str) -> str:
@@ -170,6 +235,8 @@ def load_config() -> dict:
                 loaded = strict_json_loads(f.read())
             if not isinstance(loaded, dict):
                 raise ValueError("Config must contain a JSON object")
+            if _unsafe_url_settings(loaded):
+                print("[WARN] URL de proxy/SearXNG inválida ou potencialmente sensível no JSON antigo; arquivo preservado. Remova os dados manualmente (docs/LOCAL_DATA.md).", file=sys.stderr)
             if _has_legacy_keys(loaded):
                 print("[WARN] Configuração contém credenciais antigas; arquivo preservado. Veja docs/LOCAL_DATA.md para migração manual.", file=sys.stderr)
             for key, value in loaded.items():
@@ -218,9 +285,12 @@ def save_config(cfg: dict) -> bool:
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                 raise OSError("Refusing unsafe configuration")
             existing = strict_json_loads(destination.read_text(encoding="utf-8"))
-            if not isinstance(existing, dict) or _has_legacy_keys(existing):
+            if not isinstance(existing, dict) or _has_legacy_keys(existing) or _unsafe_url_settings(existing):
                 print("[WARN] Configuração antiga preservada; salvamento bloqueado. Veja docs/LOCAL_DATA.md.", file=sys.stderr)
                 return False
+        if _unsafe_url_settings(out):
+            print("[WARN] Salvamento bloqueado: URL de proxy/SearXNG inválida ou potencialmente sensível. Use uma URL sem credenciais; veja docs/LOCAL_DATA.md.", file=sys.stderr)
+            return False
         fd, temp_name = tempfile.mkstemp(prefix=".raveneye-config-", dir=destination.parent)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(out, f, indent=2, ensure_ascii=False, allow_nan=False)

@@ -101,9 +101,8 @@ redaction/deletion or migration of real credentials.
 
 Residual limitations: old files and backups intentionally retain their
 contents; do not share them. Raw PDF-to-PDF copy preserves source bytes,
-not a sanitized export. Proxy/SearXNG settings can still contain secrets
-in private settings JSON if supplied in the URL; avoid credential-bearing
-URLs and use trusted external configuration. Free text, multiline
+not a sanitized export. Historical proxy/SearXNG settings may contain credentials; see the
+persistence-only policy below. Free text, multiline
 unlabeled records, credentials in arbitrary URL paths, unknown custom
 fields, and secrets in file names are not reliably identified. Separate
 Nmap/search-specific report text, direct PDF renderer exceptions, external
@@ -112,3 +111,36 @@ Existing vendor/browser backup directories inherit their old permissions;
 source backups now have a private enclosing directory, not encryption.
 No real vault, privileged Linux installation or native Termux test in
 this pass. The tests use synthetic values and temporary files.
+
+
+## Proxy and SearXNG URL persistence
+
+The shared legacy save_config writer handles menu configuration, API-menu
+save, and exit-time saves; CLI proxy overrides also pass through this
+writer if saved. The modular RavenConfig loader has no writer for these
+fields. No connection code changed.
+
+Only empty values or explicit absolute URLs with supported schemes,
+valid authority and port, no userinfo, and no known authentication query
+fields may be written. Benign named query parameters and ordinary paths
+are preserved verbatim. Percent-encoded query names are decoded before
+classification; ambiguous encoding, whitespace, malformed authority,
+fragments, semicolon query separators and malformed query fields are
+refused, not silently rewritten. ASCII host syntax is required; use
+Punycode for international domain names. URLs with an ambiguous or
+unsupported format must be corrected manually before saving.
+
+If the existing JSON contains an unsafe URL, loading warns without
+printing it and the entire original file is protected from overwrite,
+even when the proposed new settings are safe. Existing runtime loading
+behavior is unchanged. To migrate, close RavenEye, keep any backup in
+a private directory, use a trusted local editor to remove userinfo and
+authentication parameters from the two settings (or replace them with
+empty/credential-free URLs), and reopen. Rotate exposed credentials if
+necessary and remove old backups manually when no longer needed. No
+automatic stripping, migration, deletion, or new network mode.
+
+This is not generic secret discovery: credentials embedded in ordinary
+path segments, benign-looking parameter values or unknown field names
+cannot reliably be recognized. Never put secrets in those locations.
+No real credentials or network connections are used in these tests.
