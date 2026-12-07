@@ -161,3 +161,26 @@ def test_surrogate_fallback_with_native_installed():
     assert terminal_safety._native_strip is not None
     for sample in ("\ud800", "\udfff", "a\ud800\x1bb\udfff"):
         assert terminal_safety.strip_terminal_controls(sample) == terminal_safety._python_strip(sample)
+
+
+def test_fallback_matches_original_policy_all_code_points(monkeypatch):
+    monkeypatch.setattr(terminal_safety, "_native_strip", None)
+    def expected(cp):
+        if (cp <= 0x1F or 0x7F <= cp <= 0x9F
+                or cp in (0x061C, 0x200E, 0x200F)
+                or 0x202A <= cp <= 0x202E or 0x2066 <= cp <= 0x2069):
+            return " "
+        return chr(cp)
+    for start in range(0, 0x110000, 4096):
+        codes = range(start, min(start + 4096, 0x110000))
+        sample = "".join(map(chr, codes))
+        result = terminal_safety.strip_terminal_controls(sample)
+        assert result == "".join(map(expected, codes))
+        assert terminal_safety.strip_terminal_controls(result) == result
+
+
+def test_fallback_on_native_unicode_error(monkeypatch):
+    def unavailable_for_text(_text):
+        raise UnicodeError("synthetic native conversion failure")
+    monkeypatch.setattr(terminal_safety, "_native_strip", unavailable_for_text)
+    assert terminal_safety.strip_terminal_controls("a\ud800\x1b\udfff") == "a\ud800 \udfff"
