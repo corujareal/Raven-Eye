@@ -17,3 +17,12 @@ Status: draft foundation. This branch is not a completed release.
 - Verify report compatibility and explicitly distinguish incomplete or invalid data from valid empty results.
 - Review and remove obsolete scanner entrypoints and dependencies without breaking legacy report reading.
 - Keep the existing public version until release gates pass. No performance or false-positive/negative guarantees.
+
+## Second review pass
+
+- Source review scope: local configuration, logging/redaction, JSON/JSONL export, native text processing and CI. No live third-party tests.
+- Prior commit 2b4060a: GitHub Actions confirmed 53 passed/1 skipped on Python 3.11 before native installation; 12 passed after compiling and installing the native wheel. Dependency and secret-history workflows succeeded.
+- Reject duplicate keys, overflow and non-finite values in structured inputs. An explicit missing modular config now fails instead of silently using defaults. Invalid report exports fail before writing output; category exports warn when records are skipped. This intentionally rejects mislabeled plain text files with .json/.jsonl suffixes.
+- Strip URL userinfo, query values and fragments from logs; parse structured messages before text redaction.
+- CI matrix covers Python 3.11–3.13, syntax checks, selected offline regressions and Rust wheel build/import. This is not yet a full suite or cross-platform certification.
+- Scanner removal, CLI overhaul, network-module review and performance benchmarks remain open. No version release or universal reliability claim.

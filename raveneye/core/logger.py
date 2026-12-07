@@ -28,17 +28,19 @@ def _redact_url(match: re.Match[str]) -> str:
         raw = raw[:-1]
     try:
         parsed = urlsplit(raw)
+        # Userinfo and fragments can carry credentials even without a query.
+        netloc = parsed.netloc.rsplit('@', 1)[-1]
         if not parsed.query:
-            return match.group(0)
+            return urlunsplit((parsed.scheme, netloc, parsed.path, '', '')) + suffix
         if "=" not in parsed.query:
-            return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "query=%5BREDACTED%5D", "")) + suffix
+            return urlunsplit((parsed.scheme, netloc, parsed.path, "query=%5BREDACTED%5D", "")) + suffix
         fields = parse_qsl(parsed.query, keep_blank_values=True)
         query_fields = []
         for key, _value in fields:
             safe_key = key if re.fullmatch(r"[A-Za-z0-9_.~-]{1,64}", key) else "query"
             query_fields.append((safe_key, "[REDACTED]"))
         query = urlencode(query_fields, doseq=True)
-        return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, query, "")) + suffix
+        return urlunsplit((parsed.scheme, netloc, parsed.path, query, "")) + suffix
     except ValueError:
         return "[URL OMITTED]" + suffix
 
@@ -71,14 +73,18 @@ def redact_data(value: Any) -> Any:
     return value
 
 def redact(value: Any) -> str:
-    text = redact_text(value)
+    # Parse valid structured messages before applying textual heuristics, which
+    # can otherwise damage JSON syntax and obscure the sensitive field names.
+    if isinstance(value, (dict, list)):
+        return json.dumps(redact_data(value), ensure_ascii=False)
+    text = str(value)
     try:
         structured = json.loads(text)
-    except (json.JSONDecodeError, TypeError):
-        return text
+    except (ValueError, TypeError, RecursionError):
+        return redact_text(text)
     if isinstance(structured, (dict, list)):
         return json.dumps(redact_data(structured), ensure_ascii=False)
-    return text
+    return redact_text(text)
 
 class JsonlHandler(logging.Handler):
     def __init__(self, path: str | Path):

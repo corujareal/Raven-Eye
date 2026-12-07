@@ -2,6 +2,7 @@ from __future__ import annotations
 import json, os
 from pathlib import Path
 from typing import Any
+from raveneye.core.json_safety import loads as strict_json_loads
 try:
     from pydantic import BaseModel, Field, ConfigDict
     _PYDANTIC_AVAILABLE = True
@@ -82,7 +83,7 @@ def _load_file(p: Path) -> dict[str, Any]:
         import yaml
         return yaml.safe_load(p.read_text(encoding='utf-8')) or {}
     if p.suffix.lower() == '.json':
-        return json.loads(p.read_text(encoding='utf-8'))
+        return strict_json_loads(p.read_text(encoding='utf-8'))
     if p.suffix.lower() == '.toml':
         import tomllib
         return tomllib.loads(p.read_text(encoding='utf-8'))
@@ -121,9 +122,11 @@ def _env_overrides() -> dict[str, Any]:
 
 def load_config(path: str | Path | None = None) -> RavenConfig:
     data: dict[str, Any] = {}
-    if path:
+    if path is not None:
         p = Path(path)
-        if p.exists(): data = _load_file(p)
+        data = _load_file(p)
+        if not isinstance(data, dict):
+            raise ValueError('Configuração deve conter um objeto/mapeamento')
     data.update(_env_overrides())
     # Never permit configuration files/env to silently change the public release line.
     data['version'] = '6.6.6'

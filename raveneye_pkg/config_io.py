@@ -10,6 +10,7 @@ import re
 import tempfile
 import sys
 from pathlib import Path
+from raveneye.core.json_safety import loads as strict_json_loads
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
 from raveneye_pkg.constants import CONFIG_FILE, DEFAULT_CONFIG
@@ -125,19 +126,6 @@ def _sanitize_domain_input(raw: str) -> str:
 # ==================================================================
 # FUNÇÕES — configuração
 # ==================================================================
-def _reject_json_constant(value: str):
-    raise ValueError("Non-finite JSON number")
-
-
-def _unique_json_object(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError("Duplicate JSON key")
-        result[key] = value
-    return result
-
-
 def load_config() -> dict:
     """Carrega configuração do JSON com validação de schema e tipos."""
     base = DEFAULT_CONFIG.copy()
@@ -145,7 +133,7 @@ def load_config() -> dict:
     if config_path.exists():
         try:
             with open(config_path, "r", encoding="utf-8") as f:
-                loaded = json.load(f, parse_constant=_reject_json_constant, object_pairs_hook=_unique_json_object)
+                loaded = strict_json_loads(f.read())
             if not isinstance(loaded, dict):
                 raise ValueError("Config must contain a JSON object")
             for key, value in loaded.items():

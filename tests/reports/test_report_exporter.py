@@ -17,7 +17,8 @@ def test_pdf_source_only_exports_to_pdf(tmp_path: Path):
 def test_export_report_accepts_report_catalog_extensions(tmp_path: Path):
     for suffix in (".txt", ".json", ".jsonl", ".html", ".csv", ".md"):
         src = tmp_path / f"RavenEye_sample{suffix}"
-        src.write_text("category,content\nINFO,fixture\n", encoding="utf-8")
+        fixture = '{"category":"INFO","content":"fixture"}\n' if suffix in (".json", ".jsonl") else "category,content\nINFO,fixture\n"
+        src.write_text(fixture, encoding="utf-8")
         out = export_report_file(str(src), str(tmp_path / f"out{suffix}"), "jsonl")
         assert out.suffix == ".jsonl"
         assert out.read_text(encoding="utf-8").strip()

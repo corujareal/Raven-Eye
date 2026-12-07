@@ -1,6 +1,8 @@
 from __future__ import annotations
 import asyncio, pathlib, shutil, time, json, csv
 from raveneye.core.terminal_safety import strip_terminal_controls
+from raveneye.core.json_safety import loads as strict_json_loads
+import warnings
 from datetime import datetime, timezone
 from uuid import uuid4
 from raveneye.core.logger import redact_data, redact_text
@@ -269,14 +271,23 @@ def export_category(path: str, category: str, output: str, fmt: str | None = Non
     if not src.is_file():
         raise FileNotFoundError(src)
     rows = []
-    with src.open(encoding="utf-8", errors="replace") as f:
+    invalid = 0
+    with src.open(encoding="utf-8", errors="strict") as f:
         for line in f:
-            try:
-                obj = json.loads(line)
-            except json.JSONDecodeError:
+            if not line.strip():
                 continue
-            if isinstance(obj, dict) and _matches_category(obj, category):
+            try:
+                obj = strict_json_loads(line)
+            except ValueError:
+                invalid += 1
+                continue
+            if not isinstance(obj, dict):
+                invalid += 1
+                continue
+            if _matches_category(obj, category):
                 rows.append(redact_data(obj))
+    if invalid:
+        warnings.warn(f"JSONL incompleto: {invalid} registro(s) inválido(s) ignorado(s).", RuntimeWarning, stacklevel=2)
 
     requested = (fmt or pathlib.Path(output).suffix.lstrip(".")).lower()
     aliases = {"md": "markdown", "json": "jsonl", "jsonlines": "jsonl"}
@@ -339,16 +350,17 @@ def export_report_file(path: str, output: str, fmt: str):
             return out
         raise ValueError("Conversao direta de PDF para CSV/JSONL nao e suportada; use o PDF como origem apenas para exportacao PDF.")
 
-    raw = src.read_text(encoding="utf-8", errors="replace")
+    structured = src.suffix.lower() in {".json", ".jsonl"}
+    raw = src.read_text(encoding="utf-8", errors="strict" if structured else "replace")
     rows = []
     full_scan_report = None
     parsed_document = False
     if src.suffix.lower() == ".json":
         try:
-            parsed_report = json.loads(raw)
+            parsed_report = strict_json_loads(raw)
             parsed_document = True
-        except json.JSONDecodeError:
-            parsed_report = None
+        except ValueError:
+            raise ValueError("Relatório JSON inválido; exportação cancelada.") from None
         report_markers = {"vulnerability_scan", "crawler", "google_dorks_results", "findings", "vulnerabilities", "asset_intelligence", "subdomains"}
         if isinstance(parsed_report, dict) and "event" not in parsed_report and report_markers.intersection(parsed_report):
             full_scan_report = parsed_report
@@ -357,17 +369,19 @@ def export_report_file(path: str, output: str, fmt: str):
         # nested objects and arrays in pretty-printed reports.
         values = parsed_report if isinstance(parsed_report, list) else [parsed_report]
         rows = [redact_data(obj) if isinstance(obj, dict) else {"value": redact_data(obj)} for obj in values]
-    elif src.suffix.lower() in {".json", ".jsonl"}:
-        for line in raw.splitlines():
-            try:
-                obj = json.loads(line)
-                if isinstance(obj, dict):
-                    rows.append(redact_data(obj))
-                else:
-                    rows.append({"value": redact_data(obj)})
-            except json.JSONDecodeError:
+    elif src.suffix.lower() == ".jsonl":
+        for number, line in enumerate(raw.splitlines(), 1):
+            if not line.strip():
                 continue
-    if not rows and not parsed_document:
+            try:
+                obj = strict_json_loads(line)
+            except ValueError:
+                raise ValueError(f"Relatório JSONL inválido na linha {number}; exportação cancelada.") from None
+            if isinstance(obj, dict):
+                rows.append(redact_data(obj))
+            else:
+                rows.append({"value": redact_data(obj)})
+    if not rows and not structured:
         rows = [{"line": i, "content": redact_text(line)} for i, line in enumerate(raw.splitlines(), 1)]
 
     if requested == "csv":
