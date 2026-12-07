@@ -3,6 +3,7 @@ import datetime as dt
 import hashlib
 import json
 import sqlite3
+from raveneye.database.local_storage import connect_private, prepare_sqlite_path
 import os
 from pathlib import Path
 from typing import Iterable, Mapping, Any
@@ -79,10 +80,8 @@ class AsyncScanRepository:
         self.path = Path(path)
 
     async def init(self) -> None:
-        from raveneye.core.retention import ensure_private_directory
-        ensure_private_directory(self.path.parent)
         if aiosqlite and USE_AIOSQLITE:
-            async with aiosqlite.connect(self.path) as db:
+            async with aiosqlite.connect(prepare_sqlite_path(self.path)) as db:
                 await db.executescript(_SCHEMA)
                 await db.execute("BEGIN IMMEDIATE")
                 cursor = await db.execute("PRAGMA table_info(findings)")
@@ -95,7 +94,7 @@ class AsyncScanRepository:
             self._init_sync()
 
     def _init_sync(self) -> None:
-        with sqlite3.connect(self.path) as db:
+        with connect_private(self.path) as db:
             db.executescript(_SCHEMA)
             db.execute("BEGIN IMMEDIATE")
             self._ensure_evidence_columns(db)
@@ -151,7 +150,7 @@ class AsyncScanRepository:
         rows = list(findings)
         created_at = created_at or dt.datetime.now(dt.timezone.utc).isoformat()
         if aiosqlite and USE_AIOSQLITE:
-            async with aiosqlite.connect(self.path) as db:
+            async with aiosqlite.connect(prepare_sqlite_path(self.path)) as db:
                 cur = await db.execute(
                     'INSERT INTO scans(target,created_at,mode,risk_score) VALUES(?,?,?,?)',
                     (target, created_at, mode, float(risk_score)))
@@ -182,7 +181,7 @@ class AsyncScanRepository:
              str(f.get('severity', 'INFO')), str(f.get('confidence', 'MEDIUM')), seen_at, seen_at))
 
     def _save_sync(self, target, rows, risk_score, mode, created_at) -> int:
-        with sqlite3.connect(self.path) as db:
+        with connect_private(self.path) as db:
             cur = db.execute('INSERT INTO scans(target,created_at,mode,risk_score) VALUES(?,?,?,?)',
                              (target, created_at, mode, float(risk_score)))
             scan_id = int(cur.lastrowid)
@@ -209,14 +208,14 @@ class AsyncScanRepository:
     async def recent_scans(self, limit: int = 20) -> list[dict[str, Any]]:
         await self.init(); limit = max(1, min(int(limit), 200))
         if aiosqlite and USE_AIOSQLITE:
-            async with aiosqlite.connect(self.path) as db:
+            async with aiosqlite.connect(prepare_sqlite_path(self.path)) as db:
                 db.row_factory = sqlite3.Row
                 cur = await db.execute('SELECT id,target,created_at,mode,risk_score FROM scans ORDER BY id DESC LIMIT ?', (limit,))
                 return [dict(r) for r in await cur.fetchall()]
         return self._recent_sync(limit)
 
     def _recent_sync(self, limit: int) -> list[dict[str, Any]]:
-        with sqlite3.connect(self.path) as db:
+        with connect_private(self.path) as db:
             db.row_factory = sqlite3.Row
             return [dict(r) for r in db.execute(
                 'SELECT id,target,created_at,mode,risk_score FROM scans ORDER BY id DESC LIMIT ?', (limit,)).fetchall()]
@@ -229,13 +228,13 @@ class AsyncScanRepository:
             query += ' WHERE target=?'; params = (target,)
         query += ' ORDER BY last_seen DESC LIMIT ?'; params += (limit,)
         if aiosqlite and USE_AIOSQLITE:
-            async with aiosqlite.connect(self.path) as db:
+            async with aiosqlite.connect(prepare_sqlite_path(self.path)) as db:
                 db.row_factory = sqlite3.Row
                 cur = await db.execute(query, params)
                 return [dict(r) for r in await cur.fetchall()]
         return self._history_sync(query, params)
 
     def _history_sync(self, query, params):
-        with sqlite3.connect(self.path) as db:
+        with connect_private(self.path) as db:
             db.row_factory = sqlite3.Row
             return [dict(r) for r in db.execute(query, params).fetchall()]

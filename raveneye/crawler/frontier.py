@@ -4,9 +4,11 @@ from __future__ import annotations
 import asyncio
 import os
 import sqlite3
+from raveneye.database.local_storage import connect_private, prepare_sqlite_path
 import sys
 import tempfile
 from dataclasses import dataclass, field
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 
@@ -50,9 +52,11 @@ class URLFrontier:
         self.max_items = max(0, max_items)
         self.queue_size = max(1, queue_size)
         self._queue: asyncio.PriorityQueue[FrontierItem] = asyncio.PriorityQueue(maxsize=self.queue_size)
-        fd, self._db_path = tempfile.mkstemp(prefix="raveneye-frontier-", suffix=".sqlite3")
-        os.close(fd)
-        self._db = sqlite3.connect(self._db_path)
+        # Storage-only change: keep the existing ephemeral lifecycle in a
+        # dedicated private directory rather than the shared temp directory.
+        self._db_dir = tempfile.mkdtemp(prefix="raveneye-frontier-")
+        self._db_path = str(Path(self._db_dir) / "frontier.sqlite3")
+        self._db = connect_private(self._db_path)
         self._db.execute("PRAGMA journal_mode=OFF")
         self._db.execute("PRAGMA synchronous=OFF")
         self._db.execute("CREATE TABLE seen (canonical TEXT PRIMARY KEY)")
@@ -157,6 +161,12 @@ class URLFrontier:
         try:
             os.unlink(self._db_path)
         except FileNotFoundError:
+            pass
+        # Only remove the empty directory created by this instance.
+        # Unexpected files are preserved for manual review.
+        try:
+            os.rmdir(self._db_dir)
+        except OSError:
             pass
 
     def __del__(self):

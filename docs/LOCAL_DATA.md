@@ -21,3 +21,57 @@ Old raven_eye_config.json containing any recognized nonempty credential is prese
 Dedicated trash, report roots/PDF publication and database directories are created privately and checked before use. On POSIX existing directories must be owned by the effective user with mode 0700; no silent chmod of existing directories. Symlinks/non-directory components and unsafe writable ancestors are refused. Review ownership and permissions yourself (e.g. inspect with ls -ld) and choose a trusted private real directory before retrying. Do not run with elevated privileges merely to bypass this check. Ordinary explicitly selected export/log files still rely on their private file guards and trusted parent directories; other runtime/cache directories need separate review. Checks assume no concurrent hostile path mutation, not a filesystem sandbox. Existing files are not retroactively made private or scrubbed by this change. Windows ACLs and real native vaults are not certified by Linux mock tests.
 
 This draft adds no automatic retention expiry or purge; existing log rotation remains unchanged. Manual deletion is not guaranteed secure erasure on SSDs/backups.
+
+
+## SQLite and local cache inventory (v7)
+
+All file-backed SQLite entrypoints inspected at the base revision: legacy
+raveneye_pkg/database.py (default data/raveneye.db); modular
+database/repository.py (default raveneye.db), database/async_repository.py
+(stdlib and aiosqlite), database/db.py (both drivers), database/migrator.py
+(explicit path), and the crawler's temporary SQLite spool. Each open now
+validates a private parent directory and regular single-link files, including
+existing -wal, -shm and -journal. POSIX requires effective-user ownership and
+mode 0600; existing files are never chmodded. A new database is exclusively
+created with mode 0600 before SQLite opens it. Orphan sidecars block creation.
+The legacy open connection cannot silently switch paths; close it first.
+No filesystem guard eliminates all same-user races. SQLite controls journal
+recovery and transaction lifetimes; do not atomically replace a live DB.
+
+Disk retention inventory:
+- fingerprint_cache: fingerprints, product/version, JSON payload, timestamp.
+- cve_cache: cache key, product/version, JSON payload, timestamp.
+- exploitdb_cache: cache key, JSON payload, timestamp.
+- scan_cache: cache key, JSON payload, expiry. Existing expiry-on-read logic
+  unchanged; do not assume TTL is secure erasure.
+- SQLite scan/finding history and evidence: persistent operational records,
+  not disposable caches. JSON payloads can contain sensitive local data;
+  the storage layer does not guarantee field-level redaction.
+- Temporary frontier: canonical URLs and overflow queue metadata in SQLite
+  inside a private per-instance temp directory. Existing close-time removal
+  of the spool remains; the empty directory is then removed. A crash may
+  leave files behind. No discovery, scheduling or deduplication changes.
+- Materialized bundled wordlists: local copies of bundled lists under the
+  configured wordlist root (RAVENEYE_DATA_DIR, XDG_DATA_HOME, or the default
+  user-data location); now use private directory/file checks and atomic
+  writes. Imported user wordlists/manifest are separate persistent assets,
+  not disposable caches; their storage audit remains separate.
+- DNS LRU and content deduplication indexes are in memory. Browser binaries
+  installed by dependencies and authenticated progress checkpoints are
+  separate dependency/runtime assets, not the four database caches.
+  No checkpoint, browser or attack behavior changed.
+
+Manual removal: stop RavenEye and ensure all connections are closed. Back
+up the database with its consistent recovery state before any deletion.
+Use a trusted local SQLite administration tool to remove only chosen cache
+table rows if preserving history. Do not separately delete a WAL/journal
+from a live or uncleanly shut-down database; it may hold committed data.
+If the entire database and history are unwanted, remove its reviewed file
+set manually after backup and clean closure. Review stale
+raveneye-frontier-* temporary directories only after confirming that no
+instance is using them. Materialized builtin copies can be removed manually
+after closing the application; do not delete imported lists or manifests by
+mistake. Existing permissions need explicit owner review; no automatic
+chmod, migration, move, or purge of preexisting data was added.
+Windows ACLs, macOS/Termux behavior and hostile concurrent path changes
+remain unverified. No real vault integration is part of this pass.

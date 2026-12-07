@@ -34,3 +34,23 @@ def ensure_private_directory(path: Path) -> Path:
             elif mode & 0o022 and not mode & stat.S_ISVTX:
                 raise PrivateDirectoryError("Diretório ancestral gravável por terceiros; operação bloqueada.")
     return path
+
+
+class PrivateFileError(PermissionError):
+    """Existing local data must be reviewed by its owner before use."""
+
+
+def check_private_file(path: Path, *, missing_ok: bool = False) -> bool:
+    """Check without following links or modifying existing files."""
+    try:
+        info = Path(path).lstat()
+    except FileNotFoundError:
+        if missing_ok:
+            return False
+        raise
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise PrivateFileError("Arquivo de dados inseguro: deve ser regular e sem links adicionais.")
+    if os.name == "posix":
+        if info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o600:
+            raise PrivateFileError("Arquivo de dados deve pertencer ao usuário e ter modo 0600; operação bloqueada.")
+    return True
