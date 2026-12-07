@@ -56,7 +56,8 @@ def test_configuration_menu_separates_api_keys_and_has_compact_numbering(monkeyp
     assert "  31 - Configurar chaves e IDs de API" in rendered
     assert "  32 - Salvar configurações" in rendered
     assert "  8  - Chave Shodan" not in rendered
-    assert rendered.endswith("  99 - Manual\n  00 - Voltar\n")
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", rendered)
+    assert plain.endswith("  99 - Manual\n  00 - Voltar\n")
     assert rendered.index("  99 - Manual") < rendered.index("  00 - Voltar")
 
 

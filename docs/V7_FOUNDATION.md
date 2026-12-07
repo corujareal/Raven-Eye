@@ -98,3 +98,20 @@ Reviewed head 2ccc63a: dependency audit and secret-history audit ended with star
 Source-backed findings: active environment-only API keys could be copied into saved JSON from state globals; the shared local logger could broadcast records to multiple paths and used default file permissions; YAML allowed duplicate mapping keys and falsey nonmapping roots; evidence-column migration lacked explicit transaction; CSV exported formula-like text unescaped. Changes restrict saved credentials to the passed config, isolate logger destinations, require single-link regular log files and private POSIX permissions, extend heuristic redaction, reject ambiguous YAML and nonfinite configuration values, transact evidence-column additions, neutralize formula-like CSV cells. Added synthetic regressions. Base64 remains obfuscation, not encryption; existing saved keys are not automatically deleted or rotated. Other log writers and report formats are not comprehensively audited; CSV neutralization is viewer-dependent. Migrations of initial schemas, concurrent hostile filesystem changes, arbitrary nested user data and full dependency lock/audit remain release gates.
 
 Selected, collection, native-parity and benchmark CI steps now use a fresh tracked-source copy, clean HOME/environment, a Linux network namespace with only loopback, dropped privileges and no fallback to non-isolated execution. Separate full-suite matrix reports its own status; external service or Docker-dependent cases may fail and must be classified rather than hidden. Dependency installation is separate from test execution. No real credentials, external target tests or network capability changes. CI must actually run before asserting any new result. PR stays draft, no merge/release/version bump.
+
+
+## CI recovery — 098d576 evidence and compatibility test corrections
+
+Run 47902779506 (pull_request, 098d576) executed six jobs successfully through setup; the earlier startup_failure run 47901077587 remains historical, and its root cause is not available. No permission change or check suppression was made. Both dependency audit 47902779171 and secret-history audit 47902779079 passed on 098d576. Each Python 3.11–3.13 regression job passed 217 tests, 3 native-only skips, 4 warnings, then 31 passed after native installation. Each full offline job reported 459 passed, 3 failed, 3 native-only skips, 9 warnings. All 13 maintenance cases passed. The network namespace wrapper completed on runners; this is not a full filesystem sandbox.
+
+The 3 full-suite failures were stale assertions: menu text compared without accounting for SGR colors, scanner integration expected despite explicit retirement, and a root-mode source marker still included a retired choice. Normalize SGR only in the text assertion; replace obsolete source-string assertions with local behavior tests for scanner retirement and rejected old/unprivileged choices. No application or offensive module changes. No tests removed or skipped. The new revision requires independent CI validation.
+
+Native benchmark (microseconds per call, Python / hybrid; Linux x86_64 hosted runners, five samples):
+
+| Python | ASCII | 4096 chars | 262144 chars |
+|---|---|---|---|
+| 3.11.18 | 5.340 / 0.216 | 487.100 / 13.936 | 26725.878 / 627.979 |
+| 3.12.16 | 5.334 / 0.220 | 515.539 / 16.747 | 26956.596 / 703.601 |
+| 3.13.18 | 8.383 / 0.300 | 787.474 / 18.129 | 42075.783 / 740.019 |
+
+Exhaustive Unicode scalar parity and native-installed surrogate fallback passed. Microbenchmark speedups 24.296–56.858x apply only to terminal sanitization, not whole-tool performance. Remaining release gates: current-head full suite and audits, native dependency lock/audit, platform installation validation, residual data/security review. Keep PR draft; no merge or release.
