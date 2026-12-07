@@ -115,3 +115,5 @@ Native benchmark (microseconds per call, Python / hybrid; Linux x86_64 hosted ru
 | 3.13.18 | 8.383 / 0.300 | 787.474 / 18.129 | 42075.783 / 740.019 |
 
 Exhaustive Unicode scalar parity and native-installed surrogate fallback passed. Microbenchmark speedups 24.296–56.858x apply only to terminal sanitization, not whole-tool performance. Remaining release gates: current-head full suite and audits, native dependency lock/audit, platform installation validation, residual data/security review. Keep PR draft; no merge or release.
+
+Follow-up: retain the original privilege-order test name with an explicit mocked event-order check. A simulated privileged choice checks effective UID before target/consent; the unprivileged mode does not request that check. Both choices deny consent, with enumeration and execution replaced by fail-fast mocks and no files written. The separate rejected-choice fixture remains. No sudo, real target, application code or workflow changes. CI results for this revision must be confirmed independently.
