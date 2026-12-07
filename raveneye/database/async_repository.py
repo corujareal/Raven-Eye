@@ -83,6 +83,7 @@ class AsyncScanRepository:
         if aiosqlite and USE_AIOSQLITE:
             async with aiosqlite.connect(self.path) as db:
                 await db.executescript(_SCHEMA)
+                await db.execute("BEGIN IMMEDIATE")
                 cursor = await db.execute("PRAGMA table_info(findings)")
                 present = {row[1] for row in await cursor.fetchall()}
                 for name, declaration in self._evidence_columns().items():
@@ -95,6 +96,7 @@ class AsyncScanRepository:
     def _init_sync(self) -> None:
         with sqlite3.connect(self.path) as db:
             db.executescript(_SCHEMA)
+            db.execute("BEGIN IMMEDIATE")
             self._ensure_evidence_columns(db)
             db.commit()
 

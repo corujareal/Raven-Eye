@@ -184,8 +184,13 @@ def save_config(cfg: dict) -> None:
     """Salva configuração no JSON com API keys ofuscadas."""
     out = {k: v for k, v in cfg.items() if not k.startswith("_")}
     for provider, (field, decoded_field, global_name) in _API_KEY_SPECS.items():
-        value = str(state.config.get(decoded_field, "") or getattr(state, global_name, "") or "")
-        out[field] = base64.b64encode(value.encode()).decode() if value else ""
+        # Persist only an explicitly stored configuration value, never the
+        # process-global active key (which may have come from the environment).
+        if decoded_field in cfg:
+            value = str(cfg[decoded_field] or "")
+            out[field] = base64.b64encode(value.encode()).decode() if value else ""
+        else:
+            out[field] = str(cfg.get(field, "") or "")
     out["verbose"] = state.VERBOSE_LEVEL
     destination = Path(CONFIG_FILE)
     temp_name = None

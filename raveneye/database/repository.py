@@ -24,7 +24,8 @@ class ScanRepository:
         import sqlite3
         with sqlite3.connect(self.path) as db:
             db.executescript("CREATE TABLE IF NOT EXISTS scans(id INTEGER PRIMARY KEY AUTOINCREMENT,target TEXT NOT NULL,created_at TEXT NOT NULL,mode TEXT,risk_score REAL);CREATE TABLE IF NOT EXISTS findings(id INTEGER PRIMARY KEY AUTOINCREMENT,scan_id INTEGER,name TEXT,severity TEXT,confidence TEXT,url TEXT,evidence TEXT,remediation TEXT,cwe TEXT,cve TEXT,FOREIGN KEY(scan_id) REFERENCES scans(id));")
-            present = {row[1] for row in db.execute("PRAGMA table_info(findings)")}
+            db.execute("BEGIN IMMEDIATE")
+            present = {row[1] for row in db.execute("PRAGMA table_info(findings)") }
             for name, declaration in _EVIDENCE_COLUMNS.items():
                 if name not in present:
                     db.execute(f"ALTER TABLE findings ADD COLUMN {name} {declaration}")

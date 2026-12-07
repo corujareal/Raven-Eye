@@ -294,6 +294,16 @@ def safe_delete(path: str, trash: str = '.raveneye_trash', confirmation: str = '
     shutil.move(str(src), str(dst))
     return dst
 
+def _spreadsheet_cell(value):
+    """Prevent formula interpretation of untrusted text in CSV viewers."""
+    if isinstance(value, str):
+        stripped = value.lstrip()
+        if (value.startswith(("\t", "\r", "\n")) or
+                stripped.startswith(("=", "+", "-", "@"))):
+            return "'" + value
+    return value
+
+
 EXPORT_FORMATS = {
     "1": ("csv", ".csv"),
     "2": ("jsonl", ".jsonl"),
@@ -356,9 +366,10 @@ def export_category(path: str, category: str, output: str, fmt: str | None = Non
         keys = sorted({k for r in rows for k in r}) or ["category"]
         with private_output(out) as staged:
             with staged.open("w", newline="", encoding="utf-8") as f:
-                w = csv.DictWriter(f, fieldnames=keys)
-                w.writeheader()
-                w.writerows(rows)
+                w = csv.writer(f)
+                w.writerow([_spreadsheet_cell(key) for key in keys])
+                for row in rows:
+                    w.writerow([_spreadsheet_cell(row.get(key, "")) for key in keys])
     elif requested == "pdf":
         from raveneye.reports.pdf import render_pdf
         report = _pdf_report_from_events(rows, src.name)
@@ -441,9 +452,10 @@ def export_report_file(path: str, output: str, fmt: str):
         keys = sorted({k for row in rows for k in row}) or ["content"]
         with private_output(out) as staged:
             with staged.open("w", newline="", encoding="utf-8") as f:
-                writer = csv.DictWriter(f, fieldnames=keys, extrasaction="ignore")
-                writer.writeheader()
-                writer.writerows(rows)
+                writer = csv.writer(f)
+                writer.writerow([_spreadsheet_cell(key) for key in keys])
+                for row in rows:
+                    writer.writerow([_spreadsheet_cell(row.get(key, "")) for key in keys])
     elif requested == "jsonl":
         with private_output(out) as staged:
             with staged.open("w", encoding="utf-8") as stream:
