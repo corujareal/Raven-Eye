@@ -194,3 +194,34 @@ async def test_finding_history_persists_across_scans(tmp_path):
     history=await repo.finding_history('https://example.test')
     assert len(history)==1
     assert history[0]['occurrences']==2
+
+
+@pytest.mark.parametrize("historical", [
+    {"findings": [{"name": "historical-marker", "severity": "INFO", "evidence": {"note": "old structured evidence"}}]},
+    {"findings": [None, 42, {"name": "historical-marker", "severity": "INFO", "exploitdb": [None]}]},
+])
+def test_historical_findings_render_once_in_txt_and_html(tmp_path, historical):
+    report = {"target": {"domain": "fixture.test"}, "crawler": {}, "vulnerability_scan": historical}
+    before = json.dumps(report)
+    txt = tmp_path / "historical.txt"
+    html = tmp_path / "historical.html"
+    report_exports.save_report(report, str(txt), 200)
+    report_exports.save_report_html(report, str(html))
+    for path in (txt, html):
+        text = path.read_text(encoding="utf-8")
+        assert text.count("historical-marker") == 1
+        if None in historical["findings"]:
+            assert "relatorio incompleto" in text
+    assert json.dumps(report) == before
+
+
+def test_historical_html_escapes_target_and_endpoint_text(tmp_path):
+    marker = "<b>fixture-markup</b>"
+    report = {"target": {"domain": marker}, "crawler": {"endpoints": [marker]},
+              "subdomains": [marker]}
+    path = tmp_path / "historical.html"
+    report_exports.save_report_html(report, str(path))
+    text = path.read_text(encoding="utf-8")
+    assert marker not in text
+    assert "&lt;b&gt;fixture-markup&lt;/b&gt;" in text
+    assert "Content-Security-Policy" in text

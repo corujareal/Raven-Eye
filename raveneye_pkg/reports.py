@@ -389,6 +389,20 @@ def _csv_safe_cell(value: object) -> str:
 # ==================================================================
 # FUNÇÕES — Relatório TXT (BUG FIX: nmap e google hacking garantidos)
 # ==================================================================
+def _historical_findings(report: dict) -> tuple[list[dict], int]:
+    """Separate malformed legacy records without inventing or changing findings."""
+    if "vulnerability_scan" not in report:
+        return [], 0
+    scan = report["vulnerability_scan"]
+    if not isinstance(scan, dict):
+        return [], 1
+    raw = scan.get("findings", [])
+    if not isinstance(raw, list):
+        return [], 1
+    valid = [item for item in raw if isinstance(item, dict)]
+    return valid, len(raw) - len(valid)
+
+
 def save_report(report: dict, filename: str, link_limit: int) -> None:
     """Salva relatório completo em formato TXT."""
     report = _safe_report_for_export(report)
@@ -407,8 +421,7 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
     error_disc = report.get("error_disclosure", [])
     outdated = report.get("outdated_versions", [])
     vulns = report.get("vulnerabilities", {})
-    scanner_result = report.get("vulnerability_scan", {}) or {}
-    scanner_findings = scanner_result.get("findings", []) if isinstance(scanner_result, dict) else []
+    scanner_findings, invalid_historical = _historical_findings(report)
 
     vuln_counts = {"CRITICO": 0, "ALTO": 0, "MEDIO": 0, "BAIXO": 0, "INFO": 0}
     for item in secrets + cors + subdomain_takeover + open_redirects + error_disc + outdated:
@@ -748,6 +761,8 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
                     f.write(f"  {d['url']}\n    (= {d['duplicado_de']})\n")
                 f.write("\n")
 
+            if invalid_historical:
+                f.write(f"[ AVISO: {invalid_historical} registro(s) historico(s) invalido(s); relatorio incompleto ]\n\n")
             if scanner_findings:
                 f.write("[ RAVENVULN SCANNER — FINDINGS PADRONIZADOS ]\n")
                 for finding in scanner_findings:
@@ -757,31 +772,16 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
                     if finding.get("parameter"):
                         f.write(f"    Parametro: {finding.get('parameter')}\n")
                     if finding.get("evidence"):
-                        f.write(f"    Evidencia: {finding.get('evidence')[:400]}\n")
+                        f.write(f"    Evidencia: {str(finding.get('evidence'))[:400]}\n")
                     if finding.get("cve"):
                         f.write(f"    CVE: {finding.get('cve')}\n")
                     if finding.get("cwe"):
                         f.write(f"    CWE: {finding.get('cwe')}\n")
-                    if finding.get("exploitdb"):
-                        f.write("    ExploitDB: " + "; ".join(x.get("url", "") for x in finding["exploitdb"][:3]) + "\n")
-                f.write("\n")
-
-            if scanner_findings:
-                f.write("[ RAVENVULN SCANNER — FINDINGS PADRONIZADOS ]\n")
-                for finding in scanner_findings:
-                    f.write(f"  [{finding.get('severity', 'INFO')}] [{finding.get('confidence', 'LOW')}] "
-                            f"{finding.get('category', '')}: {finding.get('name', '')}\n")
-                    f.write(f"    Alvo: {finding.get('target', '')} | URL: {finding.get('url', '')}\n")
-                    if finding.get("parameter"):
-                        f.write(f"    Parametro: {finding.get('parameter')}\n")
-                    if finding.get("evidence"):
-                        f.write(f"    Evidencia: {finding.get('evidence')[:400]}\n")
-                    if finding.get("cve"):
-                        f.write(f"    CVE: {finding.get('cve')}\n")
-                    if finding.get("cwe"):
-                        f.write(f"    CWE: {finding.get('cwe')}\n")
-                    if finding.get("exploitdb"):
-                        f.write("    ExploitDB: " + "; ".join(x.get("url", "") for x in finding["exploitdb"][:3]) + "\n")
+                    links = finding.get("exploitdb", [])
+                    if isinstance(links, list):
+                        safe_links = [str(x.get("url", "")) for x in links if isinstance(x, dict)][:3]
+                        if safe_links:
+                            f.write("    ExploitDB: " + "; ".join(safe_links) + "\n")
                 f.write("\n")
 
             f.write("[ VULNERABILIDADES DETECTADAS ]\n")
@@ -999,8 +999,9 @@ def save_report_html(report: dict, filename: str) -> None:
     }
 
     def badge(sev: str) -> str:
+        sev = str(sev)
         color = sev_colors.get(sev.upper(), "#8b949e")
-        return f'<span style="background:{color};color:#fff;padding:2px 6px;border-radius:4px;font-size:11px;font-weight:bold">{sev}</span>'
+        return f'<span style="background:{color};color:#fff;padding:2px 6px;border-radius:4px;font-size:11px;font-weight:bold">{escape(sev)}</span>'
 
     def section(title: str, content: str, color: str = "#388bfd") -> str:
         return f"""
@@ -1016,7 +1017,8 @@ def save_report_html(report: dict, filename: str) -> None:
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RavenEye Report — {t.get('domain', 'N/A')}</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>RavenEye Report — {escape(str(t.get('domain', 'N/A')))}</title>
 <style>
   body {{ background:#0d1117; color:#e6edf3; font-family:'Courier New',monospace; margin:0; padding:20px; }}
   a {{ color:#58a6ff; }}
@@ -1035,7 +1037,7 @@ def save_report_html(report: dict, filename: str) -> None:
 </head>
 <body>
 <h1>RavenEye v{TOOL_VERSION} — Relatorio de Seguranca</h1>
-<h2>Alvo: {t.get('domain','N/A')} | IP: {t.get('ip','N/A')} | {now} | Duracao: {int(elapsed//60)}m{int(elapsed%60)}s</h2>
+<h2>Alvo: {escape(str(t.get('domain','N/A')))} | IP: {escape(str(t.get('ip','N/A')))} | {now} | Duracao: {int(elapsed//60)}m{int(elapsed%60)}s</h2>
 """]
 
     secrets = _safe_javascript_secrets(report.get("secrets_js", []))
@@ -1193,30 +1195,22 @@ def save_report_html(report: dict, filename: str) -> None:
         ov_html += "</table>"
         html_parts.append(section("Versoes Desatualizadas", ov_html, "#d29922"))
 
-    scanner_result = report.get("vulnerability_scan", {}) or {}
-    scanner_findings = scanner_result.get("findings", []) if isinstance(scanner_result, dict) else []
+    scanner_findings, invalid_historical = _historical_findings(report)
+    if invalid_historical:
+        html_parts.append(section("Aviso de compatibilidade", f"<p>{invalid_historical} registro(s) historico(s) invalido(s); relatorio incompleto.</p>", "#d29922"))
     if scanner_findings:
         rows = ["<table><tr><th>Severidade</th><th>Confidence</th><th>Finding</th><th>URL</th><th>Parâmetro</th></tr>"]
         for item in scanner_findings:
-            rows.append(f"<tr><td>{badge(escape(str(item.get('severity','INFO'))))}</td><td>{escape(str(item.get('confidence','LOW')))}</td><td>{escape(str(item.get('name','')))}</td><td><code>{escape(str(item.get('url','')))}</code></td><td>{escape(str(item.get('parameter','')))}</td></tr>")
-        rows.append("</table>")
-        html_parts.append(section(f"Vulnerability Scanner — {len(scanner_findings)} findings", ''.join(rows), "#da3633"))
-
-    scanner_result = report.get("vulnerability_scan", {}) or {}
-    scanner_findings = scanner_result.get("findings", []) if isinstance(scanner_result, dict) else []
-    if scanner_findings:
-        rows = ["<table><tr><th>Severidade</th><th>Confidence</th><th>Finding</th><th>URL</th><th>Parâmetro</th></tr>"]
-        for item in scanner_findings:
-            rows.append(f"<tr><td>{badge(escape(str(item.get('severity','INFO'))))}</td><td>{escape(str(item.get('confidence','LOW')))}</td><td>{escape(str(item.get('name','')))}</td><td><code>{escape(str(item.get('url','')))}</code></td><td>{escape(str(item.get('parameter','')))}</td></tr>")
+            rows.append(f"<tr><td>{badge(item.get('severity','INFO'))}</td><td>{escape(str(item.get('confidence','LOW')))}</td><td>{escape(str(item.get('name','')))}</td><td><code>{escape(str(item.get('url','')))}</code></td><td>{escape(str(item.get('parameter','')))}</td></tr>")
         rows.append("</table>")
         html_parts.append(section(f"Vulnerability Scanner — {len(scanner_findings)} findings", ''.join(rows), "#da3633"))
 
     endpoints = crawl.get("endpoints", [])
-    ep_html = f"<p>{len(endpoints)} endpoints encontrados</p><pre>" + "\n".join(sorted(endpoints)[:200]) + "</pre>"
+    ep_html = f"<p>{len(endpoints)} endpoints encontrados</p><pre>" + escape("\n".join(sorted(map(str, endpoints))[:200])) + "</pre>"
     html_parts.append(section("Endpoints", ep_html))
 
     if subdomains:
-        sub_html = "<pre>" + "\n".join(subdomains[:200]) + "</pre>"
+        sub_html = "<pre>" + escape("\n".join(map(str, subdomains[:200]))) + "</pre>"
         html_parts.append(section(f"Subdominios ({len(subdomains)})", sub_html))
 
     html_parts.append("</body></html>")

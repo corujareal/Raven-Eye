@@ -50,3 +50,9 @@ The legacy implementation `raveneye_pkg/vuln_scanner.py` is deleted, along with 
 Head ba85bd1 failed on all three Python environments with 116 passed, 2 failed, 1 skipped per environment; native compilation was not reached. Both failures were test expectations: an outdated installer message and an autouse SQLite fixture that pre-created files in the menu test directory. Fix the assertion and isolate the menu's working directory; do not skip these tests. Dependency and secret-history audits succeeded.
 
 Delete the modular scanner pipeline implementation, preserve repository persistence, scope guard, direct SSRF rejection and historical report tests, and replace pipeline-specific tests with an absence/import regression. No network request is made by the direct private-destination rejection test. Older scanner-only tests remain accessible in Git history. Shared evidence/formatting and other modular components remain in place; full removal and full-suite verification are not claimed. New tests are pending CI; no release or merge.
+
+## Seventh review pass — historical report compatibility
+
+Prior head 999ddd8 passed all workflows: 133 selected Python tests (1 native-only skip, 4 warnings) and 28 native-installed tests per environment, on Python 3.11–3.13.
+
+Source review confirmed duplicated TXT/HTML historical findings blocks. Remove the identical rendering blocks, not underlying records. Malformed legacy finding lists now retain valid entries and produce an explicit incomplete-report warning in TXT/HTML. Escape HTML target, endpoint, subdomain and severity text, and add a restrictive CSP as defense in depth; this is not a comprehensive HTML escaping audit. Add fixture tests for these cases and a full-suite collection gate; collecting tests is not executing them. Modular scanner helpers still remain. No network operations enhanced or live targets tested. Latest CI and full-suite execution remain release gates.
