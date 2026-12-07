@@ -4,7 +4,7 @@ from __future__ import annotations
 # -*- coding: utf-8 -*-
 """
 ==================================================================
-                 RAVEN EYE - I see you
+                 RAVEN EYE - See Beyond the Surface
 ==================================================================
                  Propriedade: TΛNDΛI SΞC
                       Feito por: Thiago
@@ -88,7 +88,7 @@ if _BOOT_CMD == "doctor" and not any(x in sys.argv[1:] for x in ("-h", "--help")
 if importlib.util.find_spec("colorama") is None and (any(x in sys.argv[1:] for x in ("-h", "--help")) or ("report" in sys.argv[1:] and "--version" in sys.argv[1:])):
     _cmd = next((x for x in sys.argv[1:] if x in {"crawler","scanner","scan","nuke","full","full-scan","bruteforce","offensive","report","database","logs","doctor"}), None)
     if _cmd is None:
-        print("""RavenEye v6.6.6 — I see you
+        print("""RavenEye v6.6.6 — See Beyond the Surface
 
 Uso: raven [comando] [alvo] [opções]
 
@@ -236,7 +236,7 @@ def _add_common_target_options(parser: argparse.ArgumentParser) -> None:
 def _build_argparser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="raven",
-        description=f"RavenEye v{TOOL_VERSION} — I see you\n\nSem argumentos, abre o menu interativo (estilo nmap).",
+        description=f"RavenEye v{TOOL_VERSION} — See Beyond the Surface\n\nSem argumentos, abre o menu interativo (estilo nmap).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "COMANDOS:\n"
@@ -267,7 +267,7 @@ def _build_argparser() -> argparse.ArgumentParser:
             "Use 'raven <comando> -h' para a ajuda de cada comando."
         ),
     )
-    parser.add_argument("--version", action="version", version=f"RavenEye {TOOL_VERSION} — I see you")
+    parser.add_argument("--version", action="version", version=f"RavenEye {TOOL_VERSION} — See Beyond the Surface")
     sub = parser.add_subparsers(dest="command", metavar="COMANDO")
 
     # Crawler

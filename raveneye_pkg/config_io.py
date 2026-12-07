@@ -7,7 +7,7 @@ import base64
 import json
 import os
 import re
-import stat
+import tempfile
 import sys
 from pathlib import Path
 from raveneye_pkg.terminal import Fore, Style
@@ -125,6 +125,19 @@ def _sanitize_domain_input(raw: str) -> str:
 # ==================================================================
 # FUNÇÕES — configuração
 # ==================================================================
+def _reject_json_constant(value: str):
+    raise ValueError("Non-finite JSON number")
+
+
+def _unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON key")
+        result[key] = value
+    return result
+
+
 def load_config() -> dict:
     """Carrega configuração do JSON com validação de schema e tipos."""
     base = DEFAULT_CONFIG.copy()
@@ -132,16 +145,18 @@ def load_config() -> dict:
     if config_path.exists():
         try:
             with open(config_path, "r", encoding="utf-8") as f:
-                loaded = json.load(f)
+                loaded = json.load(f, parse_constant=_reject_json_constant, object_pairs_hook=_unique_json_object)
+            if not isinstance(loaded, dict):
+                raise ValueError("Config must contain a JSON object")
             for key, value in loaded.items():
-                if key in DEFAULT_CONFIG and not isinstance(value, type(DEFAULT_CONFIG[key])):
+                if key in DEFAULT_CONFIG and type(value) is not type(DEFAULT_CONFIG[key]):
                     # BUG FIX: config editada a mao com tipo errado (ex: max_pages="cem")
                     # nao deve quebrar o programa no meio de um scan — cai no default
                     print(Fore.YELLOW + f"[!] Config: '{key}' com tipo invalido, usando default." + Style.RESET_ALL)
                     continue
                 base[key] = value
-        except (json.JSONDecodeError, IOError) as e:
-            print(f"[WARN] Config corrompida, usando defaults: {e}", file=sys.stderr)
+        except (ValueError, OSError, RecursionError):
+            print("[WARN] Config corrompida, usando defaults.", file=sys.stderr)
     raw = base.get("shodan_api_key", "")
     # Authentication audit guardrails were added in v6.6.6. Clamp old config
     # files that may still contain the previous 50k attempt setting.
@@ -184,15 +199,27 @@ def save_config(cfg: dict) -> None:
         value = str(state.config.get(decoded_field, "") or getattr(state, global_name, "") or "")
         out[field] = base64.b64encode(value.encode()).decode() if value else ""
     out["verbose"] = state.VERBOSE_LEVEL
+    destination = Path(CONFIG_FILE)
+    temp_name = None
     try:
-        with open(CONFIG_FILE, "w", encoding="utf-8") as f:
-            json.dump(out, f, indent=2, ensure_ascii=False)
-        # As API keys ficam apenas ofuscadas em base64 (nao criptografadas de
-        # verdade), entao restringimos o arquivo a leitura/escrita do dono
-        # para reduzir exposicao a outros usuarios locais na mesma maquina.
-        try:
-            os.chmod(CONFIG_FILE, stat.S_IRUSR | stat.S_IWUSR)
-        except OSError as e:
-            print(f"[WARN] save_config: nao foi possivel restringir permissoes: {e}", file=sys.stderr)
-    except (IOError, PermissionError) as e:
-        print(f"[WARN] save_config: {e}", file=sys.stderr)
+        # mkstemp creates a private file (0600 on POSIX) before writing secrets.
+        # Replace only after a complete, flushed JSON document is available.
+        if destination.is_symlink():
+            raise OSError("Refusing symbolic-link configuration")
+        fd, temp_name = tempfile.mkstemp(prefix=".raveneye-config-", dir=destination.parent)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(out, f, indent=2, ensure_ascii=False, allow_nan=False)
+            f.write("\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temp_name, destination)
+        temp_name = None
+    except (OSError, ValueError, TypeError, RecursionError):
+        # Do not include configuration values or credentials in diagnostics.
+        print("[WARN] save_config: nao foi possivel salvar a configuracao.", file=sys.stderr)
+    finally:
+        if temp_name is not None:
+            try:
+                os.unlink(temp_name)
+            except OSError:
+                pass

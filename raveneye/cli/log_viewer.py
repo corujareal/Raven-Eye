@@ -1,6 +1,6 @@
 from __future__ import annotations
 import asyncio, pathlib, shutil, time, json, csv
-import unicodedata
+from raveneye.core.terminal_safety import strip_terminal_controls
 from datetime import datetime, timezone
 from uuid import uuid4
 from raveneye.core.logger import redact_data, redact_text
@@ -10,12 +10,12 @@ def _safe_log_line(line: str) -> str:
     try:
         value = json.loads(line)
     except json.JSONDecodeError:
-        return "".join(" " if unicodedata.category(char) == "Cc" else char for char in redact_text(line))
+        return strip_terminal_controls(redact_text(line))
     value = redact_data(value)
 
     def terminal_safe(raw):
         if isinstance(raw, str):
-            return "".join(" " if unicodedata.category(char) == "Cc" else char for char in raw)
+            return strip_terminal_controls(raw)
         if isinstance(raw, list):
             return [terminal_safe(item) for item in raw]
         if isinstance(raw, dict):
@@ -30,7 +30,7 @@ def _safe_log_line(line: str) -> str:
         target = str(value.get("target", "[target omitted]"))
 
         def compact(raw, limit: int = 320) -> str:
-            text = "".join(" " if unicodedata.category(char) == "Cc" else char for char in str(raw or ""))
+            text = strip_terminal_controls(str(raw or ""))
             return " ".join(text.split())[:limit]
 
         if event == "scan.summary":
@@ -275,7 +275,7 @@ def export_category(path: str, category: str, output: str, fmt: str | None = Non
                 obj = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if _matches_category(obj, category):
+            if isinstance(obj, dict) and _matches_category(obj, category):
                 rows.append(redact_data(obj))
 
     requested = (fmt or pathlib.Path(output).suffix.lstrip(".")).lower()
@@ -342,15 +342,22 @@ def export_report_file(path: str, output: str, fmt: str):
     raw = src.read_text(encoding="utf-8", errors="replace")
     rows = []
     full_scan_report = None
+    parsed_document = False
     if src.suffix.lower() == ".json":
         try:
             parsed_report = json.loads(raw)
+            parsed_document = True
         except json.JSONDecodeError:
             parsed_report = None
         report_markers = {"vulnerability_scan", "crawler", "google_dorks_results", "findings", "vulnerabilities", "asset_intelligence", "subdomains"}
         if isinstance(parsed_report, dict) and "event" not in parsed_report and report_markers.intersection(parsed_report):
             full_scan_report = parsed_report
-    if src.suffix.lower() in {".json", ".jsonl"}:
+    if parsed_document:
+        # JSON documents must be parsed as a whole; line-wise parsing loses
+        # nested objects and arrays in pretty-printed reports.
+        values = parsed_report if isinstance(parsed_report, list) else [parsed_report]
+        rows = [redact_data(obj) if isinstance(obj, dict) else {"value": redact_data(obj)} for obj in values]
+    elif src.suffix.lower() in {".json", ".jsonl"}:
         for line in raw.splitlines():
             try:
                 obj = json.loads(line)
@@ -360,7 +367,7 @@ def export_report_file(path: str, output: str, fmt: str):
                     rows.append({"value": redact_data(obj)})
             except json.JSONDecodeError:
                 continue
-    if not rows:
+    if not rows and not parsed_document:
         rows = [{"line": i, "content": redact_text(line)} for i, line in enumerate(raw.splitlines(), 1)]
 
     if requested == "csv":

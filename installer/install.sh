@@ -395,6 +395,11 @@ validate_install_paths() {
       /*) ;;
       *) echo "Caminho de instalação precisa ser absoluto: $candidate" >&2; return 1 ;;
     esac
+    case "$candidate" in *//*|?*/)
+      echo "Caminho ambíguo: barras duplicadas ou barra final não são permitidas." >&2
+      return 1
+      ;;
+    esac
     case "$candidate" in */../*|*/..|*/./*|*/.)
       echo "Caminho de instalação não pode conter componentes '.' ou '..': $candidate" >&2
       return 1

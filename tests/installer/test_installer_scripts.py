@@ -696,3 +696,14 @@ def test_uninstall_is_repeatable_and_refuses_symlinked_library(tmp_path):
     blocked = _run("uninstall.sh", env, "-y")
     assert blocked.returncode != 0
     assert (other / "keep.txt").read_text(encoding="utf-8") == "keep"
+
+
+@pytest.mark.parametrize("script", ["install.sh", "uninstall.sh"])
+@pytest.mark.parametrize("suffix", ["/", "//"])
+def test_ambiguous_library_path_is_rejected(tmp_path, script, suffix):
+    env = _env(tmp_path)
+    env["RAVENEYE_LIB_DIR"] += suffix
+    result = _run(script, env, "--dry-run")
+    assert result.returncode != 0
+    assert "Caminho amb" in result.stderr
+    assert not Path(env["RAVENEYE_LIB_DIR"]).exists()

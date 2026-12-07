@@ -4,7 +4,7 @@
 
 # RAVEN EYE // 6.6.6
 
-**I SEE YOU.**
+**SEE BEYOND THE SURFACE.**
 
 ![Version](assets/hud-tech-version.svg)
 ![Python](assets/hud-tech-python.svg)
@@ -229,7 +229,7 @@ Os relatórios de scan contêm somente resultados, evidências redigidas, impact
 ![IDENTIDADE](assets/hud-section-08.svg)
 Versão: **6.6.6**
 
-Lema: **I see you**
+Lema: **See Beyond the Surface**
 
 
 ## CLI unificada
