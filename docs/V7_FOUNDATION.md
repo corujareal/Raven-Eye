@@ -26,3 +26,9 @@ Status: draft foundation. This branch is not a completed release.
 - Strip URL userinfo, query values and fragments from logs; parse structured messages before text redaction.
 - CI matrix covers Python 3.11–3.13, syntax checks, selected offline regressions and Rust wheel build/import. This is not yet a full suite or cross-platform certification.
 - Scanner removal, CLI overhaul, network-module review and performance benchmarks remain open. No version release or universal reliability claim.
+
+## Third review pass — retire legacy scanner entrypoints
+
+Prior head 59fee06 passed 72 Python tests and 28 native-installed tests on each of Python 3.11, 3.12 and 3.13 (one native-only skip per pre-install run). Dependency and secret-history audits also passed.
+
+This patch removes the standalone legacy scanner menu option and the NUKE/C4 scanner variants, rejects retired CLI modes before configuration initialization, removes the crawler's legacy scanner integration (including its additional Nmap call), and retains the original ASCII art. The legacy runner is a compatibility tombstone. Historical report fields and the scanner implementation files remain for now; modular passive scanner commands and internal APIs have not yet been retired. No new or enhanced network capability is introduced. Existing full suite expectations and docs must be reconciled before release. New offline regression fixtures are included in CI; results for this head must be checked before merging.

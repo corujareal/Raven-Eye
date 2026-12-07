@@ -96,7 +96,7 @@ Sem argumentos, o raven abre o menu interativo (estilo nmap: basta digitar
 "raven" e navegar pelos módulos). Para uso direto/scriptável, use um comando:
 
 Comandos:
-  scanner <URL>       Scanner de vulnerabilidades independente
+  scanner <URL>       Comando descontinuado (scanner legado)
   crawler <URL>       Crawler e reconhecimento web
   full <URL>          Descoberta + scanner + persistência + relatórios
   nuke <URL>          Orquestrador NUKE/C4 governado
@@ -115,7 +115,7 @@ Atalhos comuns:
   -q/--quiet           Silencia mensagens decorativas
 
 Compatibilidade legada (sem instalar via installer/):
-  python3 RavenEye.py -u https://alvo.com -m scanner
+  python3 RavenEye.py -u https://alvo.com -m crawler
 
 Use `raven <comando> -h` para a ajuda específica de cada comando.""")
     elif _cmd == "report":
@@ -135,22 +135,7 @@ Executa somente verificações locais: Python, venv/Termux, dependências do run
 Nenhuma requisição de rede é realizada.
 """)
     elif _cmd in {"scanner","scan"}:
-        print("""RavenEye v6.6.6 — scanner
-
-Uso: raven scanner <URL> [opções]
-
-Opções:
-  -r, --root             Modo privilegiado autorizado
-  --scope PATTERN        Domínio/escopo permitido (repetível)
-  --exclude PATTERN      Exclusão de escopo (repetível)
-  -o, --output PATH      Diretório/base de saída
-  -v, --verbose LEVEL    Verbosidade: 0..3
-  -q, --quiet            Suprime mensagens decorativas
-  --timeout SECONDS      Timeout do scanner
-  --rate REQUESTS/S      Limite de requisições
-  -h, --help             Mostra esta ajuda
-
-O Scanner é independente do crawler e do NUKE/C4.""")
+        print("Scanner de vulnerabilidades legado descontinuado; nenhum teste será executado.")
     elif _cmd == "crawler":
         print("""RavenEye v6.6.6 — crawler
 
@@ -190,7 +175,6 @@ Opções:
 Uso: raven nuke <URL> [opções]
 
 Opções:
-  -s, --with-scanner      Inclui o Scanner independente após o fluxo governado
   -r, --root              Modo privilegiado autorizado
   --scope PATTERN         Escopo permitido (repetível)
   --exclude PATTERN       Exclusão de escopo (repetível)
@@ -240,7 +224,7 @@ def _build_argparser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "COMANDOS:\n"
-            "  scanner <URL>       Scanner de vulnerabilidades independente\n"
+            "  scanner <URL>       Comando descontinuado (scanner legado)\n"
             "  crawler <URL>       Descoberta/crawling\n"
             "  full <URL>          Crawl + scanner + persistência + relatórios\n"
             "  nuke <URL>          Orquestração NUKE/C4 governada\n"
@@ -258,12 +242,11 @@ def _build_argparser() -> argparse.ArgumentParser:
             "  -q/--quiet          Silencia mensagens decorativas\n\n"
             "EXEMPLOS:\n"
             "  raven                                    # menu interativo\n"
-            "  raven scanner https://alvo.example\n"
             "  raven crawler https://alvo.example -p 100 -n -s\n"
             "  raven full https://alvo.example -o saida/\n"
             "  raven doctor --json\n\n"
             "Compatibilidade legada (execução sem installer/):\n"
-            "  python3 RavenEye.py -u https://alvo.com -m scanner\n\n"
+            "  python3 RavenEye.py -u https://alvo.com -m crawler\n\n"
             "Use 'raven <comando> -h' para a ajuda de cada comando."
         ),
     )
@@ -285,7 +268,7 @@ def _build_argparser() -> argparse.ArgumentParser:
     p.add_argument("-s", "--shodan", action="store_true", help="Ativa enriquecimento Shodan")
 
     # Scanner — independente do crawler
-    p = sub.add_parser("scanner", aliases=["scan"], help="Scanner de vulnerabilidades independente do crawler/NUKE")
+    p = sub.add_parser("scanner", aliases=["scan"], help="Descontinuado; não executa scanner legado")
     _add_common_target_options(p)
     p.add_argument("-r", "--root", action="store_true", help="Usa o modo privilegiado quando a operação autorizada exigir")
     p.add_argument("--timeout", type=int, default=None, help="Timeout por etapa, em segundos")
@@ -297,9 +280,9 @@ def _build_argparser() -> argparse.ArgumentParser:
     p.add_argument("-p", "--pages", type=int, default=100)
 
     # NUKE / offensive: mantém uma entrada CLI clara, mas continua governado pela confirmação/autorização.
-    p = sub.add_parser("nuke", help="Orquestrador NUKE/C4 governado; não substitui o Scanner")
+    p = sub.add_parser("nuke", help="Orquestrador NUKE/C4 governado")
     _add_common_target_options(p)
-    p.add_argument("-s", "--with-scanner", action="store_true", help="Inclui o Scanner independente após a etapa governada")
+    p.add_argument("-s", "--with-scanner", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("-r", "--root", action="store_true", help="Solicita modo privilegiado autorizado")
 
     p = sub.add_parser("offensive", help="Reconhecimento ofensivo governado")
@@ -361,23 +344,8 @@ def _run_command(args) -> bool:
     if not command:
         return False
     _apply_cli_runtime(args)
-    if command in {"scanner", "scan"}:
-        if not args.url:
-            raise SystemExit("scanner: URL obrigatória; use 'raven scanner -h'")
-        target = normalize_target(args.url)
-        if not target:
-            raise SystemExit("scanner: alvo inválido; informe um domínio ou URL HTTP(S).")
-        try:
-            scanner_scope = set(args.scope or []) or _load_scanner_scope()
-        except ValueError as exc:
-            raise SystemExit(f"scanner bloqueado: {exc}") from None
-        if not _confirm_vulnerability_scanner(target):
-            raise SystemExit("Scanner cancelado: autorização não confirmada.")
-        _run_vulnerability_scanner(
-            target, root_mode=bool(args.root), scope_domains=scanner_scope,
-            scope_excludes=set(args.exclude or []),
-        )
-        return True
+    if command in {"scanner", "scan"} or getattr(args, "with_scanner", False):
+        raise SystemExit("Scanner de vulnerabilidades legado descontinuado; nenhum teste será executado.")
     if command in {"crawler", "crawl"}:
         if not args.url: raise SystemExit("crawler: URL obrigatória")
         if args.engine == "async":
@@ -529,20 +497,7 @@ def _run_noninteractive(args: argparse.Namespace) -> None:
     mp=args.legacy_pages or state.config["max_pages"]; md=args.legacy_depth or state.config["max_depth"]
     mode=args.mode or "crawler"
     if mode == "scanner":
-        target = normalize_target(target)
-        if not target:
-            raise SystemExit("scanner: alvo inválido; informe um domínio ou URL HTTP(S).")
-        try:
-            scanner_scope = _load_scanner_scope()
-        except ValueError as exc:
-            raise SystemExit(f"scanner bloqueado: {exc}") from None
-        if not _confirm_vulnerability_scanner(target):
-            raise SystemExit("Scanner cancelado: autorização não confirmada.")
-        _run_vulnerability_scanner(
-            target, root_mode=bool(args.legacy_scanner_root),
-            scope_domains=scanner_scope,
-        )
-        return
+        raise SystemExit("Scanner de vulnerabilidades legado descontinuado.")
     opts={"google":True,"wayback":mode in {"offensive","nuke","full"},"payload":mode in {"offensive","nuke","full"},"shodan":args.legacy_shodan or mode in {"offensive","nuke","full"},"exploitdb":mode in {"offensive","nuke","full"},"nmap":args.legacy_nmap or mode in {"offensive","nuke","full"}}
     _run_crawler(opts,target,mp,md,root_mode=bool(args.legacy_scanner_root),base_prefix=args.legacy_output or f"RavenEye_{mode}",include_vuln_scanner=False)
 
@@ -563,6 +518,10 @@ def main() -> None:
     # remain read-only and usable while an installation is being diagnosed.
     parser = _build_argparser()
     args = parser.parse_args()
+
+    # Reject retired modes before reading credentials, creating files or starting modules.
+    if args.command in {"scanner", "scan"} or args.mode == "scanner" or getattr(args, "with_scanner", False):
+        raise SystemExit("Scanner de vulnerabilidades legado descontinuado; nenhum teste será executado.")
 
     if args.command == "report" and args.version:
         print("Formatos disponíveis: TXT, JSON, HTML, CSV, Markdown, PDF")

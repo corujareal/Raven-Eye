@@ -51,7 +51,6 @@ from raveneye.bruteforce import BruteForceEngine, CredentialAuditPolicy
 from raveneye.bruteforce.protocols.http import Adapter as HTTPLoginAdapter
 from raveneye_pkg.crawler import RavenCrawler
 from raveneye_pkg.reports import save_all_reports
-from raveneye_pkg.vuln_scanner import RavenVulnScanner
 
 from raveneye.scanner.evidence import sanitize_url
 from raveneye.core.targets import normalize_targets
@@ -233,7 +232,7 @@ def show_manual(context: str) -> None:
         ),
         "hall": (
             "1 Crawler; 2 Crawler ofensivo; 3 Bruteforce; 4 Nmap; 5 NUKE/C4;\n"
-            "6 Logs; 7 VirusTotal; 8 Google Hacking; 9 Scanner de Vulnerabilidades.\n"
+            "6 Logs; 7 VirusTotal; 8 Google Hacking.\n"
             "00 volta ao menu principal.\n"
         ),
         "google_hacking": (
@@ -341,8 +340,8 @@ def show_manual(context: str) -> None:
         "nuke": {
             "1": "NUKE — comportamento original, requer privilégios administrativos; sem Scanner de Vulnerabilidades.",
             "2": "C4 — comportamento original, sem privilégios administrativos; sem Scanner de Vulnerabilidades.",
-            "3": "NUKE + Scanner de Vulnerabilidades (requer privilégios administrativos).",
-            "4": "C4 + Scanner de Vulnerabilidades (sem privilégios administrativos).",
+            "3": "Opção descontinuada.",
+            "4": "Opção descontinuada.",
         },
         "config": (
             "Opções de configuração:\n"
@@ -1263,26 +1262,8 @@ def _run_vulnerability_scanner(
     scope_domains: set[str] | list[str] | None = None,
     scope_excludes: set[str] | list[str] | None = None,
 ) -> None:
-    """Executa somente o scanner; não inicializa crawler nem módulos de recon."""
-    scanner = RavenVulnScanner(
-        target=target, root_mode=root_mode, urls=[target],
-        max_workers=state.config.get("scanner_max_workers", 6),
-        rate_limit=state.config.get("scanner_rate_limit", 8.0),
-        active=True, timeout=min(30, int(state.config.get("scanner_timeout", 8))),
-        enable_smuggling=bool(state.config.get("scanner_enable_smuggling", False)),
-        scope_domains=scope_domains,
-        scope_excludes=scope_excludes,
-    )
-    result = scanner.run()
-    out_dir = _make_output_dir(target)
-    report = {
-        "target": {"domain": scanner.domain, "ip": resolve_host(scanner.domain) if scanner.domain else ""},
-        "elapsed": result.get("elapsed", 0),
-        "vulnerability_scan": result,
-        "tech": result.get("technology", {}),
-        "crawler": {"list": [], "endpoints": []},
-    }
-    save_all_reports(report, str(out_dir / f"RavenEye_VulnScanner_{'ROOT' if root_mode else 'SOLO'}"))
+    """Compatibility tombstone: the legacy scanner is no longer callable here."""
+    raise RuntimeError("Scanner de vulnerabilidades legado descontinuado.")
 
 
 def _run_crawler(opts: dict, target: str, mp: int, md: int, root_mode: bool = False,
@@ -1292,6 +1273,8 @@ def _run_crawler(opts: dict, target: str, mp: int, md: int, root_mode: bool = Fa
                  scope_domains_override: list[str] | None = None,
                  scope_excludes: set[str] | None = None) -> None:
     """Instancia e executa o crawler, salva relatórios em reports/<dominio>_<ts>/."""
+    if include_vuln_scanner or scanner_authorized:
+        raise RuntimeError("Scanner de vulnerabilidades legado descontinuado.")
     crawler = RavenCrawler(
         start_url=target, max_pages=mp, max_depth=md, delay=state.config["delay"],
         use_payload=opts.get("payload", False),
@@ -1843,56 +1826,13 @@ def _clear_screen() -> None:
 
 
 def menu_vulnerability_scanner() -> None:
-    """Scanner de vulnerabilidades independente do NUKE/C4."""
-    _clear_screen()
+    """Compatibility notice; never requests a target or starts a scan."""
     ascii_anarchy()
-    while True:
-        print(Fore.CYAN + """
-  [ SCANNER DE VULNERABILIDADES ]
-
-  1 - Scanner com privilégios administrativos e enriquecimento CVE (quando houver correspondência)
-  2 - Scanner sem privilégios administrativos e sem enriquecimento CVE adicional
-
-  99 - Manual
-  00 - Voltar
-""" + Style.RESET_ALL)
-        choice = input("Escolha: ").strip()
-        if choice == "00":
-            break
-        if choice == "99":
-            show_manual("vulnerability")
-            continue
-        if choice not in ("1", "2"):
-            print("Opção inválida")
-            continue
-        targets = _get_targets_for_safe_operation()
-        if not targets:
-            print("Operação cancelada.")
-            continue
-        try:
-            scanner_scope = _load_scanner_scope()
-        except ValueError as exc:
-            print(Fore.RED + f"[!] Scanner bloqueado: {exc}" + Style.RESET_ALL)
-            continue
-        root_mode = choice == "1"
-        if root_mode and os.geteuid() != 0:
-            print(Fore.RED + "[!] Esta modalidade requer privilégios administrativos (sudo)." + Style.RESET_ALL)
-            continue
-        for target in targets:
-            if not _confirm_vulnerability_scanner(target):
-                continue
-            try:
-                _run_vulnerability_scanner(
-                    target, root_mode=root_mode, scope_domains=scanner_scope,
-                )
-            except KeyboardInterrupt:
-                raise
-            except Exception as exc:
-                print(Fore.RED + f"[!] Falha no alvo {sanitize_url(target) or 'alvo informado'}: {exc}" + Style.RESET_ALL)
+    print("Scanner de vulnerabilidades legado descontinuado.")
 
 
 def menu_nuke() -> None:
-    """Orquestrador completo de recon + auditoria segura; scanner continua separado."""
+    """Orquestrador existente, sem integração com o scanner legado."""
     _clear_screen()
     ascii_radiation()
     while True:
@@ -1901,9 +1841,6 @@ def menu_nuke() -> None:
   1 - NUKE (completo, todos os módulos; Nmap agressivo; requer privilégios administrativos)
   2 - C4 (parcial, sem recursos que exigem privilégios administrativos)
 
-  <=====> COM SCANNER DE VULNERABILIDADES <=====>
-  3 - NUKE + Scanner (requer privilégios administrativos)
-  4 - C4 + Scanner (sem privilégios administrativos)
 
   99 - Manual
   00 - Voltar
@@ -1914,33 +1851,20 @@ def menu_nuke() -> None:
         if choice == "99":
             show_manual("nuke")
             continue
-        if choice not in ("1", "2", "3", "4"):
-            print("Opção inválida")
+        if choice not in ("1", "2"):
+            print("Opção inválida ou descontinuada")
             continue
 
-        root_mode = choice in ("1", "3")
+        root_mode = choice == "1"
         if root_mode and os.geteuid() != 0:
             print(Fore.RED + "[!] Esta opção usa recursos locais que exigem privilégios administrativos (detecção SYN/OS do Nmap)." + Style.RESET_ALL)
-            print(Fore.YELLOW + "    Para o fluxo equivalente sem privilégios, escolha C4 ou C4 + Scanner." + Style.RESET_ALL)
+            print(Fore.YELLOW + "    Para o fluxo equivalente sem privilégios, escolha C4." + Style.RESET_ALL)
             print(Fore.YELLOW + "    Se 'sudo raven' ainda não funciona, rode novamente: sh ~/.local/share/raveneye/installer/install.sh" + Style.RESET_ALL)
             continue
-
-        includes_scanner = choice in ("3", "4")
-        scanner_scope = None
-        if includes_scanner:
-            try:
-                scanner_scope = _load_scanner_scope()
-            except ValueError as exc:
-                print(Fore.RED + f"[!] Scanner bloqueado: {exc}" + Style.RESET_ALL)
-                continue
 
         target = _get_target()
         if not target or not _confirm_aggressive(target):
             print("Operação cancelada.")
-            continue
-
-        if includes_scanner and not _confirm_vulnerability_scanner(target):
-            print("Execução cancelada: autorização do Scanner não confirmada.")
             continue
 
         depth = max(5, state.config.get("max_depth_nuke", 5))
@@ -1961,10 +1885,7 @@ def menu_nuke() -> None:
         _run_crawler(
             opts, target, mp, depth, root_mode=root_mode,
             large_bf=True, base_prefix=f"RavenEye_{'NUKE' if root_mode else 'C4'}",
-            include_vuln_scanner=includes_scanner,
-            scanner_authorized=includes_scanner,
             preflight_enumeration=enum_results,
-            scope_domains_override=sorted(scanner_scope) if scanner_scope is not None else None,
         )
 
 
@@ -2025,7 +1946,6 @@ def _menu_sala_principal() -> None:
   6. LEITURA DE LOGS
   7. VIRUSTOTAL
   8. GOOGLE HACKING
-  9. SCANNER DE VULNERABILIDADES
 
   00. VOLTAR
 """ + Style.RESET_ALL)
@@ -2039,9 +1959,6 @@ def _menu_sala_principal() -> None:
             continue
         if sub == "8":
             menu_google_hacking()
-            continue
-        if sub == "9":
-            menu_vulnerability_scanner()
             continue
 
         if sub == "1":

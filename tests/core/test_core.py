@@ -177,10 +177,10 @@ def test_release_audit(tmp_path):
 def test_menu_and_ascii_contracts():
     menu = Path("raveneye_pkg/menus.py").read_text()
     art = Path("raveneye_pkg/ascii_art.py").read_text()
-    assert "1 - Scanner com privilégios administrativos e enriquecimento CVE (quando houver correspondência)" in menu
-    assert "2 - Scanner sem privilégios administrativos e sem enriquecimento CVE adicional" in menu
-    assert "3 - NUKE + Scanner" in menu
-    assert "4 - C4 + Scanner" in menu
+    assert "Scanner de vulnerabilidades legado descontinuado." in menu
+    assert "9. SCANNER DE VULNERABILIDADES" not in menu
+    assert "3 - NUKE + Scanner" not in menu
+    assert "4 - C4 + Scanner" not in menu
     assert "SALAO PRINCIPAL" in art
     assert "6.6.7" not in Path("RavenEye.py").read_text()
 

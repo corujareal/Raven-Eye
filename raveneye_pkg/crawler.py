@@ -70,8 +70,8 @@ class RavenCrawler:
         scope_domains: list[str] | None = None,
         scope_excludes: set[str] | list[str] | None = None,
     ) -> None:
-        if include_vuln_scanner and not scanner_authorized:
-            raise PermissionError("RavenVulnScanner exige autorização explícita antes de iniciar.")
+        if include_vuln_scanner or scanner_authorized:
+            raise PermissionError("Scanner de vulnerabilidades legado descontinuado.")
         self.start_url = start_url
         self.max_pages = max_pages
         self.max_depth = max_depth
@@ -866,34 +866,6 @@ class RavenCrawler:
         if crawl_res.get("js_urls"):
             vprint(1, f"[*] Escaneando {len(crawl_res['js_urls'])} arquivos JS...")
             result["secrets_js"] = scan_js_for_secrets(crawl_res["js_urls"])
-
-        if self.include_vuln_scanner:
-            try:
-                from raveneye_pkg.vuln_scanner import RavenVulnScanner
-                vprint(1, f"[*] RavenVulnScanner ({'com root' if self.root_mode else 'solo'})...")
-                scanner = RavenVulnScanner(
-                    target=self.start_url,
-                    root_mode=self.root_mode,
-                    urls=all_urls_list,
-                    max_workers=state.config.get("scanner_max_workers", 6),
-                    rate_limit=state.config.get("scanner_rate_limit", 8.0),
-                    active=True,
-                )
-                result["vulnerability_scan"] = scanner.run()
-                if self.root_mode and ip != "Unknown":
-                    try:
-                        result["vulnerability_scan"]["nmap_enrichment"] = get_nmap(ip, root_mode=True)
-                    except Exception as exc:
-                        vprint(2, f"[WARN] scanner Nmap root: {exc}")
-            except Exception as exc:
-                vprint(2, f"[WARN] RavenVulnScanner: {exc}")
-                result["vulnerability_scan"] = {
-                    "scanner": "RavenVulnScanner",
-                    "mode": "root" if self.root_mode else "solo",
-                    "findings": [],
-                    "summary": {},
-                    "error": str(exc),
-                }
 
         result["elapsed"] = time.time() - start_time
         return result

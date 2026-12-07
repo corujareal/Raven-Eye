@@ -35,9 +35,10 @@ def test_main_hall_has_stable_numbering_and_00_is_the_only_back_choice(monkeypat
     menus._menu_sala_principal()
 
     rendered = capsys.readouterr().out
-    assert opened == ["dorks", "scanner"]
+    assert opened == ["dorks"]
     assert "  3. FORÇA BRUTA" in rendered
-    assert "  7. VIRUSTOTAL\n  8. GOOGLE HACKING\n  9. SCANNER DE VULNERABILIDADES\n\n  00. VOLTAR" in rendered
+    assert "  7. VIRUSTOTAL\n  8. GOOGLE HACKING\n\n  00. VOLTAR" in rendered
+    assert "9. SCANNER DE VULNERABILIDADES" not in rendered
     assert "99. MANUAL" not in rendered
 
 
@@ -218,7 +219,7 @@ def test_nuke_scanner_requires_its_own_consent_after_aggressive_confirmation(mon
 
     menus.menu_nuke()
 
-    assert calls == ["scanner"]
+    assert calls == []
 
 
 def test_bruteforce_menu_executes_through_async_http_adapter_after_confirmation(monkeypatch, capsys, tmp_path):
@@ -356,7 +357,7 @@ def test_every_interactive_menu_shows_00_as_its_last_numbered_choice(monkeypatch
 
     menu_names = (
         "menu_google_hacking", "menu_logs", "_export_report_submenu", "menu_config",
-        "menu_crawler", "menu_ofensivo", "menu_bruteforce", "menu_vulnerability_scanner",
+        "menu_crawler", "menu_ofensivo", "menu_bruteforce",
         "menu_nuke", "menu_principal", "_menu_sala_principal", "menu_virustotal",
         "_menu_nmap_standalone",
     )
