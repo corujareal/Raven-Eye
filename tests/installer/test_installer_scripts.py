@@ -979,3 +979,106 @@ def test_partial_global_wrapper_failure_restores_previous_files(tmp_path):
     assert "Não foi possível configurar" in result.stderr
     assert wrapper.read_bytes() == old_wrapper
     assert sidecar.read_bytes() == old_sidecar
+
+
+@pytest.mark.parametrize("vendor", [False, True])
+def test_uninstall_accepts_only_generated_cache_of_inventoried_source(tmp_path, vendor):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    source = lib / ("_vendor/fixture.py" if vendor else "raveneye/core/logger.py")
+    if vendor:
+        source.write_text("value = 1\n")
+        with (lib / ".raveneye-file-list").open("a") as stream:
+            stream.write("./_vendor/fixture.py\n")
+    cache = source.parent / "__pycache__"
+    cache.mkdir(exist_ok=True)
+    artifact = cache / (source.stem + ".cpython-314.opt-1.pyc")
+    artifact.write_bytes(b"synthetic cache fixture")
+    assert _run("uninstall.sh", env, "--dry-run").returncode == 0
+    assert artifact.is_file()
+    if vendor:
+        result = _run("install.sh", env)
+        assert result.returncode == 0, result.stderr
+    result = _run("uninstall.sh", env, "-y")
+    assert result.returncode == 0, result.stderr
+    assert not lib.exists()
+
+
+@pytest.mark.parametrize("kind", ["notes", "orphan", "wrong_tag", "directory", "symlink", "hardlink"])
+def test_cache_exception_does_not_allow_unknown_or_unsafe_files(tmp_path, kind):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    cache = lib / "raveneye/core/__pycache__"
+    cache.mkdir(exist_ok=True)
+    outside = tmp_path / "outside.txt"
+    outside.write_bytes(b"preserve this")
+    path = cache / {"notes": "notes.txt", "orphan": "unknown.cpython-314.pyc",
+                    "wrong_tag": "logger.other.pyc"}.get(kind, "logger.cpython-314.pyc")
+    if kind == "symlink":
+        path.symlink_to(outside)
+    elif kind == "hardlink":
+        os.link(outside, path)
+    elif kind == "directory":
+        path.mkdir()
+    else:
+        path.write_bytes(b"preserve this")
+    result = _run("uninstall.sh", env, "-y")
+    assert result.returncode != 0
+    assert path.exists()
+    assert outside.read_bytes() == b"preserve this"
+    assert Path(env["RAVENEYE_BIN_DIR"], "raven").is_file()
+    if kind not in {"symlink", "hardlink"}:
+        assert "fora do inventário" in result.stderr
+        assert path.name in result.stderr
+
+
+def test_launcher_prevents_bytecode_after_real_python_import(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    # Use a harmless synthetic Python entrypoint; no network or Raven modules.
+    (lib / "RavenEye.py").write_text("import local_fixture\nprint('fixture ok')\n")
+    (lib / "local_fixture.py").write_text("value = 1\n")
+    env["PYTHON"] = sys.executable
+    env.pop("PYTHONDONTWRITEBYTECODE", None)
+    env.pop("PYTHONPYCACHEPREFIX", None)
+    result = subprocess.run([str(Path(env["RAVENEYE_BIN_DIR"]) / "raven")],
+                            env=env, text=True, capture_output=True, timeout=20)
+    assert result.returncode == 0, result.stderr
+    assert "fixture ok" in result.stdout
+    assert not (lib / "__pycache__").exists()
+
+
+def test_source_runtime_inside_installer_is_not_traversed_or_packaged(tmp_path):
+    env = _env(tmp_path / "env")
+    checkout = tmp_path / "checkout"
+    shutil.copytree(ROOT, checkout, ignore=shutil.ignore_patterns(
+        ".git", ".venv", "venv", "__pycache__", ".pytest_cache"))
+    runtime = checkout / "installer/data"
+    runtime.mkdir(exist_ok=True)
+    sentinel = runtime / "fixture.txt"
+    sentinel.write_bytes(b"local data")
+    (runtime / "alias").symlink_to(sentinel)
+    result = subprocess.run(["sh", str(checkout / "installer/install.sh")],
+                            cwd=checkout, env=env, capture_output=True, text=True, timeout=90)
+    assert result.returncode == 0, result.stderr
+    assert sentinel.read_bytes() == b"local data"
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    assert not (lib / "installer/data").exists()
+    assert (lib / "CHANGELOG.md").is_file()
+    assert (lib / "SECURITY.md").is_file()
+
+
+def test_install_under_sudo_refuses_before_mutation(tmp_path):
+    env = _env(tmp_path)
+    fake_id = Path(env["PATH"].split(os.pathsep)[0]) / "id"
+    fake_id.write_text("#!/bin/sh\nprintf '0\\n'\n")
+    fake_id.chmod(0o755)
+    env["SUDO_USER"] = "fixture-user"
+    result = _run("install.sh", env)
+    assert result.returncode != 0
+    assert "sem sudo" in result.stderr
+    assert not Path(env["RAVENEYE_LIB_DIR"]).exists()
+    assert not Path(env["PYTHON_LOG"]).exists()

@@ -1,5 +1,7 @@
 #!/usr/bin/env sh
 set -eu
+# Installed sources are immutable runtime code, not a bytecode cache.
+export PYTHONDONTWRITEBYTECODE=1
 
 RAVENEYE_LAUNCHER=1
 case "$0" in

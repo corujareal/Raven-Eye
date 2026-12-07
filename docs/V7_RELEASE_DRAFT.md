@@ -56,3 +56,7 @@ O hash do Cargo.lock aprovado é `edacb10eef482b537af18d424b2e4e26b8d75f2be499eb
 [Issues](https://github.com/corujareal/Raven-Eye/issues) para bugs comuns; [SECURITY.md](../SECURITY.md) para possíveis vulnerabilidades. Inclua versão/SHA, ambiente e evidências mínimas sanitizadas. Não publique dados sensíveis.
 
 Rascunho documental apenas. Não é lançamento, convite a testadores, autorização para merge ou tag.
+
+### Installer usability correction
+
+A maintainer-reported normal run on EndeavourOS produced uninventoried Python caches and blocked uninstall. The installer/launcher now suppress implicit bytecode generation and accept only conventional cache artifacts associated with inventoried source files; unknown data remains blocked. The source packaging step excludes local runtime directories under installer/, reports inaccessible source paths clearly, and refuses invocation through sudo. No change to network functionality; a DNS failure still requires recovery of the local network. The preceding CI links remain historical until the new functional commit is validated.

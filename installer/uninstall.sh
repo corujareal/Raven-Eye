@@ -89,6 +89,45 @@ reject_unsafe_tree() (
   fi
 )
 
+# CPython can generate bytecode after the inventory was published.
+# Accept only cache directories below inventoried code/dependency parents
+# and regular cache files derived from existing inventoried .py sources.
+# All callers must first reject symlinks, hard links and special files.
+check_inventory_entries() (
+  directory=$1
+  inventory=$2
+  entries=$3
+  unknown=$(printf '%s\n' "$entries" | awk 'NR==FNR {known[$0]=1; next} !($0 in known)' "$inventory" -) || return 1
+  [ -n "$unknown" ] || return 0
+  while IFS= read -r entry; do
+    case "$entry" in
+      ./raveneye/*|./raveneye_pkg/*|./_vendor/*) ;;
+      *) echo "Arquivo fora do inventário; preserve antes de continuar: $entry" >&2; return 1 ;;
+    esac
+    case "$entry" in
+      */__pycache__)
+        parent=${entry%/__pycache__}
+        if [ -d "$directory/$entry" ] &&
+           grep -Fx -- "$parent" "$inventory" >/dev/null; then continue; fi
+        ;;
+      */__pycache__/*.pyc)
+        cache_dir=${entry%/*}
+        parent=${cache_dir%/__pycache__}
+        filename=${entry##*/}
+        module=$(printf '%s\n' "$filename" | sed -n 's/^\([A-Za-z0-9_][A-Za-z0-9_]*\)\.cpython-[0-9][0-9]*\(\.opt-[0-9][0-9]*\)\{0,1\}\.pyc$/\1.py/p')
+        if [ -n "$module" ] && [ -f "$directory/$entry" ] &&
+           [ -f "$directory/$parent/$module" ] &&
+           grep -Fx -- "$parent" "$inventory" >/dev/null &&
+           grep -Fx -- "$parent/$module" "$inventory" >/dev/null; then continue; fi
+        ;;
+    esac
+    echo "Arquivo fora do inventário; preserve antes de continuar: $entry" >&2
+    return 1
+  done <<EOF
+$unknown
+EOF
+)
+
 # A newline-delimited inventory must not contain ambiguous filenames.
 reject_newline_paths() (
   bad_name=$(find "$1" -name '*
@@ -177,7 +216,7 @@ check_removal_data() (
   for root_entry in "$removal_dir"/* "$removal_dir"/.[!.]* "$removal_dir"/..?*; do
     [ -e "$root_entry" ] || [ -L "$root_entry" ] || continue
     case "${root_entry##*/}" in
-      .raveneye-install|.raveneye-file-list|.env.example|.github|.gitignore|.gitleaksignore|MIGRATION.md|README.md|RavenEye.py|assets|benchmarks|deploy|docs|examples|installer|native|pyproject.toml|raveneye|raveneye_pkg|scripts|tests|_vendor|.playwright-browsers) ;;
+      .raveneye-install|.raveneye-file-list|.env.example|.github|.gitignore|.gitleaksignore|MIGRATION.md|README.md|CHANGELOG.md|SECURITY.md|RavenEye.py|assets|benchmarks|deploy|docs|examples|installer|native|pyproject.toml|raveneye|raveneye_pkg|scripts|tests|_vendor|.playwright-browsers) ;;
       *) echo "Dados de usuário encontrados ou arquivo não identificado; remoção bloqueada: $root_entry" >&2; return 1 ;;
     esac
   done
@@ -194,10 +233,7 @@ check_removal_data() (
     return 1
   fi
   current_entries=$(cd "$removal_dir" && find . -mindepth 1 -print) || return 1
-  if ! printf '%s\n' "$current_entries" | awk 'NR==FNR {known[$0]=1; next} !($0 in known) {exit 1}' "$inventory" -; then
-    echo "Dados de usuário encontrados fora do inventário; remoção bloqueada." >&2
-    return 1
-  fi
+  check_inventory_entries "$removal_dir" "$inventory" "$current_entries" || return 1
   return 0
 )
 

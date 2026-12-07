@@ -11,6 +11,8 @@
 # Todas as dependências ficam embutidas neste script: não há
 # requirements*.txt separado para manter em sincronia.
 set -eu
+# Avoid generating untracked caches during smoke checks and imports.
+export PYTHONDONTWRITEBYTECODE=1
 
 # ==================================================================
 # DEPENDÊNCIAS EMBUTIDAS
@@ -415,6 +417,45 @@ reject_unsafe_tree() (
   fi
 )
 
+# CPython can generate bytecode after the inventory was published.
+# Accept only cache directories below inventoried code/dependency parents
+# and regular cache files derived from existing inventoried .py sources.
+# All callers must first reject symlinks, hard links and special files.
+check_inventory_entries() (
+  directory=$1
+  inventory=$2
+  entries=$3
+  unknown=$(printf '%s\n' "$entries" | awk 'NR==FNR {known[$0]=1; next} !($0 in known)' "$inventory" -) || return 1
+  [ -n "$unknown" ] || return 0
+  while IFS= read -r entry; do
+    case "$entry" in
+      ./raveneye/*|./raveneye_pkg/*|./_vendor/*) ;;
+      *) echo "Arquivo fora do inventário; preserve antes de continuar: $entry" >&2; return 1 ;;
+    esac
+    case "$entry" in
+      */__pycache__)
+        parent=${entry%/__pycache__}
+        if [ -d "$directory/$entry" ] &&
+           grep -Fx -- "$parent" "$inventory" >/dev/null; then continue; fi
+        ;;
+      */__pycache__/*.pyc)
+        cache_dir=${entry%/*}
+        parent=${cache_dir%/__pycache__}
+        filename=${entry##*/}
+        module=$(printf '%s\n' "$filename" | sed -n 's/^\([A-Za-z0-9_][A-Za-z0-9_]*\)\.cpython-[0-9][0-9]*\(\.opt-[0-9][0-9]*\)\{0,1\}\.pyc$/\1.py/p')
+        if [ -n "$module" ] && [ -f "$directory/$entry" ] &&
+           [ -f "$directory/$parent/$module" ] &&
+           grep -Fx -- "$parent" "$inventory" >/dev/null &&
+           grep -Fx -- "$parent/$module" "$inventory" >/dev/null; then continue; fi
+        ;;
+    esac
+    echo "Arquivo fora do inventário; preserve antes de continuar: $entry" >&2
+    return 1
+  done <<EOF
+$unknown
+EOF
+)
+
 # A newline-delimited inventory must not contain ambiguous filenames.
 reject_newline_paths() (
   bad_name=$(find "$1" -name '*
@@ -477,7 +518,7 @@ validate_install_paths() {
     for managed_root in _vendor .playwright-browsers; do
       [ -d "$LIB_DIR/$managed_root" ] || continue
       managed_entries=$(cd "$LIB_DIR" && find "./$managed_root" -print) || return 1
-      if ! printf '%s\n' "$managed_entries" | awk 'NR==FNR {known[$0]=1; next} !($0 in known) {exit 1}' "$LIB_DIR/.raveneye-file-list" -; then
+      if ! check_inventory_entries "$LIB_DIR" "$LIB_DIR/.raveneye-file-list" "$managed_entries"; then
         echo "Dados não identificados em $managed_root; instalação bloqueada." >&2; return 1
       fi
     done
@@ -546,6 +587,10 @@ if is_termux_env; then
 fi
 PYTHON=${PYTHON:-python3}
 detect_environment
+if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+  echo "Execute o instalador sem sudo; ele solicita privilégios somente quando necessários. Nenhum destino foi alterado." >&2
+  exit 1
+fi
 validate_install_paths || exit 1
 
 if [ "$DRY_RUN" = "1" ]; then
@@ -689,14 +734,25 @@ ARCHIVE=$(mktemp "${TMPDIR:-/tmp}/raveneye-install.XXXXXX") || {
   exit 1
 }
 
-SYMLINK_IN_SOURCE=$(find "$ROOT" \( -path "$ROOT/venv" -o -path "$ROOT/.venv" \) -prune -o -type l -print -quit)
+# Runtime folders are not distribution sources, even when the program
+# was launched from installer/. Never traverse or archive those folders.
+SYMLINK_IN_SOURCE=$(find "$ROOT" \( -path "$ROOT/venv" -o -path "$ROOT/.venv" \
+  -o -path "$ROOT/.git" -o -path "$ROOT/native/target" -o -name __pycache__ \
+  -o -path "$ROOT/.pytest_cache" -o -path "$ROOT/data" -o -path "$ROOT/reports" \
+  -o -path "$ROOT/output" -o -path "$ROOT/.raveneye_trash" \
+  -o -path "$ROOT/installer/data" -o -path "$ROOT/installer/reports" \
+  -o -path "$ROOT/installer/output" -o -path "$ROOT/installer/.raveneye_trash" \) -prune \
+  -o -type l -print -quit) || {
+  echo "Não foi possível verificar a origem da instalação. Use um checkout limpo, sem executar como root." >&2
+  exit 1
+}
 if [ -n "$SYMLINK_IN_SOURCE" ]; then
   echo "A origem contém um link simbólico e não será empacotada: $SYMLINK_IN_SOURCE" >&2
   exit 1
 fi
 # Package known distribution roots, not arbitrary files in the checkout.
 set --
-for source_entry in .env.example .github .gitignore .gitleaksignore MIGRATION.md README.md RavenEye.py assets benchmarks deploy docs examples installer native pyproject.toml raveneye raveneye_pkg scripts tests; do
+for source_entry in .env.example .github .gitignore .gitleaksignore MIGRATION.md README.md CHANGELOG.md SECURITY.md RavenEye.py assets benchmarks deploy docs examples installer native pyproject.toml raveneye raveneye_pkg scripts tests; do
   [ -e "$ROOT/$source_entry" ] || continue
   set -- "$@" "./$source_entry"
 done
@@ -705,7 +761,8 @@ if case "$TAR_HELP" in *--warning*) true ;; *) false ;; esac; then
   tar --warning=no-timestamp -C "$ROOT" \
     --exclude='./.git' --exclude='./native/target' --exclude='./venv' --exclude='./.venv' --exclude='./__pycache__' --exclude='__pycache__' --exclude='*.pyc' \
     --exclude='./.pytest_cache' --exclude='./output' --exclude='./data' \
-    --exclude='./reports' --exclude='.env' --exclude='./raven_eye_config.json' \
+    --exclude='./reports' --exclude='./installer/data' --exclude='./installer/reports' \
+    --exclude='./installer/output' --exclude='./installer/.raveneye_trash' --exclude='.env' --exclude='./raven_eye_config.json' \
     --exclude='*.log' --exclude='*.log.*' --exclude='./RavenEye_dorks_*.txt' \
     --exclude='./RavenEye_dorks_resultados_*.txt' --exclude='./raveneye_audit_log.txt' \
     --exclude='./.raveneye_trash' --exclude='raven_eye_config.json' --exclude='*.db' --exclude='*.db-*' \
@@ -717,7 +774,8 @@ else
   tar -C "$ROOT" \
     --exclude='./.git' --exclude='./native/target' --exclude='./venv' --exclude='./.venv' --exclude='./__pycache__' --exclude='__pycache__' --exclude='*.pyc' \
     --exclude='./.pytest_cache' --exclude='./output' --exclude='./data' \
-    --exclude='./reports' --exclude='.env' --exclude='./raven_eye_config.json' \
+    --exclude='./reports' --exclude='./installer/data' --exclude='./installer/reports' \
+    --exclude='./installer/output' --exclude='./installer/.raveneye_trash' --exclude='.env' --exclude='./raven_eye_config.json' \
     --exclude='*.log' --exclude='*.log.*' --exclude='./RavenEye_dorks_*.txt' \
     --exclude='./RavenEye_dorks_resultados_*.txt' --exclude='./raveneye_audit_log.txt' \
     --exclude='./.raveneye_trash' --exclude='raven_eye_config.json' --exclude='*.db' --exclude='*.db-*' \
@@ -742,7 +800,8 @@ fi
   }
   "$PYTHON" -m pip install --disable-pip-version-check --upgrade --target "$VENDOR_STAGE" -r "$REQ" || {
     echo "Não foi possível instalar as dependências em $VENDOR_DIR." >&2
-    echo "Verifique a rede e o gerenciador de pacotes Python e tente novamente." >&2
+    echo "Verifique a resolução DNS de pypi.org e files.pythonhosted.org, e tente novamente sem sudo." >&2
+    echo "A instalação ativa não foi substituída." >&2
     exit 1
   }
   PYTHONPATH="$VENDOR_STAGE${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON" -c 'import os, requests, colorama, aiohttp, httpx, aiosqlite, rich, click, dotenv, keyring, socks, dns, whois, jwt, jsbeautifier, tqdm, shodan, pydantic, pydantic_settings, yaml, lxml, sqlalchemy, reportlab, PIL, playwright, asyncssh, aioftp, aiosmtplib, motor, asyncpg, aiomysql, smbprotocol; import sys; __import__("uvloop") if sys.platform == "linux" and "com.termux" not in os.environ.get("PREFIX", "") else None' >/dev/null 2>&1 || {
