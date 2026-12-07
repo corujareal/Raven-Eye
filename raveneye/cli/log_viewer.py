@@ -271,6 +271,7 @@ async def watch(path: str, interval: float = .5):
 
 
 def safe_delete(path: str, trash: str = '.raveneye_trash', confirmation: str = ''):
+    from raveneye.core.retention import ensure_private_directory
     """Move a confirmed regular file into a private, non-symlink trash folder."""
     if confirmation != 'SIM':
         raise PermissionError('Confirmation must be exactly SIM')
@@ -282,6 +283,9 @@ def safe_delete(path: str, trash: str = '.raveneye_trash', confirmation: str = '
         raise PermissionError(f'Refusing to move a symbolic link: {src}')
     if not src.is_file():
         raise IsADirectoryError(src)
+    info = src.lstat()
+    if info.st_nlink != 1 or (os.name == 'posix' and info.st_uid != os.geteuid()):
+        raise PermissionError('Arquivo com links adicionais ou proprietário diferente; remoção recusada.')
     if trash_dir.is_symlink():
         raise PermissionError(f'Refusing to use a symbolic link as trash: {trash_dir}')
     src_resolved = src.resolve()
@@ -289,7 +293,7 @@ def safe_delete(path: str, trash: str = '.raveneye_trash', confirmation: str = '
     if src_resolved == trash_resolved or trash_resolved in src_resolved.parents:
         raise PermissionError('Refusing to delete from the RavenEye trash directory')
     stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
-    trash_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    ensure_private_directory(trash_dir)
     dst = trash_dir / f'{stamp}_{uuid4().hex}_{src.name}'
     shutil.move(str(src), str(dst))
     return dst

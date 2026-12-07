@@ -79,7 +79,8 @@ class AsyncScanRepository:
         self.path = Path(path)
 
     async def init(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        from raveneye.core.retention import ensure_private_directory
+        ensure_private_directory(self.path.parent)
         if aiosqlite and USE_AIOSQLITE:
             async with aiosqlite.connect(self.path) as db:
                 await db.executescript(_SCHEMA)

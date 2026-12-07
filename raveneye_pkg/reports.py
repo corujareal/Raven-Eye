@@ -1466,7 +1466,10 @@ def _publish_pdf_for_easy_access(filename: str, target_dir: str = "reports/PDF")
     dest_dir = Path(target_dir).expanduser()
     if not dest_dir.is_absolute():
         dest_dir = Path.cwd() / dest_dir
-    dest_dir.mkdir(parents=True, exist_ok=True)
+    from raveneye.core.retention import ensure_private_directory
+    if Path(target_dir) == Path('reports/PDF'):
+        ensure_private_directory(Path('reports'))
+    ensure_private_directory(dest_dir)
     dest = dest_dir / src.name
     latest = dest_dir / "LATEST.pdf"
     index = dest_dir / "INDEX.txt"

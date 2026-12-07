@@ -26,6 +26,9 @@ from raveneye_pkg.state import vprint, set_verbose, _setup_logger, _sleep
 from raveneye_pkg.constants import (
     CONFIG_FILE, EXTRA_PASSWORDS, TOOL_VERSION, USER_AGENTS,
 )
+from getpass import getpass, GetPassWarning
+import warnings
+from raveneye.core.retention import ensure_private_directory
 from raveneye_pkg.config_io import save_config, get_api_key, get_google_cse_id, set_api_key, _safe_domain_filename, _sanitize_domain_input
 from raveneye_pkg.network import resolve_host, ping_host, normalize_url, is_safe_url, request_url
 from raveneye_pkg.ascii_art import (
@@ -276,7 +279,8 @@ def show_manual(context: str) -> None:
         "api_keys": (
             "Configure as credenciais e identificadores usados pelas integrações.\n"
             "Os valores secretos não são exibidos; apenas seu estado configurado.\n"
-            "9 salva; 99 abre este manual; 00 volta às configurações gerais.\n"
+            "Chaves inseridas são armazenadas no cofre nativo quando disponível; sem cofre, só na sessão.\n"
+            "9 salva apenas configurações não secretas; 99 abre este manual; 00 volta.\n"
         ),
         "logs": (
             "Digite o número do arquivo para abrir; export inicia o fluxo guiado;\n"
@@ -835,8 +839,10 @@ def menu_api_keys() -> None:
             show_manual("api_keys")
             continue
         if op == "9":
-            save_config(state.config)
-            print(Fore.GREEN + f"Configurações salvas em {CONFIG_FILE}." + Style.RESET_ALL)
+            if save_config(state.config):
+                print(Fore.GREEN + f"Configurações não secretas salvas em {CONFIG_FILE}." + Style.RESET_ALL)
+            else:
+                print("Configuração não salva; confira o aviso anterior.")
             continue
 
         providers = {
@@ -849,8 +855,23 @@ def menu_api_keys() -> None:
         }
         if op in providers:
             provider, prompt = providers[op]
-            set_api_key(provider, input(prompt).strip())
-            print(Fore.GREEN + f"Chave {provider} atualizada. Use 9 para salvar." + Style.RESET_ALL)
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error", GetPassWarning)
+                    key = getpass(prompt).strip()
+            except (GetPassWarning, EOFError):
+                print("Entrada secreta indisponível; nenhuma alteração feita.")
+                continue
+            status = set_api_key(provider, key)
+            messages = {
+                "vault": "Chave salva no cofre do sistema.",
+                "session_only": "Cofre indisponível: chave somente nesta sessão.",
+                "vault_unconfirmed": "Cofre falhou; persistência não confirmada. Chave ativa nesta sessão.",
+                "cleared": "Chave removida da sessão e do cofre.",
+                "clear_unconfirmed": "Chave removida da sessão; exclusão no cofre não confirmada.",
+            }
+            print(messages[status])
+            print("Variáveis de ambiente, quando definidas, continuam tendo prioridade.")
         elif op == "4":
             state.config["google_cse_id"] = input(
                 "Google CSE ID (Search Engine ID, Enter para remover): "
@@ -918,8 +939,10 @@ def menu_config() -> None:
             menu_api_keys()
             continue
         if selected == "32":
-            save_config(state.config)
-            print(Fore.GREEN + f"Configurações salvas em {CONFIG_FILE}" + Style.RESET_ALL)
+            if save_config(state.config):
+                print(Fore.GREEN + f"Configurações salvas em {CONFIG_FILE}" + Style.RESET_ALL)
+            else:
+                print("Configuração não salva; confira o aviso anterior.")
             continue
 
         op = {
@@ -1225,34 +1248,11 @@ def _load_scanner_scope() -> set[str] | None:
 
 
 def _make_output_dir(target: str) -> Path:
-    """Cria e retorna reports/<dominio>_<timestamp>_<rand>/ para organizar a saida
-    de um scan, evitando que dezenas de arquivos se acumulem soltos no diretorio
-    atual conforme a ferramenta e usada repetidamente.
-
-    BUG FIX: se 'reports/' existir com permissoes erradas (ex: criada antes por
-    um scan rodado com sudo, agora pertencente ao root), tenta pastas alternativas
-    em vez de travar o programa com um PermissionError nao tratado.
-    """
+    """Create a private report directory, refusing insecure existing directories."""
     domain_safe = _safe_domain_filename(target)
     suffix = f"{int(time.time())}_{random.randint(1000, 9999)}"
-    candidates = [
-        Path("reports") / f"{domain_safe}_{suffix}",
-        Path.home() / "RavenEye_reports" / f"{domain_safe}_{suffix}",
-        Path(f"RavenEye_reports_{domain_safe}_{suffix}"),
-    ]
-    for i, out_dir in enumerate(candidates):
-        try:
-            out_dir.mkdir(parents=True, exist_ok=True)
-            if i > 0:
-                print(Fore.YELLOW + f"[!] Sem permissão em 'reports/' — salvando em: {out_dir}" + Style.RESET_ALL)
-            return out_dir
-        except (PermissionError, OSError) as e:
-            print(Fore.RED + f"[!] Não foi possível criar '{out_dir}': {e}" + Style.RESET_ALL)
-            continue
-    print(Fore.RED + "[!] Nenhuma pasta de saída pode ser criada. Salvando no diretório atual." + Style.RESET_ALL)
-    print(Fore.WHITE + "    Dica: se 'reports/' pertence ao administrador do sistema (de uma varredura anterior com sudo), "
-                        "rode: sudo chown -R $USER:$USER reports/" + Style.RESET_ALL)
-    return Path(".")
+    root = ensure_private_directory(Path("reports"))
+    return ensure_private_directory(root / f"{domain_safe}_{suffix}")
 
 
 
@@ -1921,8 +1921,8 @@ def menu_principal() -> None:
             show_credits()
             input("\n  Pressione Enter para voltar...")
         elif op == "00":
-            save_config(state.config)
-            print("\nEncerrando. Configurações salvas.\n")
+            saved = save_config(state.config)
+            print("\nEncerrando. Configurações salvas.\n" if saved else "\nEncerrando sem salvar configurações.\n")
             sys.exit(0)
         else:
             print("Opção inválida")

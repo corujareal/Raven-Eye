@@ -1,8 +1,6 @@
 # Passive asset API integrations
 
-RavenEye checks only providers with a configured key. Keys can come from the
-application settings, exported environment variables, or the nearest `.env`
-file. Environment variables take precedence:
+RavenEye checks only providers with a configured key. Keys come from exported environment variables, explicit session input, or a supported native credential vault. Existing private `.env` files may be read for compatibility but are never written. Environment variables take precedence. See [local data policy](LOCAL_DATA.md) for migration and removal:
 
 - `CENSYS_API_KEY` (Personal Access Token); `CENSYS_ORGANIZATION_ID` is optional.
 - `NETLAS_API_KEY`.

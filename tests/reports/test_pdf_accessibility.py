@@ -18,7 +18,7 @@ def test_publication_refuses_symbolic_latest(tmp_path):
     src = tmp_path / "fixture.pdf"
     src.write_bytes(b"%PDF-1.4\nfixture")
     dest = tmp_path / "reports"
-    dest.mkdir()
+    dest.mkdir(mode=0o700)
     original = tmp_path / "original"
     original.write_bytes(b"untouched")
     (dest / "LATEST.pdf").symlink_to(original)

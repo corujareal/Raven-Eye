@@ -22,6 +22,8 @@ class ScanRepository:
         self.path=Path(path)
     def init(self):
         import sqlite3
+        from raveneye.core.retention import ensure_private_directory
+        ensure_private_directory(self.path.parent)
         with sqlite3.connect(self.path) as db:
             db.executescript("CREATE TABLE IF NOT EXISTS scans(id INTEGER PRIMARY KEY AUTOINCREMENT,target TEXT NOT NULL,created_at TEXT NOT NULL,mode TEXT,risk_score REAL);CREATE TABLE IF NOT EXISTS findings(id INTEGER PRIMARY KEY AUTOINCREMENT,scan_id INTEGER,name TEXT,severity TEXT,confidence TEXT,url TEXT,evidence TEXT,remediation TEXT,cwe TEXT,cve TEXT,FOREIGN KEY(scan_id) REFERENCES scans(id));")
             db.execute("BEGIN IMMEDIATE")

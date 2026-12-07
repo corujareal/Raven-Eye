@@ -28,7 +28,8 @@ class _FallbackDB:
     async def commit(self): self.conn.commit()
     async def close(self): self.conn.close()
 async def init_db(path='data/raveneye.db'):
-    Path(path).parent.mkdir(parents=True,exist_ok=True)
+    from raveneye.core.retention import ensure_private_directory
+    ensure_private_directory(Path(path).parent)
     db=await aiosqlite.connect(path) if USE_AIOSQLITE else _FallbackDB(path)
     await db.executescript(SCHEMA); await db.commit(); return db
 async def create_scan(db,target,mode='passive'):

@@ -114,7 +114,8 @@ def initialize(config: dict[str, Any] | None = None) -> Path:
     """Cria/verifica o banco e executa migrações idempotentes."""
     global _CONN
     path = _db_path(config)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    from raveneye.core.retention import ensure_private_directory
+    ensure_private_directory(path.parent)
     with _LOCK:
         if _CONN is None:
             _CONN = sqlite3.connect(str(path), timeout=10, check_same_thread=False)

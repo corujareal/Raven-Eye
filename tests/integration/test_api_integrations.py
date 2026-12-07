@@ -223,18 +223,25 @@ def test_provider_rate_limit_is_reported_without_retry(monkeypatch):
     assert len(calls) == 1
 
 
-def test_new_api_keys_persist_obfuscated_and_environment_overrides(monkeypatch, tmp_path):
+def test_new_api_keys_use_native_vault_and_environment_overrides(monkeypatch, tmp_path):
     path = tmp_path / "config.json"
     monkeypatch.setattr(config_io, "CONFIG_FILE", str(path))
     monkeypatch.delenv("CENSYS_API_KEY", raising=False)
     monkeypatch.setattr(state, "config", config_io.DEFAULT_CONFIG.copy())
     monkeypatch.setattr(state, "CENSYS_API_KEY", "")
 
-    config_io.set_api_key("censys", "censys-test-secret")
-    config_io.save_config(state.config)
+    vault = {}
+    backend = SimpleNamespace(
+        set_password=lambda service, provider, value: vault.__setitem__((service, provider), value),
+        get_password=lambda service, provider: vault.get((service, provider)),
+    )
+    monkeypatch.setattr(config_io.credential_vault, "native_backend", lambda: backend)
+    assert config_io.set_api_key("censys", "censys-test-secret") == "vault"
+    assert config_io.save_config(state.config)
     saved = path.read_text(encoding="utf-8")
     assert "censys-test-secret" not in saved
-    assert config_io.load_config()["_censys_decoded"] == "censys-test-secret"
+    monkeypatch.setattr(state, "config", config_io.load_config())
+    assert config_io.get_api_key("censys") == "censys-test-secret"
 
     monkeypatch.setenv("CENSYS_API_KEY", "environment-secret")
     assert config_io.get_api_key("censys") == "environment-secret"
@@ -261,6 +268,8 @@ def test_dotenv_credentials_are_loaded_without_overriding_exported_environment(m
         "GOOGLE_CSE_ID=dotenv-id\n",
         encoding="utf-8",
     )
+    if os.name == "posix":
+        env_file.chmod(0o600)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(config_io, "_ENVIRONMENT_LOADED", False)
     monkeypatch.setattr(state, "config", {"_censys_decoded": "", "_google_cse_decoded": ""})

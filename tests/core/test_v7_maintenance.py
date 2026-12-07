@@ -1,5 +1,4 @@
 """Synthetic offline regression fixtures for local data maintenance."""
-import base64
 import csv
 import json
 import logging
@@ -26,7 +25,8 @@ def test_environment_only_key_is_not_persisted(tmp_path, monkeypatch):
     assert json.loads(path.read_text())["shodan_api_key"] == ""
     config_io.save_config({"_shodan_decoded": "synthetic-explicit"})
     saved = json.loads(path.read_text())["shodan_api_key"]
-    assert base64.b64decode(saved).decode() == "synthetic-explicit"
+    assert saved == ""
+    assert "synthetic-explicit" not in path.read_text()
 
 
 @pytest.mark.parametrize("raw", ["null", "[]", "scope: {exclude: [a], exclude: [b]}", "timeout_seconds: .nan"])
