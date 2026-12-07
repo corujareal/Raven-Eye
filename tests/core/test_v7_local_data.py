@@ -184,3 +184,34 @@ def test_fallback_on_native_unicode_error(monkeypatch):
         raise UnicodeError("synthetic native conversion failure")
     monkeypatch.setattr(terminal_safety, "_native_strip", unavailable_for_text)
     assert terminal_safety.strip_terminal_controls("a\ud800\x1b\udfff") == "a\ud800 \udfff"
+
+
+def test_jsonl_conversion_streams_source(tmp_path, monkeypatch):
+    from pathlib import Path
+    from raveneye.cli.log_viewer import export_report_file
+    source = tmp_path / "source.jsonl"
+    source.write_bytes('{"event":"local.fixture"}\r\n\n42\u2028null\n["ok"]'.encode("utf-8"))
+    original = Path.read_text
+
+    def reject_bulk_source(self, *args, **kwargs):
+        if self == source:
+            raise AssertionError("JSONL source must be read incrementally")
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", reject_bulk_source)
+    result = export_report_file(str(source), str(tmp_path / "out.jsonl"), "jsonl")
+    assert [json.loads(line) for line in result.read_text().splitlines()] == [
+        {"event": "local.fixture"}, {"value": 42}, {"value": None}, {"value": ["ok"]},
+    ]
+
+
+def test_streaming_jsonl_late_error_preserves_destination(tmp_path):
+    from raveneye.cli.log_viewer import export_report_file
+    source = tmp_path / "source.jsonl"
+    source.write_bytes(b'{"event":"local.fixture"}\n' * 2000 + b'{"a":1,"a":2}\n')
+    target = tmp_path / "existing.jsonl"
+    target.write_text("original", encoding="utf-8")
+    with pytest.raises(ValueError, match="linha 2001"):
+        export_report_file(str(source), str(target), "jsonl")
+    assert target.read_text(encoding="utf-8") == "original"
+    assert not list(tmp_path.glob(".raveneye-export-*"))

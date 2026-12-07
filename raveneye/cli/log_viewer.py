@@ -392,6 +392,17 @@ def export_category(path: str, category: str, output: str, fmt: str | None = Non
 
 
 
+def _iter_jsonl_rows(lines):
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            obj = strict_json_loads(line)
+        except ValueError:
+            raise ValueError(f"Relatório JSONL inválido na linha {number}; exportação cancelada.") from None
+        yield redact_data(obj) if isinstance(obj, dict) else {"value": redact_data(obj)}
+
+
 def export_report_file(path: str, output: str, fmt: str):
     """Exporta um arquivo de relatorio existente para CSV, JSONL ou PDF.
 
@@ -418,6 +429,16 @@ def export_report_file(path: str, output: str, fmt: str):
             return out
         raise ValueError("Conversao direta de PDF para CSV/JSONL nao e suportada; use o PDF como origem apenas para exportacao PDF.")
 
+    # Stream JSONL-to-JSONL without retaining the whole source or parsed rows.
+    # Preserve the previous splitlines() boundaries and line numbers.
+    if src.suffix.lower() == ".jsonl" and requested == "jsonl":
+        with private_output(out) as staged:
+            with src.open("r", encoding="utf-8", errors="strict") as source, staged.open("w", encoding="utf-8") as stream:
+                lines = (line for physical in source for line in physical.splitlines())
+                for row in _iter_jsonl_rows(lines):
+                    stream.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
+        return out
+
     structured = src.suffix.lower() in {".json", ".jsonl"}
     raw = src.read_text(encoding="utf-8", errors="strict" if structured else "replace")
     rows = []
@@ -438,17 +459,7 @@ def export_report_file(path: str, output: str, fmt: str):
         values = parsed_report if isinstance(parsed_report, list) else [parsed_report]
         rows = [redact_data(obj) if isinstance(obj, dict) else {"value": redact_data(obj)} for obj in values]
     elif src.suffix.lower() == ".jsonl":
-        for number, line in enumerate(raw.splitlines(), 1):
-            if not line.strip():
-                continue
-            try:
-                obj = strict_json_loads(line)
-            except ValueError:
-                raise ValueError(f"Relatório JSONL inválido na linha {number}; exportação cancelada.") from None
-            if isinstance(obj, dict):
-                rows.append(redact_data(obj))
-            else:
-                rows.append({"value": redact_data(obj)})
+        rows = list(_iter_jsonl_rows(raw.splitlines()))
     if not rows and not structured:
         rows = [{"line": i, "content": redact_text(line)} for i, line in enumerate(raw.splitlines(), 1)]
 
