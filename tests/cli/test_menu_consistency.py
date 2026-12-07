@@ -387,3 +387,26 @@ def test_every_interactive_menu_shows_00_as_its_last_numbered_choice(monkeypatch
             assert numbered_choices[-2].startswith("99"), (
                 f"{name} does not put the manual immediately before 00: {numbered_choices}"
             )
+
+
+def test_root_menu_eof_does_not_save_unconfirmed_changes(monkeypatch, capsys):
+    # Exercise the entrypoint with local setup mocked, not any network menu.
+    import RavenEye as app
+    import sys
+    monkeypatch.setattr(sys, "argv", ["RavenEye.py"])
+    monkeypatch.setattr(app, "verify_integrity", lambda: None)
+    monkeypatch.setattr(app, "load_config", lambda: {})
+    monkeypatch.setattr(app, "initialize_database", lambda _config: "fixture")
+    monkeypatch.setattr(app, "database_integrity_check", lambda: True)
+    monkeypatch.setattr(app, "get_api_key", lambda _name: "")
+    monkeypatch.setattr(app, "set_verbose", lambda _level: None)
+    monkeypatch.setattr(app, "_setup_logger", lambda *_args: None)
+    monkeypatch.setattr(app, "check_dependencies", lambda: None)
+    monkeypatch.setattr(app, "_run_command", lambda _args: False)
+    def eof():
+        raise EOFError
+    monkeypatch.setattr(app, "menu_principal", eof)
+    monkeypatch.setattr(menus.state, "config", {})
+    monkeypatch.setattr(menus, "save_config", lambda *_args: pytest.fail("unexpected save"))
+    app.main()
+    assert "sem salvar" in capsys.readouterr().out

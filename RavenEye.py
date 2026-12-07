@@ -540,7 +540,15 @@ def main() -> None:
     if args.legacy_url:
         _run_noninteractive(args)
         return
-    menu_principal()
+    try:
+        menu_principal()
+    except EOFError:
+        # Closed stdin is not a confirmation to save or start another action.
+        print("\nEntrada encerrada. Saindo sem salvar alterações pendentes.")
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\nOperação interrompida.", file=sys.stderr)
+        raise SystemExit(130) from None

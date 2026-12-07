@@ -1,5 +1,7 @@
 from __future__ import annotations
 import asyncio, pathlib, shutil, time, json, csv
+import os
+import stat
 from raveneye.core.terminal_safety import strip_terminal_controls
 from raveneye.core.json_safety import loads as strict_json_loads
 from raveneye.core.private_output import private_output, reject_output_alias, validate_pdf_header
@@ -11,9 +13,11 @@ from raveneye.core.logger import redact_data, redact_text
 
 def _safe_log_line(line: str) -> str:
     try:
-        value = json.loads(line)
-    except json.JSONDecodeError:
-        return strip_terminal_controls(redact_text(line))
+        value = strict_json_loads(line)
+    except ValueError:
+        if line.lstrip().startswith(("{", "[")):
+            return "[Registro JSON inválido omitido]\n"
+        return strip_terminal_controls(redact_text(line.rstrip("\r\n"))) + "\n"
     value = redact_data(value)
 
     def terminal_safe(raw):
@@ -197,30 +201,74 @@ def _pdf_report_from_events(rows: list[dict], fallback_target: str) -> dict:
     return report
 
 
+_LOG_CHUNK_BYTES = 64 * 1024
+_MAX_LOG_RECORD_BYTES = 1024 * 1024
+
+
+class _LogRecordBuffer:
+    """Assemble complete LF-delimited records before decoding/redaction."""
+
+    def __init__(self):
+        self.pending = bytearray()
+        self.discarding = False
+
+    def feed(self, chunk: bytes):
+        for index, part in enumerate(chunk.split(b"\n")):
+            if index:
+                if self.discarding:
+                    yield "[Registro de log excede o limite; omitido]\n"
+                else:
+                    try:
+                        decoded = self.pending.decode("utf-8", errors="strict")
+                    except UnicodeError:
+                        yield "[Registro UTF-8 inválido omitido]\n"
+                    else:
+                        yield _safe_log_line(decoded)
+                self.pending.clear()
+                self.discarding = False
+            if not self.discarding:
+                if len(self.pending) + len(part) > _MAX_LOG_RECORD_BYTES:
+                    self.pending.clear()
+                    self.discarding = True
+                else:
+                    self.pending.extend(part)
+
+
 async def watch(path: str, interval: float = .5):
-    """Tail a log safely, including truncation/rotation detection."""
+    """Tail complete records, resetting partial data after rotation/truncation."""
     if interval <= 0:
         raise ValueError("interval must be > 0")
     p = pathlib.Path(path)
     pos = 0
-    inode = None
+    identity = None
+    records = _LogRecordBuffer()
     while True:
         try:
-            stat = p.stat()
+            # Open nonblocking so an accidental FIFO cannot freeze the UI.
+            fd = os.open(p, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
         except FileNotFoundError:
+            identity = None
+            pos = 0
+            records = _LogRecordBuffer()
             await asyncio.sleep(interval)
             continue
-        current_inode = getattr(stat, "st_ino", None)
-        if inode is not None and (current_inode != inode or stat.st_size < pos):
-            pos = 0
-        inode = current_inode
-        with p.open("r", encoding="utf-8", errors="replace") as f:
-            f.seek(pos)
-            data = f.read()
-            pos = f.tell()
-        if data:
-            print("".join(_safe_log_line(line) for line in data.splitlines(keepends=True)), end="")
-        await asyncio.sleep(interval)
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError("O leitor de logs requer um arquivo regular.")
+            current = (info.st_dev, info.st_ino)
+            if identity != current or info.st_size < pos:
+                pos = 0
+                records = _LogRecordBuffer()
+            identity = current
+            stream.seek(pos)
+            chunk = stream.read(_LOG_CHUNK_BYTES)
+            pos = stream.tell()
+        for rendered in records.feed(chunk):
+            print(rendered, end="", flush=True)
+        # Yield to the event loop even while processing a large existing log.
+        await asyncio.sleep(0 if len(chunk) == _LOG_CHUNK_BYTES else interval)
+
 
 def safe_delete(path: str, trash: str = '.raveneye_trash', confirmation: str = ''):
     """Move a confirmed regular file into a private, non-symlink trash folder."""
