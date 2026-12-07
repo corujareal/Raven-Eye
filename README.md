@@ -14,7 +14,7 @@
 
 **Auditoria web autorizada · reconhecimento · organização de evidências**
 
-[Visão geral](#01--visão-geral) · [Plataformas](#02--plataformas-e-validação) · [Instalação](#03--instalação-e-atualização) · [Demonstrações](#raven-eye--em-ação--in-action) · [Changelog](CHANGELOG.md) · [Licença](#05--licença-e-relatos) · [Segurança](SECURITY.md)
+[Visão geral](#01--visão-geral) · [Plataformas](#02--plataformas-e-validação) · [Instalação](#03--instalação-e-atualização) · [API keys](#031--api-keys--credenciais-opcionais--optional-credentials) · [Demonstrações](#raven-eye--em-ação--in-action) · [Changelog](CHANGELOG.md) · [Licença](#05--licença-e-relatos) · [Segurança](SECURITY.md)
 
 [![PORTUGUÊS](assets/hud-nav-pt.svg)](#documentação-em-português) [![ENGLISH](assets/hud-nav-en.svg)](#english-guide) [![PROFILE](assets/hud-nav-profile.svg)](https://github.com/corujareal)
 
@@ -91,6 +91,25 @@ python RavenEye.py doctor
 O instalador oferece `sh installer/install.sh --dry-run` para inspecionar destinos. A instalação completa é `sh installer/install.sh` e pode solicitar sudo para bibliotecas ou wrapper global; privilégios reais ainda não foram validados nesta linha. O desinstalador `sh installer/uninstall.sh --dry-run` apresenta a remoção proposta. Ele aceita caches CPython convencionais associados a fontes inventariadas, recusa dados desconhecidos e instalações antigas que não reconhece; não force a remoção. A falha de instalação de dependências Python preservou a versão anterior nas fixtures do CI.
 
 Antes de atualizar, feche o programa, preserve os dados em backup privado, mantenha bancos e arquivos auxiliares consistentes e não sobrescreva o diretório antigo. Se uma instalação legada não for reconhecida, preserve-a separadamente e use um destino novo; não copie configurações com segredos nem apague os dados para contornar o bloqueio. Consulte as [notas de atualização da beta](docs/V7_RELEASE_DRAFT.md#atualização-e-preservação-de-dados) e a [política de dados locais](docs/LOCAL_DATA.md).
+
+### 03.1 // API keys — credenciais opcionais / optional credentials
+
+As integrações externas são opcionais. Acesse os portais oficiais abaixo com sua própria conta. / External integrations are optional; use your own account on the official portals below.
+
+| Serviço / Service | Obter credencial / Get credentials | Variável / Variable |
+| --- | --- | --- |
+| Shodan | [Minha conta / Account](https://account.shodan.io/) | `SHODAN_API_KEY` |
+| VirusTotal | [Minha API key](https://www.virustotal.com/gui/my-apikey) | `VIRUSTOTAL_API_KEY` |
+| Censys Platform | [Personal Access Token — guia oficial](https://docs.censys.com/reference/get-started) | `CENSYS_API_KEY`; `CENSYS_ORGANIZATION_ID` (opcional / optional) |
+| Netlas | [Portal — perfil / Profile](https://app.netlas.io/) · [Documentação](https://docs.netlas.io/api-reference/) | `NETLAS_API_KEY` |
+| LeakIX | [Portal oficial / Account](https://leakix.net/) · [Documentação da API](https://docs.leakix.net/docs/api/) | `LEAKIX_API_KEY` |
+| Google Custom Search (legado / legacy) | [Google Cloud — credenciais](https://console.cloud.google.com/apis/credentials) · [Programmable Search Engine](https://programmablesearchengine.google.com/) | `GOOGLE_CSE_API_KEY` e / and `GOOGLE_CSE_ID` |
+
+> **Google CSE:** a Custom Search JSON API não aceita novos clientes e tem encerramento anunciado para 1º de janeiro de 2027. / Closed to new customers; scheduled discontinuation on January 1, 2027. [Aviso oficial / Official notice](https://developers.google.com/custom-search/v1/overview).
+
+Configure as chaves no menu **Configurações → Chaves de API** ou por variáveis de ambiente. Não publique tokens em commits, relatórios ou capturas de tela. As permissões e cotas dependem de cada provedor. / Configure via **Settings → API keys** or environment variables. Never publish tokens; provider permissions and quotas vary.
+
+Veja / See [integrações de API](docs/api-integrations.md), [política de dados locais](docs/LOCAL_DATA.md) e / and [exemplo de variáveis](.env.example). O SearXNG local não exige uma chave dos provedores acima; consulte / For local SearXNG see [SearXNG Docker](docs/searxng-docker.md).
 
 ## 04 // Documentação
 
