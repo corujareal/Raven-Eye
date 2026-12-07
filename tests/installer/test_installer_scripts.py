@@ -28,7 +28,7 @@ def _env(tmp_path: Path) -> dict[str, str]:
     for tool in (
         "sh", "env", "dirname", "sed", "head", "uname", "id", "tar",
         "mktemp", "find", "mkdir", "rm", "rmdir", "cp", "mv", "grep",
-        "chmod", "cat",
+        "chmod", "cat", "awk",
     ):
         executable = shutil.which(tool)
         if executable:
@@ -838,3 +838,93 @@ def test_install_refuses_orphan_sidecar_before_dependency_changes(tmp_path):
     assert sidecar.read_bytes() == b"foreign"
     assert not Path(env["RAVENEYE_LIB_DIR"]).exists()
     assert not Path(env["PYTHON_LOG"]).exists()
+
+def test_uninstall_refuses_unknown_nested_file(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    custom = lib / "docs" / "personal-notes.txt"
+    custom.write_bytes(b"keep nested")
+    result = _run("uninstall.sh", env, "-y")
+    assert result.returncode != 0
+    assert custom.read_bytes() == b"keep nested"
+    assert Path(env["RAVENEYE_BIN_DIR"], "raven").is_file()
+
+
+def test_reinstall_refuses_unknown_vendor_data(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    custom = Path(env["RAVENEYE_LIB_DIR"]) / "_vendor" / "personal-notes.txt"
+    custom.write_bytes(b"keep vendor")
+    result = _run("install.sh", env)
+    assert result.returncode != 0
+    assert custom.read_bytes() == b"keep vendor"
+
+
+def test_uninstall_legacy_without_inventory_preserves_everything(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    library = Path(env["RAVENEYE_LIB_DIR"])
+    (library / ".raveneye-file-list").unlink()
+    result = _run("uninstall.sh", env, "-y")
+    assert result.returncode != 0
+    assert (library / "RavenEye.py").is_file()
+    assert Path(env["RAVENEYE_BIN_DIR"], "raven").is_file()
+
+
+@pytest.mark.parametrize("restore_fails", [False, True])
+def test_failed_vendor_swap_restores_or_retains_backup(tmp_path, restore_fails):
+    env = _env(tmp_path)
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    vendor = lib / "_vendor"
+    vendor.mkdir(parents=True)
+    (lib / ".raveneye-install").write_text("RavenEye previous\n")
+    sentinel = vendor / "previous.txt"
+    sentinel.write_bytes(b"previous vendor")
+    outside = tmp_path / "outside.txt"
+    outside.write_bytes(b"outside")
+    real_mv = shutil.which("mv")
+    assert real_mv
+    env["REAL_MV"] = real_mv
+    env["RESTORE_FAILS"] = "1" if restore_fails else "0"
+    fake = Path(env["PATH"].split(os.pathsep)[0]) / "mv"
+    fake.write_text(
+        '#!/bin/sh\n'
+        'case "$1" in */.raveneye-vendor.*) exit 42 ;; esac\n'
+        'case "$1" in */.raveneye-vendor-backup.*) [ "$RESTORE_FAILS" = 0 ] || exit 43 ;; esac\n'
+        'exec "$REAL_MV" "$@"\n'
+    )
+    fake.chmod(0o755)
+    result = _run("install.sh", env)
+    assert result.returncode != 0
+    assert outside.read_bytes() == b"outside"
+    if restore_fails:
+        backups = list(lib.glob(".raveneye-vendor-backup.*/previous.txt"))
+        assert len(backups) == 1
+        assert backups[0].read_bytes() == b"previous vendor"
+        assert (lib / ".raveneye-install.lock").is_dir()
+    else:
+        assert sentinel.read_bytes() == b"previous vendor"
+        assert not (lib / ".raveneye-install.lock").exists()
+
+
+def test_backup_collision_is_not_cleaned_up(tmp_path):
+    env = _env(tmp_path)
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    original = env["PYTHON"]
+    env["ORIGINAL_FAKE_PYTHON"] = original
+    fake = tmp_path / "python-backup-collision"
+    fake.write_text(
+        '#!/bin/sh\n'
+        'case "${1:-}" in */.raveneye-source.*/RavenEye.py) '
+        'd="$RAVENEYE_LIB_DIR/.raveneye-source-backup.$PPID"; '
+        'mkdir "$d"; printf keep > "$d/sentinel" ;; esac\n'
+        'exec "$ORIGINAL_FAKE_PYTHON" "$@"\n'
+    )
+    fake.chmod(0o755)
+    env["PYTHON"] = str(fake)
+    result = _run("install.sh", env)
+    assert result.returncode != 0
+    backups = list(lib.glob(".raveneye-source-backup.*/sentinel"))
+    assert len(backups) == 1
+    assert backups[0].read_text() == "keep"

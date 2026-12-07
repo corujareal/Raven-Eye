@@ -415,6 +415,13 @@ reject_unsafe_tree() (
   fi
 )
 
+# A newline-delimited inventory must not contain ambiguous filenames.
+reject_newline_paths() (
+  bad_name=$(find "$1" -name '*
+*' -print -quit) || return 1
+  [ -z "$bad_name" ] || return 1
+)
+
 validate_install_paths() {
   for candidate in "$BIN_DIR" "$LIB_DIR" "${RAVENEYE_SYSTEM_BIN_DIR:-/usr/local/bin}"; do
     case "$candidate" in
@@ -460,6 +467,21 @@ validate_install_paths() {
   case "$LIB_DIR/" in "$ROOT/"*) echo "Origem e destino da instalação sobrepostos." >&2; return 1 ;; esac
   case "$ROOT/" in "$LIB_DIR/"*) echo "Origem e destino da instalação sobrepostos." >&2; return 1 ;; esac
   reject_unsafe_tree "$LIB_DIR" || return 1
+  if [ -d "$LIB_DIR" ]; then
+    reject_newline_paths "$LIB_DIR" || return 1
+  fi
+  if [ -e "$LIB_DIR/.raveneye-file-list" ]; then
+    if [ ! -f "$LIB_DIR/.raveneye-file-list" ] || [ ! -s "$LIB_DIR/.raveneye-file-list" ]; then
+      echo "Inventário de instalação inválido." >&2; return 1
+    fi
+    for managed_root in _vendor .playwright-browsers; do
+      [ -d "$LIB_DIR/$managed_root" ] || continue
+      managed_entries=$(cd "$LIB_DIR" && find "./$managed_root" -print) || return 1
+      if ! printf '%s\n' "$managed_entries" | awk 'NR==FNR {known[$0]=1; next} !($0 in known) {exit 1}' "$LIB_DIR/.raveneye-file-list" -; then
+        echo "Dados não identificados em $managed_root; instalação bloqueada." >&2; return 1
+      fi
+    done
+  fi
   for launcher_path in "$BIN_DIR/raven" "$BIN_DIR/raven.home"; do
     reject_unsafe_tree "$launcher_path" || return 1
     if [ -e "$launcher_path" ] && [ ! -f "$launcher_path" ]; then
@@ -582,6 +604,7 @@ BROWSER_STAGE=
 BROWSER_BACKUP=
 SOURCE_STAGE=
 SOURCE_BACKUP=
+INVENTORY_TMP=
 MARKER_TMP=
 MARKER_BACKUP=
 LAUNCHER_TMP=
@@ -598,6 +621,7 @@ cleanup_temp() {
   [ -z "$ARCHIVE" ] || rm -f "$ARCHIVE"
   [ -z "$REQ" ] || rm -f "$REQ"
   [ -z "$MARKER_TMP" ] || rm -f "$MARKER_TMP"
+  [ -z "$INVENTORY_TMP" ] || rm -f "$INVENTORY_TMP"
   [ -z "$LAUNCHER_TMP" ] || rm -f "$LAUNCHER_TMP"
   [ -z "$HOME_TMP" ] || rm -f "$HOME_TMP"
   if [ -n "$VENDOR_STAGE" ] && [ -d "$VENDOR_STAGE" ]; then rm -rf "$VENDOR_STAGE"; fi
@@ -758,6 +782,22 @@ fi
     echo "Falha ao validar a cópia temporária do código." >&2
     exit 1
   }
+  reject_unsafe_tree "$SOURCE_STAGE" || exit 1
+  reject_newline_paths "$SOURCE_STAGE" || exit 1
+  # Inventory only paths shipped by the staged distribution, not arbitrary
+  # existing files in the destination. Refuse collisions with untracked data.
+  source_entries=$(cd "$SOURCE_STAGE" && find . -mindepth 1 -print) || exit 1
+  if [ -f "$LIB_DIR/.raveneye-file-list" ]; then
+    while IFS= read -r staged_entry; do
+      [ -e "$LIB_DIR/$staged_entry" ] || continue
+      if ! grep -Fx -- "$staged_entry" "$LIB_DIR/.raveneye-file-list" >/dev/null; then
+        echo "Arquivo preexistente fora do inventário; instalação bloqueada: $staged_entry" >&2
+        exit 1
+      fi
+    done <<EOF
+$source_entries
+EOF
+  fi
   HEADLESS_AVAILABLE=0
   if [ "$IS_TERMUX" = "1" ]; then
     rm -rf "$BROWSER_STAGE"
@@ -782,15 +822,15 @@ fi
     }
 
   # Check candidate names before assigning any cleanup-owned path.
-  for backup_candidate in "$LIB_DIR/.raveneye-vendor-backup.$" "$LIB_DIR/.raveneye-browsers-backup.$" "$LIB_DIR/.raveneye-source-backup.$"; do
+  for backup_candidate in "$LIB_DIR/.raveneye-vendor-backup.$$" "$LIB_DIR/.raveneye-browsers-backup.$$" "$LIB_DIR/.raveneye-source-backup.$$"; do
     if [ -e "$backup_candidate" ] || [ -L "$backup_candidate" ]; then
       echo "Diretório temporário de backup já existe; instalação bloqueada." >&2
       exit 1
     fi
   done
-  VENDOR_BACKUP="$LIB_DIR/.raveneye-vendor-backup.$"
-  BROWSER_BACKUP="$LIB_DIR/.raveneye-browsers-backup.$"
-  SOURCE_BACKUP="$LIB_DIR/.raveneye-source-backup.$"
+  VENDOR_BACKUP="$LIB_DIR/.raveneye-vendor-backup.$$"
+  BROWSER_BACKUP="$LIB_DIR/.raveneye-browsers-backup.$$"
+  SOURCE_BACKUP="$LIB_DIR/.raveneye-source-backup.$$"
   mkdir "$SOURCE_BACKUP" || { echo "Não foi possível preparar backup do código atual." >&2; exit 1; }
   for staged_path in "$SOURCE_STAGE"/* "$SOURCE_STAGE"/.[!.]* "$SOURCE_STAGE"/..?*; do
     [ -e "$staged_path" ] || [ -L "$staged_path" ] || continue
@@ -896,6 +936,18 @@ install_launcher "$BIN_DIR" || exit 1
   echo "O launcher foi criado, mas não passou no teste local de inicialização." >&2
   exit 1
 }
+# Publish the inventory only after every user-install check has passed.
+# Existing user data outside the staged source is deliberately not enrolled.
+INVENTORY_TMP=$(mktemp "$LIB_DIR/.raveneye-inventory.XXXXXX") || exit 1
+printf '%s\n' "$source_entries" './.raveneye-install' './.raveneye-file-list' > "$INVENTORY_TMP"
+for managed_root in _vendor .playwright-browsers; do
+  [ -d "$LIB_DIR/$managed_root" ] || continue
+  reject_newline_paths "$LIB_DIR/$managed_root" || exit 1
+  (cd "$LIB_DIR" && find "./$managed_root" -print) >> "$INVENTORY_TMP" || exit 1
+done
+chmod 600 "$INVENTORY_TMP"
+mv -f "$INVENTORY_TMP" "$LIB_DIR/.raveneye-file-list"
+INVENTORY_TMP=
 INSTALL_COMMITTED=1
 case ":$PATH:" in *":$BIN_DIR:"*) ;; *) echo "Instalado. Adicione $BIN_DIR ao PATH para usar 'raven' em novos terminais." ;; esac
 echo "RavenEye instalado em modo usuário com o pacote completo (core + full + protocolos)."

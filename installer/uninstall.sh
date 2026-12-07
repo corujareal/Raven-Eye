@@ -87,6 +87,13 @@ reject_unsafe_tree() (
   fi
 )
 
+# A newline-delimited inventory must not contain ambiguous filenames.
+reject_newline_paths() (
+  bad_name=$(find "$1" -name '*
+*' -print -quit) || return 1
+  [ -z "$bad_name" ] || return 1
+)
+
 validate_absolute_path() {
   label=$1
   candidate=$2
@@ -168,7 +175,7 @@ check_removal_data() (
   for root_entry in "$removal_dir"/* "$removal_dir"/.[!.]* "$removal_dir"/..?*; do
     [ -e "$root_entry" ] || [ -L "$root_entry" ] || continue
     case "${root_entry##*/}" in
-      .raveneye-install|.env.example|.github|.gitignore|.gitleaksignore|MIGRATION.md|README.md|RavenEye.py|assets|benchmarks|deploy|docs|examples|installer|native|pyproject.toml|raveneye|raveneye_pkg|scripts|tests|_vendor|.playwright-browsers) ;;
+      .raveneye-install|.raveneye-file-list|.env.example|.github|.gitignore|.gitleaksignore|MIGRATION.md|README.md|RavenEye.py|assets|benchmarks|deploy|docs|examples|installer|native|pyproject.toml|raveneye|raveneye_pkg|scripts|tests|_vendor|.playwright-browsers) ;;
       *) echo "Dados de usuário encontrados ou arquivo não identificado; remoção bloqueada: $root_entry" >&2; return 1 ;;
     esac
   done
@@ -178,6 +185,17 @@ check_removal_data() (
     return 1
   fi
   reject_unsafe_tree "$removal_dir" || return 1
+  reject_newline_paths "$removal_dir" || return 1
+  inventory="$removal_dir/.raveneye-file-list"
+  if [ ! -f "$inventory" ] || [ ! -s "$inventory" ]; then
+    echo "Instalação sem inventário; remoção automática bloqueada. Preserve os dados e revise o diretório manualmente." >&2
+    return 1
+  fi
+  current_entries=$(cd "$removal_dir" && find . -mindepth 1 -print) || return 1
+  if ! printf '%s\n' "$current_entries" | awk 'NR==FNR {known[$0]=1; next} !($0 in known) {exit 1}' "$inventory" -; then
+    echo "Dados de usuário encontrados fora do inventário; remoção bloqueada." >&2
+    return 1
+  fi
   return 0
 )
 
