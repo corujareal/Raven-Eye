@@ -1,0 +1,33 @@
+name: Dependency vulnerability audit
+on:
+  push:
+    branches: [main, 'security/**']
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 5 * * 1'
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.11'
+      - name: Resolve runtime dependencies
+        run: |
+          python -m venv "$RUNNER_TEMP/runtime"
+          source "$RUNNER_TEMP/runtime/bin/activate"
+          python -m pip install .
+          python -m pip check
+          python -m pip list --format=freeze | grep -Eiv '^(a-marca|raveneye|pip|setuptools|wheel)==' > "$RUNNER_TEMP/resolved.txt"
+      - name: Audit resolved public dependencies
+        run: |
+          python -m venv "$RUNNER_TEMP/audit"
+          "$RUNNER_TEMP/audit/bin/python" -m pip install 'pip-audit==2.10.1'
+          "$RUNNER_TEMP/audit/bin/pip-audit" --strict --desc off --no-deps --disable-pip -r "$RUNNER_TEMP/resolved.txt"
