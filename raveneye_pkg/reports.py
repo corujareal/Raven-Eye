@@ -11,7 +11,6 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 from raveneye.core.private_output import private_output, validate_pdf_header
@@ -20,6 +19,11 @@ from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
 from raveneye_pkg.state import vprint
 from raveneye_pkg.constants import TOOL_NAME, TOOL_VERSION
+
+
+def _write_private_text(filename: str, content: str, *, encoding: str = "utf-8") -> None:
+    with private_output(Path(filename)) as staged:
+        staged.write_text(content, encoding=encoding)
 
 
 def _dork_results_for_export(report: dict) -> dict | None:
@@ -327,30 +331,10 @@ def _scan_event_records(report: dict) -> list[dict]:
 
 def save_scan_events(report: dict, filename: str) -> None:
     """Write per-scan JSONL atomically with owner-only permissions where supported."""
-    out = Path(filename)
-    out.parent.mkdir(parents=True, exist_ok=True)
     payload = "".join(json.dumps(record, ensure_ascii=False, default=str) + "\n" for record in _scan_event_records(report)).encode("utf-8")
-    fd, temporary = tempfile.mkstemp(prefix=f".{out.name}.", suffix=".tmp", dir=out.parent)
-    temp_path = Path(temporary)
-    try:
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(payload)
-            stream.flush()
-            os.fsync(stream.fileno())
-        try:
-            os.chmod(temp_path, 0o600)
-        except (AttributeError, NotImplementedError, OSError):
-            pass
-        os.replace(temp_path, out)
-        try:
-            os.chmod(out, 0o600)
-        except (AttributeError, NotImplementedError, OSError):
-            pass
-    finally:
-        try:
-            temp_path.unlink()
-        except FileNotFoundError:
-            pass
+    with private_output(Path(filename)) as staged:
+        staged.write_bytes(payload)
+
 
 
 def _report_link(value: object) -> str:
@@ -435,7 +419,7 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
             vuln_counts[sev] += 1
 
     try:
-        with open(filename, "w", encoding="utf-8") as f:
+        with private_output(Path(filename)) as staged, staged.open("w", encoding="utf-8") as f:
             f.write("=" * 90 + "\n")
             f.write(f"              RAVEN EYE v{TOOL_VERSION} - RELATORIO FINAL\n")
             f.write("=" * 90 + "\n")
@@ -826,8 +810,8 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
                 f.write("  NENHUMA PAGINA CRAWLADA!\n")
 
             f.write("\n" + "=" * 90 + "\n")
-    except (IOError, PermissionError) as e:
-        print(Fore.RED + f"[ERRO] save_report: {e}" + Style.RESET_ALL, file=sys.stderr)
+    except (OSError, ValueError) as e:
+        print(Fore.RED + f"[ERRO] save_report: falha na gravação" + Style.RESET_ALL, file=sys.stderr)
 
 
 def save_wordlist(report: dict, filename: str) -> None:
@@ -835,10 +819,10 @@ def save_wordlist(report: dict, filename: str) -> None:
     report = _safe_report_for_export(report)
     urls = report.get("crawler", {}).get("all_urls", [])
     try:
-        Path(filename).write_text("\n".join(sorted(urls)), encoding="utf-8")
+        _write_private_text(filename, "\n".join(sorted(urls)), encoding="utf-8")
         vprint(1, f"Wordlist salva: {filename} ({len(urls)} URLs)")
-    except (IOError, PermissionError) as e:
-        vprint(2, f"[WARN] save_wordlist: {e}")
+    except (OSError, ValueError) as e:
+        vprint(2, f"[WARN] save_wordlist: falha na gravação")
 
 
 def save_endpoints(report: dict, filename: str) -> None:
@@ -846,10 +830,10 @@ def save_endpoints(report: dict, filename: str) -> None:
     report = _safe_report_for_export(report)
     endpoints = report.get("crawler", {}).get("endpoints", [])
     try:
-        Path(filename).write_text("\n".join(sorted(endpoints)), encoding="utf-8")
+        _write_private_text(filename, "\n".join(sorted(endpoints)), encoding="utf-8")
         vprint(1, f"Endpoints salvos: {filename} ({len(endpoints)} caminhos)")
-    except (IOError, PermissionError) as e:
-        vprint(2, f"[WARN] save_endpoints: {e}")
+    except (OSError, ValueError) as e:
+        vprint(2, f"[WARN] save_endpoints: falha na gravação")
 
 
 def save_dorks_file(report: dict, filename: str) -> None:
@@ -885,10 +869,10 @@ def save_dorks_file(report: dict, filename: str) -> None:
 
     try:
         abs_path = str(Path(filename).resolve())
-        Path(filename).write_text("\n".join(lines), encoding="utf-8")
+        _write_private_text(filename, "\n".join(lines), encoding="utf-8")
         print(Fore.GREEN + f"[+] Respostas salvas: {abs_path} ({gdr.get('total_interessantes', 0) if gdr else 0} resultados)" + Style.RESET_ALL)
-    except (IOError, PermissionError) as e:
-        print(Fore.RED + f"[ERRO] save_dorks_file: {e}" + Style.RESET_ALL, file=sys.stderr)
+    except (OSError, ValueError) as e:
+        print(Fore.RED + f"[ERRO] save_dorks_file: falha na gravação" + Style.RESET_ALL, file=sys.stderr)
 
 
 def save_nmap_file(report: dict, filename: str) -> None:
@@ -939,10 +923,10 @@ def save_nmap_file(report: dict, filename: str) -> None:
 
     try:
         abs_path = str(Path(filename).resolve())
-        Path(filename).write_text("\n".join(lines), encoding="utf-8")
+        _write_private_text(filename, "\n".join(lines), encoding="utf-8")
         print(Fore.GREEN + f"[+] Nmap salvo: {abs_path}" + Style.RESET_ALL)
-    except (IOError, PermissionError) as e:
-        print(Fore.RED + f"[ERRO] save_nmap_file: {e}" + Style.RESET_ALL, file=sys.stderr)
+    except (OSError, ValueError) as e:
+        print(Fore.RED + f"[ERRO] save_nmap_file: falha na gravação" + Style.RESET_ALL, file=sys.stderr)
 
 
 # ==================================================================
@@ -974,13 +958,13 @@ def save_report_json(report: dict, filename: str) -> None:
         },
     }
     try:
-        Path(filename).write_text(
+        _write_private_text(filename, 
             json.dumps(output, indent=2, ensure_ascii=False, default=str),
             encoding="utf-8"
         )
         vprint(1, f"JSON salvo: {filename}")
-    except (IOError, PermissionError) as e:
-        vprint(2, f"[WARN] save_report_json: {e}")
+    except (OSError, ValueError) as e:
+        vprint(2, f"[WARN] save_report_json: falha na gravação")
 
 
 # ==================================================================
@@ -1216,10 +1200,10 @@ def save_report_html(report: dict, filename: str) -> None:
 
     html_parts.append("</body></html>")
     try:
-        Path(filename).write_text("".join(html_parts), encoding="utf-8")
+        _write_private_text(filename, "".join(html_parts), encoding="utf-8")
         vprint(1, f"HTML salvo: {filename}")
-    except (IOError, PermissionError) as e:
-        vprint(2, f"[WARN] save_report_html: {e}")
+    except (OSError, ValueError) as e:
+        vprint(2, f"[WARN] save_report_html: falha na gravação")
 
 
 # ==================================================================
@@ -1334,10 +1318,10 @@ def save_report_markdown(report: dict, filename: str) -> None:
         lines.append("_Nenhum subdomínio encontrado._")
 
     try:
-        Path(filename).write_text("\n".join(lines), encoding="utf-8")
+        _write_private_text(filename, "\n".join(lines), encoding="utf-8")
         vprint(1, f"Markdown salvo: {filename}")
-    except (IOError, PermissionError) as e:
-        vprint(2, f"[WARN] save_report_markdown: {e}")
+    except (OSError, ValueError) as e:
+        vprint(2, f"[WARN] save_report_markdown: falha na gravação")
 
 
 def save_report_csv(report: dict, filename: str) -> None:
@@ -1387,11 +1371,11 @@ def save_report_csv(report: dict, filename: str) -> None:
         rows.append(["Subdominio (crt.sh)", "INFO", s, ""])
 
     try:
-        with open(filename, "w", newline="", encoding="utf-8") as f:
+        with private_output(Path(filename)) as staged, staged.open("w", newline="", encoding="utf-8") as f:
             csv.writer(f).writerows([[_csv_safe_cell(cell) for cell in row] for row in rows])
         vprint(1, f"CSV salvo: {filename} ({len(rows) - 1} achados)")
-    except (IOError, PermissionError) as e:
-        vprint(2, f"[WARN] save_report_csv: {e}")
+    except (OSError, ValueError) as e:
+        vprint(2, f"[WARN] save_report_csv: falha na gravação")
 
 
 def save_release_audit(report: dict, filename: str, tests: dict | None = None) -> None:
@@ -1468,7 +1452,7 @@ def save_release_audit(report: dict, filename: str, tests: dict | None = None) -
         "ASCII arts | existentes | preservadas | somente Hall | sim | OK",
         "Versão | 6.6.6 | 6.6.6 | não | sim | OK",
     ])
-    Path(filename).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    _write_private_text(filename, "\n".join(lines) + "\n", encoding="utf-8")
 
 
 def _publish_pdf_for_easy_access(filename: str, target_dir: str = "reports/PDF") -> str:

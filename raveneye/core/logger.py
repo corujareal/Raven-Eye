@@ -1,5 +1,6 @@
 from __future__ import annotations
-import hashlib, json, logging, os, re, stat, threading
+import hashlib, json, logging, os, re, stat, threading, sys
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any
 from raveneye.core.json_safety import loads as strict_json_loads
@@ -146,3 +147,103 @@ class RedactionFilter(logging.Filter):
         record.msg = redact(record.getMessage())
         record.args = ()
         return True
+
+
+def _check_log_destination(path: Path) -> None:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise OSError("Log destination must be a single-link regular file")
+
+
+def _private_log_fd(path: Path, *, create: bool) -> int:
+    _check_log_destination(path)
+    flags = (os.O_WRONLY | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
+             | getattr(os, "O_NONBLOCK", 0))
+    if create:
+        flags |= os.O_CREAT
+    fd = os.open(path, flags, 0o600)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise OSError("Log destination must be a single-link regular file")
+        if os.name == "posix":
+            os.fchmod(fd, 0o600)
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+class PrivateRotatingFileHandler(RotatingFileHandler):
+    """Legacy textual format with private files and explicit metadata allowlist.
+
+    Assumes a trusted directory and one process owns the rotation chain.
+    Existing contents are not retroactively redacted.
+    """
+
+    def __init__(self, filename, maxBytes=5 * 1024 * 1024, backupCount=3):
+        super().__init__(filename, mode="a", maxBytes=maxBytes,
+                         backupCount=backupCount, encoding="utf-8",
+                         errors="backslashreplace", delay=True)
+        self._secure_chain()
+        self.stream = self._open()
+
+    def _secure_chain(self):
+        paths = [Path(self.baseFilename)] + [
+            Path(f"{self.baseFilename}.{i}") for i in range(1, self.backupCount + 1)
+        ]
+        # Reject the entire chain before modifying any permissions.
+        for path in paths:
+            _check_log_destination(path)
+        for path in paths:
+            try:
+                fd = _private_log_fd(path, create=False)
+            except FileNotFoundError:
+                continue
+            os.close(fd)
+
+    def _open(self):
+        fd = _private_log_fd(Path(self.baseFilename), create=True)
+        try:
+            return os.fdopen(fd, "a", encoding="utf-8", errors="backslashreplace")
+        except BaseException:
+            os.close(fd)
+            raise
+
+    def doRollover(self):
+        self._secure_chain()
+        super().doRollover()
+
+    def emit(self, record):
+        try:
+            _check_log_destination(Path(self.baseFilename))
+            # Never render arbitrary extra fields, source paths or stack traces.
+            # Structured arguments are cleaned before %-formatting as well.
+            args = redact_data(record.args)
+            if isinstance(record.args, tuple):
+                args = tuple(args)
+            if isinstance(record.msg, (dict, list)):
+                message = redact(record.msg)
+            else:
+                message = str(record.msg)
+                if args:
+                    message = message % args
+                message = redact(message)
+            if record.exc_info or record.exc_text:
+                message += " [exception details omitted]"
+            if record.stack_info:
+                message += " [stack details omitted]"
+            clean = logging.LogRecord("RavenEye", record.levelno, "", 0,
+                                      message, (), None)
+            clean.created = record.created
+            super().emit(clean)
+        except Exception:
+            self.handleError(record)
+
+    def handleError(self, record):
+        # logging.Handler.handleError normally prints raw message/arguments.
+        # Avoid disclosing them even when formatting or disk writes fail.
+        sys.stderr.write("[WARN] Não foi possível gravar o log privado.\n")
