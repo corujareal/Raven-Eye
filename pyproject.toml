@@ -34,7 +34,7 @@ uvloop = {version = ">=0.19,<1", markers = "sys_platform == 'linux'"}
 shodan = ">=1.31,<2"
 asyncssh = ">=2.14,<3"
 aioftp = ">=0.23,<1"
-aiosmtplib = ">=3.0,<4"
+aiosmtplib = ">=3.0,<6"
 motor = ">=3.5,<4"
 asyncpg = ">=0.29,<1"
 aiomysql = ">=0.2,<1"
