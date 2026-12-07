@@ -98,7 +98,7 @@ Sem argumentos, o raven abre o menu interativo (estilo nmap: basta digitar
 Comandos:
   scanner <URL>       Comando descontinuado (scanner legado)
   crawler <URL>       Crawler e reconhecimento web
-  full <URL>          Descoberta + scanner + persistência + relatórios
+  full <URL>          Comando descontinuado; use crawler para descoberta
   nuke <URL>          Orquestrador NUKE/C4 governado
   offensive <URL>     Reconhecimento ofensivo governado
   bruteforce <URL>    Auditoria de autenticação/enumeração governada
@@ -226,7 +226,7 @@ def _build_argparser() -> argparse.ArgumentParser:
             "COMANDOS:\n"
             "  scanner <URL>       Comando descontinuado (scanner legado)\n"
             "  crawler <URL>       Descoberta/crawling\n"
-            "  full <URL>          Crawl + scanner + persistência + relatórios\n"
+            "  full <URL>          Comando descontinuado; use crawler para descoberta\n"
             "  nuke <URL>          Orquestração NUKE/C4 governada\n"
             "  offensive <URL>     Reconhecimento ofensivo governado\n"
             "  bruteforce <URL>    Auditoria de autenticação/enumeração governada\n"
@@ -275,7 +275,7 @@ def _build_argparser() -> argparse.ArgumentParser:
     p.add_argument("--rate", type=float, default=None, help="Limite de requisições por segundo")
 
     # Full
-    p = sub.add_parser("full", aliases=["full-scan"], help="Crawl + scanner + persistência + relatórios")
+    p = sub.add_parser("full", aliases=["full-scan"], help="Comando descontinuado; use crawler para descoberta")
     _add_common_target_options(p)
     p.add_argument("-p", "--pages", type=int, default=100)
 
@@ -344,7 +344,7 @@ def _run_command(args) -> bool:
     if not command:
         return False
     _apply_cli_runtime(args)
-    if command in {"scanner", "scan"} or getattr(args, "with_scanner", False):
+    if command in {"scanner", "scan", "full", "full-scan"} or getattr(args, "with_scanner", False):
         raise SystemExit("Scanner de vulnerabilidades legado descontinuado; nenhum teste será executado.")
     if command in {"crawler", "crawl"}:
         if not args.url: raise SystemExit("crawler: URL obrigatória")
@@ -362,22 +362,6 @@ def _run_command(args) -> bool:
             args.depth or state.config["max_depth"], base_prefix=args.output or "RavenEye_crawler",
             scope_domains_override=cli_scope, scope_excludes=set(args.exclude or []),
         )
-        return True
-    if command in {"full", "full-scan"}:
-        if not args.url: raise SystemExit("full: URL obrigatória")
-        from raveneye.core.orchestrator import RavenOrchestrator
-        from raveneye.crawler.filters import Scope
-        import asyncio
-        cfg = load_config(); cfg.max_pages=args.pages
-        target = normalize_target(args.url)
-        if not target:
-            raise SystemExit("full: alvo inválido; informe um domínio ou URL HTTP(S).")
-        if not _confirm_aggressive(target) or not _confirm_vulnerability_scanner(target):
-            raise SystemExit("Full scan cancelado: autorização não confirmada.")
-        scope=Scope(domains=set(args.scope) if args.scope else None, excludes=set(args.exclude))
-        out=args.output or "reports/full-scan"
-        run=asyncio.run(RavenOrchestrator(cfg).full_passive(target,output_dir=out,scope=scope))
-        print(f"Full scan concluído: {len(run.urls)} URLs, {len(run.findings)} findings, scan_id={run.scan_id}")
         return True
     if command in {"nuke", "offensive", "bruteforce"}:
         # O modo interativo existente continua sendo a autoridade para as operações governadas.
@@ -520,7 +504,7 @@ def main() -> None:
     args = parser.parse_args()
 
     # Reject retired modes before reading credentials, creating files or starting modules.
-    if args.command in {"scanner", "scan"} or args.mode == "scanner" or getattr(args, "with_scanner", False):
+    if args.command in {"scanner", "scan", "full", "full-scan"} or args.mode == "scanner" or getattr(args, "with_scanner", False):
         raise SystemExit("Scanner de vulnerabilidades legado descontinuado; nenhum teste será executado.")
 
     if args.command == "report" and args.version:

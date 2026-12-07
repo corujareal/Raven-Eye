@@ -32,3 +32,9 @@ Status: draft foundation. This branch is not a completed release.
 Prior head 59fee06 passed 72 Python tests and 28 native-installed tests on each of Python 3.11, 3.12 and 3.13 (one native-only skip per pre-install run). Dependency and secret-history audits also passed.
 
 This patch removes the standalone legacy scanner menu option and the NUKE/C4 scanner variants, rejects retired CLI modes before configuration initialization, removes the crawler's legacy scanner integration (including its additional Nmap call), and retains the original ASCII art. The legacy runner is a compatibility tombstone. Historical report fields and the scanner implementation files remain for now; modular passive scanner commands and internal APIs have not yet been retired. No new or enhanced network capability is introduced. Existing full suite expectations and docs must be reconciled before release. New offline regression fixtures are included in CI; results for this head must be checked before merging.
+
+## Fourth review pass — modular scanner entrypoints
+
+Previous head 8d066b5: logs showed 78 passed/1 skipped before native install and 28 passed after installation in each Python 3.11–3.13 environment. Dependency and secret-history audits succeeded; regression workflow was still in progress at the time of the initial check.
+
+This change retires modular Click scan/inspect/full-scan entrypoints and the scanner-dependent full/full-scan argparse paths and orchestrator methods. Commands return explicit failure rather than a successful empty vulnerability report. Compatibility help/options and historical report parsers remain. Offline tests verify no config initialization, network orchestration or output creation via retired routes. Existing crawler code is not enhanced. Internal scanner implementation and shared evidence helpers remain in source; further dependency mapping and full-suite reconciliation are outstanding. New CI results must be checked before release.

@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[2]
 @pytest.mark.parametrize("args", [
     ["scanner", "https://fixture.test"],
     ["scan", "https://fixture.test"],
+    ["full", "https://fixture.test"],
+    ["full-scan", "https://fixture.test"],
     ["-u", "https://fixture.test", "-m", "scanner"],
     ["nuke", "https://fixture.test", "--with-scanner"],
 ])
@@ -34,3 +36,15 @@ def test_legacy_menu_runner_refuses_retired_scanner():
     from raveneye_pkg.menus import _run_vulnerability_scanner
     with pytest.raises(RuntimeError, match="descontinuado"):
         _run_vulnerability_scanner("https://fixture.test")
+
+
+@pytest.mark.asyncio
+async def test_retired_orchestrator_does_not_create_output(tmp_path):
+    from types import SimpleNamespace
+    from raveneye.core.orchestrator import RavenOrchestrator
+    instance = RavenOrchestrator(SimpleNamespace(database_path=str(tmp_path / "db.sqlite")))
+    with pytest.raises(RuntimeError, match="descontinuado"):
+        await instance.full_passive("https://fixture.test", output_dir=tmp_path / "reports")
+    with pytest.raises(RuntimeError, match="descontinuado"):
+        await instance.full_passive_many(["https://fixture.test"], output_dir=tmp_path / "reports")
+    assert not list(tmp_path.iterdir())
