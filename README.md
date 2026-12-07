@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/nightwatch-raven.svg" alt="Raven Eye — corvo ASCII em uma noite chuvosa" width="880">
+<img src="assets/nightwatch-raven.svg" alt="Raven Eye — corvo ASCII em uma noite chuvosa" width="1000">
 
 [Banner original / Original banner](assets/banner.svg)
 
@@ -14,13 +14,27 @@
 
 **Auditoria web autorizada · reconhecimento · organização de evidências**
 
-[Visão geral](#01--visão-geral) · [Plataformas](#02--plataformas-e-validação) · [Instalação](#03--instalação-e-atualização) · [Changelog](CHANGELOG.md) · [Licença](#05--licença-e-relatos) · [Segurança](SECURITY.md)
+[Visão geral](#01--visão-geral) · [Plataformas](#02--plataformas-e-validação) · [Instalação](#03--instalação-e-atualização) · [Demonstrações](#raven-eye--em-ação--in-action) · [Changelog](CHANGELOG.md) · [Licença](#05--licença-e-relatos) · [Segurança](SECURITY.md)
 
 [![PORTUGUÊS](assets/hud-nav-pt.svg)](#documentação-em-português) [![ENGLISH](assets/hud-nav-en.svg)](#english-guide) [![PROFILE](assets/hud-nav-profile.svg)](https://github.com/corujareal)
 
 </div>
 
-> **BETA EM PREPARAÇÃO / BETA IN PREPARATION.** Esta branch faz parte do [PR #7](https://github.com/corujareal/Raven-Eye/pull/7), ainda em rascunho. A beta pública não foi publicada. Os metadados do pacote e o runtime ainda identificam a versão 6.6.6; V7 é a linha de desenvolvimento, não uma versão lançada.
+> **BETA EM PREPARAÇÃO / BETA IN PREPARATION.** A fundação V7 foi integrada à `main` pelo [PR #7](https://github.com/corujareal/Raven-Eye/pull/7). A beta pública não foi publicada. Os metadados do pacote e o runtime ainda identificam a versão 6.6.6; V7 é a linha de desenvolvimento, não uma versão lançada.
+
+---
+
+## Raven Eye // Em ação / In action
+
+<div align="center">
+
+[![CORUJA — vídeos e demonstrações](assets/nightwatch-video.svg)](https://www.youtube.com/@corujareal.01/videos)
+
+[Canal do mantenedor / Maintainer's channel](https://www.youtube.com/@corujareal.01/videos)
+
+</div>
+
+Os links individuais de demonstrações do Raven Eye serão incluídos aqui quando estiverem disponíveis publicamente. / Individual Raven Eye demonstration links will be listed here once publicly available. Este cartão aponta para o canal, não para uma gravação específica.
 
 ---
 
@@ -62,7 +76,7 @@ Requisito declarado: Python >=3.11 e <3.15. A extensão Rust e a renderização 
 
 ![EXECUÇÃO](assets/hud-section-02.svg)
 
-Não há tag ou pacote V7 beta publicado. Para consultar a branch de desenvolvimento, use o [PR #7](https://github.com/corujareal/Raven-Eye/pull/7). As instruções abaixo são a referência do código desta branch, não um convite de teste.
+Não há tag ou pacote V7 beta publicado. Para consultar o histórico da integração à main, use o [PR #7](https://github.com/corujareal/Raven-Eye/pull/7). As instruções abaixo são a referência do código desta branch, não um convite de teste.
 
 Em um checkout já obtido, a execução manual em ambiente virtual não modifica o Python do sistema:
 
