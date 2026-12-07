@@ -707,3 +707,65 @@ def test_ambiguous_library_path_is_rejected(tmp_path, script, suffix):
     assert result.returncode != 0
     assert "Caminho amb" in result.stderr
     assert not Path(env["RAVENEYE_LIB_DIR"]).exists()
+
+
+
+@pytest.mark.parametrize("script", ["install.sh", "uninstall.sh"])
+def test_symlinked_ancestor_is_rejected_before_mutation(tmp_path, script):
+    env = _env(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    existing = outside / "raveneye"
+    existing.mkdir()
+    (existing / ".raveneye-install").write_text("RavenEye 6.6.6\n")
+    sentinel = existing / "keep.txt"
+    sentinel.write_text("untouched")
+    alias = tmp_path / "alias"
+    alias.symlink_to(outside, target_is_directory=True)
+    env["RAVENEYE_LIB_DIR"] = str(alias / "raveneye")
+    result = _run(script, env, "--dry-run")
+    assert result.returncode != 0
+    assert "link simbólico" in result.stderr
+    assert sentinel.read_text() == "untouched"
+    assert not Path(env["RAVENEYE_BIN_DIR"]).exists()
+    assert not Path(env["SUDO_LOG"]).exists()
+
+
+@pytest.mark.parametrize("relative", [".env", "raven_eye_config.json", "data/local.db",
+                                       "reports/fixture.txt", "local.sqlite3", "raveneye.log"])
+def test_uninstall_refuses_runtime_data_inside_library(tmp_path, relative):
+    env = _env(tmp_path)
+    library = Path(env["RAVENEYE_LIB_DIR"])
+    library.mkdir(parents=True)
+    (library / ".raveneye-install").write_text("RavenEye 6.6.6\n")
+    runtime = library / relative
+    runtime.parent.mkdir(parents=True, exist_ok=True)
+    runtime.write_text("private fixture")
+    binary = Path(env["RAVENEYE_BIN_DIR"])
+    binary.mkdir(parents=True)
+    launcher = binary / "raven"
+    launcher.write_text("RAVENEYE_LAUNCHER=1\n")
+    (binary / "raven.home").write_text(str(library) + "\n")
+    result = _run("uninstall.sh", env, "-y")
+    assert result.returncode != 0
+    assert "Dados de usuário encontrados" in result.stderr
+    assert runtime.read_text() == "private fixture"
+    assert launcher.exists()
+
+
+def test_uninstall_refuses_installation_lock(tmp_path):
+    env = _env(tmp_path)
+    library = Path(env["RAVENEYE_LIB_DIR"])
+    library.mkdir(parents=True)
+    (library / ".raveneye-install").write_text("RavenEye 6.6.6\n")
+    lock = library / ".raveneye-install.lock"
+    lock.mkdir()
+    result = _run("uninstall.sh", env, "-y")
+    assert result.returncode != 0
+    assert "lock existente" in result.stderr
+    assert lock.is_dir()
+
+
+def test_installer_excludes_git_metadata_from_both_archive_paths():
+    script = (ROOT / "installer" / "install.sh").read_text(encoding="utf-8")
+    assert script.count("--exclude='./.git'") == 2

@@ -389,6 +389,20 @@ launcher_is_raveneye() {
   grep -F 'RAVENEYE_LAUNCHER=1' "$candidate" >/dev/null 2>&1 || grep -F 'RAVENEYE_HOME=' "$candidate" >/dev/null 2>&1
 }
 
+# Refuse ambiguous destination paths containing a symlink at any level.
+# This is a conservative check, not protection against concurrent path changes.
+reject_link_components() (
+  checked_path=$1
+  while [ "$checked_path" != "/" ] && [ -n "$checked_path" ]; do
+    if [ -L "$checked_path" ]; then
+      echo "Componente do caminho é link simbólico; operação bloqueada: $checked_path" >&2
+      return 1
+    fi
+    checked_path=${checked_path%/*}
+  done
+  return 0
+)
+
 validate_install_paths() {
   for candidate in "$BIN_DIR" "$LIB_DIR" "${RAVENEYE_SYSTEM_BIN_DIR:-/usr/local/bin}"; do
     case "$candidate" in
@@ -407,6 +421,7 @@ validate_install_paths() {
     esac
     case "$candidate" in *'
 '*) echo "Caminho de instalação não pode conter quebra de linha." >&2; return 1 ;; esac
+    reject_link_components "$candidate" || return 1
   done
   case "$LIB_DIR" in
     /|"$HOME"|"$HOME/"|"${PREFIX:-/non-termux}"|"${PREFIX:-/non-termux}/")
@@ -622,7 +637,7 @@ fi
 TAR_HELP=$(tar --help 2>/dev/null || true)
 if case "$TAR_HELP" in *--warning*) true ;; *) false ;; esac; then
   tar --warning=no-timestamp -C "$ROOT" \
-    --exclude='./venv' --exclude='./.venv' --exclude='./__pycache__' \
+    --exclude='./.git' --exclude='./venv' --exclude='./.venv' --exclude='./__pycache__' \
     --exclude='./.pytest_cache' --exclude='./output' --exclude='./data' \
     --exclude='./reports' --exclude='.env' --exclude='./raven_eye_config.json' \
     --exclude='*.log' --exclude='*.log.*' --exclude='./RavenEye_dorks_*.txt' \
@@ -633,7 +648,7 @@ if case "$TAR_HELP" in *--warning*) true ;; *) false ;; esac; then
     }
 else
   tar -C "$ROOT" \
-    --exclude='./venv' --exclude='./.venv' --exclude='./__pycache__' \
+    --exclude='./.git' --exclude='./venv' --exclude='./.venv' --exclude='./__pycache__' \
     --exclude='./.pytest_cache' --exclude='./output' --exclude='./data' \
     --exclude='./reports' --exclude='.env' --exclude='./raven_eye_config.json' \
     --exclude='*.log' --exclude='*.log.*' --exclude='./RavenEye_dorks_*.txt' \

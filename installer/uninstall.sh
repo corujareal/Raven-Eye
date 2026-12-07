@@ -62,6 +62,20 @@ detect_environment() {
   printf 'Ambiente: %s\nPrivilégio: %s\nGerenciador detectado: %s\n' "$distro" "$privilege" "$manager"
 }
 
+# Refuse ambiguous destination paths containing a symlink at any level.
+# This is a conservative check, not protection against concurrent path changes.
+reject_link_components() (
+  checked_path=$1
+  while [ "$checked_path" != "/" ] && [ -n "$checked_path" ]; do
+    if [ -L "$checked_path" ]; then
+      echo "Componente do caminho é link simbólico; operação bloqueada: $checked_path" >&2
+      return 1
+    fi
+    checked_path=${checked_path%/*}
+  done
+  return 0
+)
+
 validate_absolute_path() {
   label=$1
   candidate=$2
@@ -81,6 +95,7 @@ validate_absolute_path() {
   esac
   case "$candidate" in *'
 '*) echo "$label não pode conter quebra de linha." >&2; return 1 ;; esac
+  reject_link_components "$candidate"
 }
 
 resolve_target_home() {
@@ -119,6 +134,28 @@ confirm() {
   case "$reply" in [yY]|[yY][eE][sS]) return 0 ;; *) return 1 ;; esac
 }
 
+# Do not silently erase runtime data if it was saved inside the code tree.
+# The user can move the named paths to a trusted backup and retry.
+check_removal_data() (
+  removal_dir=$1
+  if [ -e "$removal_dir/.raveneye-install.lock" ] || [ -L "$removal_dir/.raveneye-install.lock" ]; then
+    echo "Instalação em andamento ou lock existente; remoção bloqueada." >&2
+    return 1
+  fi
+  for runtime_path in "$removal_dir"/.env "$removal_dir"/raven_eye_config.json \
+      "$removal_dir"/reports "$removal_dir"/output "$removal_dir"/data \
+      "$removal_dir"/.raveneye_trash "$removal_dir"/*.db "$removal_dir"/*.db-* \
+      "$removal_dir"/*.sqlite "$removal_dir"/*.sqlite-* "$removal_dir"/*.sqlite3 "$removal_dir"/*.sqlite3-* \
+      "$removal_dir"/*.log "$removal_dir"/*.log.* "$removal_dir"/raveneye_audit_log.txt \
+      "$removal_dir"/RavenEye_dorks_*.txt "$removal_dir"/RavenEye_dorks_resultados_*.txt; do
+    if [ -e "$runtime_path" ] || [ -L "$runtime_path" ]; then
+      echo "Dados de usuário encontrados; remoção bloqueada. Preserve antes: $runtime_path" >&2
+      return 1
+    fi
+  done
+  return 0
+)
+
 remove_user_install() {
   TARGET_HOME=$(resolve_target_home)
   validate_absolute_path 'HOME do usuário' "$TARGET_HOME"
@@ -156,6 +193,7 @@ remove_user_install() {
       echo "O destino existe, mas não foi identificado como instalação RavenEye; nada será removido: $LIB_DIR" >&2
       return 1
     }
+    check_removal_data "$LIB_DIR" || return 1
     remove_library=1
   elif [ -e "$LIB_DIR" ]; then
     echo "O destino não é um diretório RavenEye seguro; nada será removido: $LIB_DIR" >&2
@@ -184,6 +222,12 @@ remove_user_install() {
     echo "Cancelado." >&2
     return 1
   fi
+  # Recheck after the interactive prompt before any removal.
+  if [ "$remove_library" = 1 ]; then
+    reject_link_components "$LIB_DIR" || return 1
+    check_removal_data "$LIB_DIR" || return 1
+  fi
+  reject_link_components "$BIN_DIR" || return 1
   if [ "$remove_launcher" = 1 ]; then
     rm -f "$launcher"
     [ ! -f "$sidecar" ] || rm -f "$sidecar"
