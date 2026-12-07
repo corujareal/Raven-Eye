@@ -192,8 +192,7 @@ Configure `CENSYS_API_KEY` with a Censys Personal Access Token and, optionally,
 Netlas and LeakIX use `NETLAS_API_KEY` and `LEAKIX_API_KEY`. Provider calls run
 only for configured keys. Reports retain compact asset metadata and explicit
 provider status, never raw banners, leak bodies, or credentials.
-The CLI loads the nearest `.env` from its working directory or a parent folder;
-already exported environment variables take precedence.
+The CLI reads an existing private `.env` for compatibility, but never writes it. Exported environment variables take precedence, followed by session credentials and native system vaults. See [local data policy](docs/LOCAL_DATA.md).
 
 ## Scanner de vulnerabilidades
 
@@ -204,7 +203,7 @@ A implementação legada foi excluída. A retirada física do código modular e 
 ## Banco
 
 ![BANCO](assets/hud-section-06.svg)
-O SQLite é inicializado automaticamente. Ele armazena cache, fingerprints, CVEs, scans e findings. Chaves API configuradas pelo menu são ofuscadas em Base64 no arquivo JSON, não criptografadas; prefira variáveis de ambiente e proteja o arquivo de configuração.
+O SQLite é inicializado automaticamente. Ele armazena cache, fingerprints, CVEs, scans e findings. As chaves de API inseridas pelo menu são armazenadas no cofre nativo quando disponível; sem cofre, ficam na sessão. Não são gravadas no JSON. Arquivos antigos com credenciais são preservados e exigem [migração manual](docs/LOCAL_DATA.md).
 
 ## Relatórios
 
@@ -405,7 +404,7 @@ The installer provides the `raven` command; running it without arguments opens t
 
 The `raveneye/` package contains the newer modular asynchronous engine; `raveneye_pkg/` provides legacy compatibility. The default legacy crawler remains available while the asynchronous engine is being validated. Browser rendering is optional and scope-restricted. A failed browser setup does not invalidate the static runtime. Historical heuristic findings are not proof of exploitation. Retired scanner commands fail explicitly without creating a report.
 
-Use only on systems you own or are explicitly authorized to assess. Store API keys in environment variables rather than relying on Base64-obfuscated configuration, keep outputs private, and review findings before drawing conclusions. See the Portuguese reference above and [development history](docs/DEVELOPMENT_HISTORY.md) for detailed implementation notes.
+Use only on systems you own or are explicitly authorized to assess. Use environment variables or the native system vault for API keys, keep outputs private, and review findings before drawing conclusions. See the Portuguese reference above and [development history](docs/DEVELOPMENT_HISTORY.md) for detailed implementation notes.
 
 ---
 

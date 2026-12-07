@@ -25,6 +25,7 @@ aiosqlite>=0.20,<1
 rich>=13.7,<15
 click>=8.1,<9
 python-dotenv>=1.0,<2
+keyring>=25,<26
 dnspython>=2.6,<3
 python-whois>=0.9,<1
 PyJWT>=2.8,<3
@@ -677,7 +678,7 @@ fi
     echo "Verifique a rede e o gerenciador de pacotes Python e tente novamente." >&2
     exit 1
   }
-  PYTHONPATH="$VENDOR_STAGE${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON" -c 'import os, requests, colorama, aiohttp, httpx, aiosqlite, rich, click, dotenv, socks, dns, whois, jwt, jsbeautifier, tqdm, shodan, pydantic, pydantic_settings, yaml, lxml, sqlalchemy, reportlab, PIL, playwright, asyncssh, aioftp, aiosmtplib, motor, asyncpg, aiomysql, smbprotocol; import sys; __import__("uvloop") if sys.platform == "linux" and "com.termux" not in os.environ.get("PREFIX", "") else None' >/dev/null 2>&1 || {
+  PYTHONPATH="$VENDOR_STAGE${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON" -c 'import os, requests, colorama, aiohttp, httpx, aiosqlite, rich, click, dotenv, keyring, socks, dns, whois, jwt, jsbeautifier, tqdm, shodan, pydantic, pydantic_settings, yaml, lxml, sqlalchemy, reportlab, PIL, playwright, asyncssh, aioftp, aiosmtplib, motor, asyncpg, aiomysql, smbprotocol; import sys; __import__("uvloop") if sys.platform == "linux" and "com.termux" not in os.environ.get("PREFIX", "") else None' >/dev/null 2>&1 || {
     echo "O conjunto temporário não contém todas as dependências runtime obrigatórias; a instalação anterior foi mantida." >&2
     exit 1
   }

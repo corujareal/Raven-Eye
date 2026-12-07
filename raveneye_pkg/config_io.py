@@ -104,7 +104,7 @@ def set_api_key(provider: str, value: str) -> str:
     except KeyError as exc:
         raise ValueError("Unknown API provider") from exc
     key = str(value or "").strip()
-    setattr(state, global_name, key)
+    setattr(state, global_name, os.environ.get(global_name, "").strip() or key)
     state.config[decoded_field] = key
     backend = credential_vault.native_backend()
     if backend is None:
@@ -209,7 +209,7 @@ def save_config(cfg: dict) -> bool:
     destination = Path(CONFIG_FILE)
     temp_name = None
     try:
-        # mkstemp creates a private file (0600 on POSIX) before writing secrets.
+        # mkstemp creates a private file (0600 on POSIX) for non-secret settings.
         # Replace only after a complete, flushed JSON document is available.
         if destination.is_symlink():
             raise OSError("Refusing symbolic-link configuration")
