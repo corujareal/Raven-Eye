@@ -881,6 +881,11 @@ def test_failed_vendor_swap_restores_or_retains_backup(tmp_path, restore_fails):
     vendor = lib / "_vendor"
     vendor.mkdir(parents=True)
     (lib / ".raveneye-install").write_text("RavenEye previous\n")
+    # Old source contents may contain sensitive local material; preserved
+    # rollback copies must be inaccessible through a public parent.
+    old_source = lib / "README.md"
+    old_source.write_bytes(b"synthetic rollback fixture")
+    old_source.chmod(0o644)
     sentinel = vendor / "previous.txt"
     sentinel.write_bytes(b"previous vendor")
     outside = tmp_path / "outside.txt"
@@ -905,8 +910,17 @@ def test_failed_vendor_swap_restores_or_retains_backup(tmp_path, restore_fails):
         assert len(backups) == 1
         assert backups[0].read_bytes() == b"previous vendor"
         assert (lib / ".raveneye-install.lock").is_dir()
+        copies = list(lib.glob(".raveneye-source-backup.*/README.md"))
+        assert len(copies) == 1
+        assert copies[0].read_bytes() == b"synthetic rollback fixture"
+        assert copies[0].parent.stat().st_mode & 0o777 == 0o700
+        assert copies[0].stat().st_mode & 0o777 == 0o644
+        assert old_source.read_bytes() == b"synthetic rollback fixture"
+        assert "synthetic rollback fixture" not in result.stdout + result.stderr
     else:
         assert sentinel.read_bytes() == b"previous vendor"
+        assert old_source.read_bytes() == b"synthetic rollback fixture"
+        assert not list(lib.glob(".raveneye-source-backup.*"))
         assert not (lib / ".raveneye-install.lock").exists()
 
 
