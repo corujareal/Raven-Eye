@@ -391,9 +391,9 @@ def test_every_interactive_menu_shows_00_as_its_last_numbered_choice(monkeypatch
 
 def test_root_menu_eof_does_not_save_unconfirmed_changes(monkeypatch, capsys):
     # Exercise the entrypoint with local setup mocked, not any network menu.
-    import RavenEye as app
     import sys
     monkeypatch.setattr(sys, "argv", ["RavenEye.py"])
+    import RavenEye as app
     monkeypatch.setattr(app, "verify_integrity", lambda: None)
     monkeypatch.setattr(app, "load_config", lambda: {})
     monkeypatch.setattr(app, "initialize_database", lambda _config: "fixture")

@@ -6,6 +6,7 @@ from ..core.config import load_config
 from ..crawler.engine import Crawler
 from ..crawler.filters import Scope
 from ..core.targets import normalize_targets
+from ..core.terminal_safety import strip_terminal_controls
 from .log_viewer import watch as watch_log, safe_delete, export_category
 
 console=Console()
@@ -71,16 +72,23 @@ def full_scan(urls, output_dir, max_pages, scope, exclude):
 @click.argument('path')
 def log_watch(path):
     """Acompanha um arquivo de log do RavenEye até ser interrompido."""
-    try: asyncio.run(watch_log(path))
-    except KeyboardInterrupt: pass
+    try:
+        asyncio.run(watch_log(path))
+    except KeyboardInterrupt:
+        raise click.exceptions.Exit(130) from None
+    except (OSError, ValueError):
+        raise click.ClickException("Não foi possível ler o arquivo de log.") from None
 
 @main.command('log-delete')
 @click.argument('path')
 @click.option('--confirm', prompt='Digite SIM para confirmar')
 def log_delete(path, confirm):
     """Move um log para .raveneye_trash sem apagá-lo permanentemente."""
-    dest=safe_delete(path, confirmation=confirm)
-    console.print(f'[yellow]Movido para:[/yellow] {dest}')
+    try:
+        dest = safe_delete(path, confirmation=confirm)
+    except (OSError, ValueError):
+        raise click.ClickException("Operação recusada ou arquivo indisponível.") from None
+    console.print("Movido para: " + strip_terminal_controls(str(dest)), markup=False, highlight=False)
 
 @main.command('log-export')
 @click.argument('path')
@@ -88,8 +96,11 @@ def log_delete(path, confirm):
 @click.option('--output', required=True)
 def log_export(path, category, output):
     """Exporta achados de uma categoria JSONL para CSV, JSONL ou PDF."""
-    dest=export_category(path, category, output)
-    console.print(f'[green]Exportado:[/green] {dest}')
+    try:
+        dest = export_category(path, category, output)
+    except (OSError, ValueError):
+        raise click.ClickException("Falha na exportação; verifique a origem, o formato e o destino.") from None
+    console.print("Exportado: " + strip_terminal_controls(str(dest)), markup=False, highlight=False)
 
 @main.command('version')
 def version(): console.print('RavenEye 6.6.6 — See Beyond the Surface')

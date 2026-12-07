@@ -72,7 +72,7 @@ for _sp in _venv_site_packages():
 # This allows `doctor` to diagnose a broken/fresh environment instead of
 # failing on the first optional/legacy import (for example colorama).
 _BOOT_CMD = next((x for x in sys.argv[1:] if x in {"crawler","scanner","scan","nuke","full","full-scan","bruteforce","offensive","report","database","logs","doctor"}), None)
-if _BOOT_CMD == "doctor" and not any(x in sys.argv[1:] for x in ("-h", "--help")):
+if __name__ == "__main__" and _BOOT_CMD == "doctor" and not any(x in sys.argv[1:] for x in ("-h", "--help")):
     from raveneye_pkg.doctor import run_doctor, render_doctor
     result = run_doctor()
     if "--json" in sys.argv[1:]:
@@ -85,7 +85,9 @@ if _BOOT_CMD == "doctor" and not any(x in sys.argv[1:] for x in ("-h", "--help")
 # Keep help usable on a fresh install before optional/runtime dependencies exist.
 # The bootstrap help intentionally mirrors the real argparse surface so `-h`
 # remains useful even before requirements are installed.
-if importlib.util.find_spec("colorama") is None and (any(x in sys.argv[1:] for x in ("-h", "--help")) or ("report" in sys.argv[1:] and "--version" in sys.argv[1:])):
+if (__name__ == "__main__"
+    and (any(x in sys.argv[1:] for x in ("-h", "--help")) or ("report" in sys.argv[1:] and "--version" in sys.argv[1:]))
+    and "colorama" not in sys.modules and importlib.util.find_spec("colorama") is None):
     _cmd = next((x for x in sys.argv[1:] if x in {"crawler","scanner","scan","nuke","full","full-scan","bruteforce","offensive","report","database","logs","doctor"}), None)
     if _cmd is None:
         print("""RavenEye v6.6.6 — See Beyond the Surface
@@ -395,17 +397,26 @@ def _run_command(args) -> bool:
     if command == "logs":
         from raveneye.cli.log_viewer import watch as watch_log, safe_delete, export_category
         import asyncio
-        if args.watch: asyncio.run(watch_log(args.watch)); return True
+        if args.watch:
+            try:
+                asyncio.run(watch_log(args.watch))
+            except (OSError, ValueError):
+                raise SystemExit("logs --watch: não foi possível ler o arquivo de log.") from None
+            return True
         if args.delete:
             try:
                 dest = safe_delete(args.delete, confirmation=input("Digite SIM para mover o arquivo para a lixeira: "))
-            except (OSError, ValueError) as exc:
-                raise SystemExit(f"logs --delete: não foi possível mover o arquivo: {exc}") from None
+            except (OSError, ValueError, EOFError):
+                raise SystemExit("logs --delete: operação recusada ou arquivo indisponível.") from None
             print(f"Arquivo movido para a lixeira RavenEye: {dest}")
             return True
         if args.export:
             if not args.category or not args.output: raise SystemExit("logs --export exige --category e --output")
-            export_category(args.export,args.category,args.output); return True
+            try:
+                export_category(args.export,args.category,args.output)
+            except (OSError, ValueError):
+                raise SystemExit("logs --export: falha na exportação; verifique a origem, o formato e o destino.") from None
+            return True
         raise SystemExit("logs exige --watch, --delete ou --export")
     return False
 
