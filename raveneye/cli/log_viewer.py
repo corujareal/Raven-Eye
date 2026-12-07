@@ -2,6 +2,7 @@ from __future__ import annotations
 import asyncio, pathlib, shutil, time, json, csv
 from raveneye.core.terminal_safety import strip_terminal_controls
 from raveneye.core.json_safety import loads as strict_json_loads
+from raveneye.core.private_output import private_output, reject_output_alias, validate_pdf_header
 import warnings
 from datetime import datetime, timezone
 from uuid import uuid4
@@ -301,25 +302,29 @@ def export_category(path: str, category: str, output: str, fmt: str | None = Non
     elif out.suffix.lower() != "." + requested:
         # Never silently write PDF bytes into a .txt/.log file.
         out = out.with_suffix("." + requested)
-    out.parent.mkdir(parents=True, exist_ok=True)
+    reject_output_alias(src, out)
 
     if requested == "csv":
         keys = sorted({k for r in rows for k in r}) or ["category"]
-        with out.open("w", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=keys)
-            w.writeheader()
-            w.writerows(rows)
+        with private_output(out) as staged:
+            with staged.open("w", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, fieldnames=keys)
+                w.writeheader()
+                w.writerows(rows)
     elif requested == "pdf":
         from raveneye.reports.pdf import render_pdf
         report = _pdf_report_from_events(rows, src.name)
         report.setdefault("timestamp", datetime.now(timezone.utc).isoformat())
-        render_pdf(report, str(out))
-        if not out.is_file() or out.stat().st_size == 0 or out.read_bytes()[:4] != b"%PDF":
-            raise IOError("O gerador nao produziu um PDF valido.")
+        with private_output(out) as staged:
+            render_pdf(report, str(staged))
+            validate_pdf_header(staged)
         from raveneye_pkg.reports import _publish_pdf_for_easy_access
         _publish_pdf_for_easy_access(str(out))
     else:
-        out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+        with private_output(out) as staged:
+            with staged.open("w", encoding="utf-8") as stream:
+                for row in rows:
+                    stream.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
     return out
 
 
@@ -340,13 +345,13 @@ def export_report_file(path: str, output: str, fmt: str):
     out = pathlib.Path(output)
     if out.suffix.lower() != suffix:
         out = out.with_suffix(suffix) if out.suffix else out.with_name(out.name + suffix)
-    out.parent.mkdir(parents=True, exist_ok=True)
+    reject_output_alias(src, out)
 
     if src.suffix.lower() == ".pdf":
         if requested == "pdf":
-            shutil.copy2(src, out)
-            if not out.is_file() or out.stat().st_size == 0 or out.read_bytes()[:4] != b"%PDF":
-                raise IOError("O arquivo PDF de origem nao possui uma assinatura PDF valida.")
+            with private_output(out) as staged:
+                shutil.copyfile(src, staged)
+                validate_pdf_header(staged)
             return out
         raise ValueError("Conversao direta de PDF para CSV/JSONL nao e suportada; use o PDF como origem apenas para exportacao PDF.")
 
@@ -386,12 +391,16 @@ def export_report_file(path: str, output: str, fmt: str):
 
     if requested == "csv":
         keys = sorted({k for row in rows for k in row}) or ["content"]
-        with out.open("w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=keys, extrasaction="ignore")
-            writer.writeheader()
-            writer.writerows(rows)
+        with private_output(out) as staged:
+            with staged.open("w", newline="", encoding="utf-8") as f:
+                writer = csv.DictWriter(f, fieldnames=keys, extrasaction="ignore")
+                writer.writeheader()
+                writer.writerows(rows)
     elif requested == "jsonl":
-        out.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
+        with private_output(out) as staged:
+            with staged.open("w", encoding="utf-8") as stream:
+                for row in rows:
+                    stream.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
     else:
         from raveneye.reports.pdf import render_pdf
         if full_scan_report is not None:
@@ -414,9 +423,9 @@ def export_report_file(path: str, output: str, fmt: str):
         else:
             report = _pdf_report_from_events(rows[:1000], src.name)
         report.setdefault("timestamp", datetime.now(timezone.utc).isoformat())
-        render_pdf(report, str(out))
-        if not out.is_file() or out.stat().st_size == 0 or out.read_bytes()[:4] != b"%PDF":
-            raise IOError("O gerador nao produziu um PDF valido.")
+        with private_output(out) as staged:
+            render_pdf(report, str(staged))
+            validate_pdf_header(staged)
         from raveneye_pkg.reports import _publish_pdf_for_easy_access
         _publish_pdf_for_easy_access(str(out))
     return out

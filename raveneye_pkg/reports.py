@@ -14,6 +14,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from raveneye.core.private_output import private_output, validate_pdf_header
 from urllib.parse import urlsplit
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
@@ -1477,25 +1478,31 @@ def _publish_pdf_for_easy_access(filename: str, target_dir: str = "reports/PDF")
     ``reports/PDF``. Também atualiza ``LATEST.pdf`` e um índice textual.
     """
     src = Path(filename).expanduser().resolve()
-    if not src.is_file() or src.stat().st_size == 0 or src.read_bytes()[:4] != b"%PDF":
-        raise IOError(f"PDF inválido ou vazio: {src}")
+    validate_pdf_header(src)
     dest_dir = Path(target_dir).expanduser()
     if not dest_dir.is_absolute():
         dest_dir = Path.cwd() / dest_dir
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / src.name
-    if src.resolve() != dest.resolve():
-        shutil.copy2(src, dest)
     latest = dest_dir / "LATEST.pdf"
-    if latest.resolve() != dest.resolve():
-        shutil.copy2(dest, latest)
     index = dest_dir / "INDEX.txt"
+    if any(path.is_symlink() for path in (dest, latest, index)):
+        raise ValueError("Destino de publicação PDF não pode ser um link simbólico.")
+    if src.resolve() != dest.resolve():
+        with private_output(dest) as staged:
+            shutil.copyfile(src, staged)
+            validate_pdf_header(staged)
+    if latest.resolve() != dest.resolve():
+        with private_output(latest) as staged:
+            shutil.copyfile(dest, staged)
+            validate_pdf_header(staged)
     lines = []
     if index.is_file():
         lines = [line.rstrip("\n") for line in index.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()]
     entry = f"{datetime.datetime.now().astimezone().isoformat(timespec='seconds')} | {dest.name}"
     lines = [entry] + [line for line in lines if not line.endswith(f"| {dest.name}")]
-    index.write_text("\n".join(lines[:200]) + "\n", encoding="utf-8")
+    with private_output(index) as staged:
+        staged.write_text("\n".join(lines[:200]) + "\n", encoding="utf-8")
     return str(dest)
 
 
@@ -1503,7 +1510,9 @@ def save_report_pdf(report: dict, filename: str) -> None:
     """Gera o relatório PDF e publica uma cópia em ``reports/PDF`` para fácil acesso."""
     try:
         from raveneye.reports.pdf import render_pdf
-        render_pdf(_safe_report_for_export(report), filename)
+        with private_output(Path(filename)) as staged:
+            render_pdf(_safe_report_for_export(report), str(staged))
+            validate_pdf_header(staged)
         easy_path = _publish_pdf_for_easy_access(filename)
         vprint(1, f"PDF salvo: {filename}")
         vprint(1, f"PDF de fácil acesso: {easy_path}")

@@ -63,3 +63,66 @@ def test_json_scan_report_pdf_keeps_scan_sections_and_omits_dork_payload(tmp_pat
     assert rendered["google_dorks_results"]["interessantes"][0]["titulo"].startswith("Docker response:")
     assert "[CONSULTA OMITIDA]" in serialized
     assert rendered["vulnerability_scan"]["findings"][0]["stage"] == "CONFIRMED"
+
+
+@pytest.mark.parametrize("fmt", ["csv", "jsonl", "pdf"])
+def test_exports_are_private_and_reject_symlink_destination(tmp_path, monkeypatch, fmt):
+    import os
+    import stat
+    import raveneye_pkg.reports as reports
+    from raveneye.cli.log_viewer import export_category
+    monkeypatch.setattr(reports, "_publish_pdf_for_easy_access", lambda _path: None)
+    src = tmp_path / "source.jsonl"
+    src.write_text('{"category":"fixture","content":"safe"}\n', encoding="utf-8")
+    target = tmp_path / ("export." + fmt)
+    result = export_category(str(src), "fixture", str(target), fmt)
+    assert result == target
+    if os.name == "posix":
+        assert stat.S_IMODE(result.stat().st_mode) == 0o600
+    before = result.read_bytes()
+    target.unlink()
+    original = tmp_path / "original"
+    original.write_bytes(before)
+    target.symlink_to(original)
+    with pytest.raises(ValueError, match="simbólico"):
+        export_report_file(str(src), str(target), fmt)
+    assert target.is_symlink()
+    assert original.read_bytes() == before
+
+
+def test_export_rejects_source_as_destination(tmp_path):
+    source = tmp_path / "source.jsonl"
+    before = '{"category":"fixture"}\n'
+    source.write_text(before, encoding="utf-8")
+    with pytest.raises(ValueError, match="distintos"):
+        export_report_file(str(source), str(source), "jsonl")
+    assert source.read_text(encoding="utf-8") == before
+
+
+@pytest.mark.parametrize("raises", [True, False])
+def test_failed_pdf_render_preserves_previous_output(tmp_path, monkeypatch, raises):
+    import raveneye.reports.pdf as pdf
+    source = tmp_path / "source.txt"
+    source.write_text("fixture", encoding="utf-8")
+    target = tmp_path / "previous.pdf"
+    before = b"%PDF-1.4\nprevious"
+    target.write_bytes(before)
+    def broken(_report, filename):
+        Path(filename).write_bytes(b"partial output")
+        if raises:
+            raise OSError("fixture failure")
+    monkeypatch.setattr(pdf, "render_pdf", broken)
+    with pytest.raises((ValueError, OSError)):
+        export_report_file(str(source), str(target), "pdf")
+    assert target.read_bytes() == before
+    assert not list(tmp_path.glob(".raveneye-export-*"))
+
+
+def test_invalid_pdf_copy_preserves_previous_output(tmp_path):
+    source = tmp_path / "bad.pdf"
+    source.write_bytes(b"not PDF")
+    target = tmp_path / "previous.pdf"
+    target.write_bytes(b"%PDF-1.4\nprevious")
+    with pytest.raises(ValueError, match="assinatura PDF"):
+        export_report_file(str(source), str(target), "pdf")
+    assert target.read_bytes() == b"%PDF-1.4\nprevious"

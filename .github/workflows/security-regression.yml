@@ -22,7 +22,7 @@ jobs:
       - run: python -m compileall -q RavenEye.py raveneye raveneye_pkg
       - run: python -m pytest --collect-only -q
       - run: sh -n installer/install.sh && sh -n installer/uninstall.sh && sh -n installer/raven
-      - run: python -m pytest tests/core/test_configuration.py tests/core/test_log_redaction.py tests/core/test_v7_local_data.py tests/installer/test_installer_scripts.py tests/reports/test_report_exporter.py tests/cli/test_v7_scanner_retirement.py tests/cli/test_scan_cli_inputs.py tests/cli/test_click_help_short_option.py tests/core/test_orchestrator.py tests/core/test_core.py tests/scanner/test_scanner_authorization.py tests/cli/test_menu_consistency.py tests/scanner/test_scan_pipeline_and_repository.py tests/security/test_scope_and_input_hardening.py tests/integration/test_network_integration.py tests/reports/test_report_safety.py
+      - run: python -m pytest tests/core/test_configuration.py tests/core/test_log_redaction.py tests/core/test_v7_local_data.py tests/installer/test_installer_scripts.py tests/reports/test_report_exporter.py tests/cli/test_v7_scanner_retirement.py tests/cli/test_scan_cli_inputs.py tests/cli/test_click_help_short_option.py tests/core/test_orchestrator.py tests/core/test_core.py tests/scanner/test_scanner_authorization.py tests/cli/test_menu_consistency.py tests/scanner/test_scan_pipeline_and_repository.py tests/security/test_scope_and_input_hardening.py tests/integration/test_network_integration.py tests/reports/test_report_safety.py tests/reports/test_pdf_accessibility.py tests/cli/test_log_export.py
 
       - run: python -m pip install 'maturin>=1.8,<2'
       - run: python -m maturin build --manifest-path native/Cargo.toml --release --out /tmp/raveneye-wheels
