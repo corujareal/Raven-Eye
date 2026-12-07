@@ -2,7 +2,7 @@
 
 **SEE BEYOND THE SURFACE.**
 
-Estado: **não publicada**. Texto preparado para uma futura apresentação; nenhum número de beta definitivo, tag, pacote ou release foi criado. A linha de desenvolvimento V7 ainda utiliza a versão interna 6.6.6. Referência funcional validada: [`7b2bb107d73ad1c6e95c23fb623bf83903bbb648`](https://github.com/corujareal/Raven-Eye/commit/7b2bb107d73ad1c6e95c23fb623bf83903bbb648), [PR #7](https://github.com/corujareal/Raven-Eye/pull/7).
+Estado: **não publicada**. Texto preparado para uma futura apresentação; nenhum número de beta definitivo, tag, pacote ou release foi criado. A linha de desenvolvimento V7 ainda utiliza a versão interna 6.6.6. Referência funcional validada: [`fe6cf7da99f65100db6a1bf8a1c28c8cfb31d8ab`](https://github.com/corujareal/Raven-Eye/commit/fe6cf7da99f65100db6a1bf8a1c28c8cfb31d8ab), [PR #7](https://github.com/corujareal/Raven-Eye/pull/7).
 
 ## Principais mudanças
 
@@ -27,17 +27,17 @@ Referências: [LOCAL_DATA.md](LOCAL_DATA.md), [V7_INSTALLER_ACCEPTANCE.md](V7_IN
 
 ## Evidências já realizadas
 
-Todos os links abaixo são de execuções existentes, não de uma nova rodada. O SHA funcional é `7b2bb10`; as alterações de apresentação posteriores são documentais.
+Todos os links abaixo são de execuções existentes, não de uma nova rodada. O SHA funcional é `fe6cf7d`; a revisão documental não equivale a uma nova execução dos testes.
 
 | Verificação | Evidência e alcance |
 | --- | --- |
-| Linux Ubuntu, CPython 3.11–3.13 | [6/6 jobs](https://github.com/corujareal/Raven-Eye/actions/runs/47921564397); 684 aprovados, zero falhas, 3 skips antes de instalar Rust por versão |
-| Regressão selecionada e nativa | 450 aprovados/3 skips e 31 aprovados com Rust por versão no mesmo CI; [segunda execução](https://github.com/corujareal/Raven-Eye/actions/runs/47921579310) aprovada |
-| Dependências Python | [Auditoria aprovada](https://github.com/corujareal/Raven-Eye/actions/runs/47921579235/job/146985721895) no SHA indicado |
-| RustSec | [cargo-audit 0.22.2 aprovado](https://github.com/corujareal/Raven-Eye/actions/runs/47921579235/job/146985721320) em 07/12/2026 UTC, 1.627 avisos consultados e 15 entradas examinadas; nenhum alerta bloqueante no lock auditado |
-| Histórico de segredos | [Auditoria aprovada](https://github.com/corujareal/Raven-Eye/actions/runs/47921579343) no SHA indicado |
+| Linux Ubuntu, CPython 3.11–3.13 | [6/6 jobs](https://github.com/corujareal/Raven-Eye/actions/runs/47929038568); 695 aprovados, zero falhas, 3 skips antes de instalar Rust por versão |
+| Regressão selecionada e nativa | 461 aprovados/3 skips na seleção por versão; etapas nativas de paridade, fallback e benchmark concluídas com sucesso no mesmo CI |
+| Dependências Python | [Auditoria aprovada](https://github.com/corujareal/Raven-Eye/actions/runs/47929038437/job/147012163177) no SHA indicado |
+| RustSec | [Auditoria do lockfile aprovada](https://github.com/corujareal/Raven-Eye/actions/runs/47929038437/job/147012162824) no SHA funcional; sem alerta bloqueante reportado pelo job. |
+| Histórico de segredos | [Auditoria aprovada](https://github.com/corujareal/Raven-Eye/actions/runs/47929038268) no SHA indicado |
 | Cofre e instalador | [Fixtures de credenciais](https://github.com/corujareal/Raven-Eye/actions/runs/47908918577) e [fixtures de instalação/rollback](https://github.com/corujareal/Raven-Eye/actions/runs/47918502295); não certificam os serviços reais |
-| EndeavourOS, Python 3.14.10 | Relato local: dependências, Doctor, menus e inicialização funcionando; instalação informada como bem-sucedida após separar a anterior. Persistência aparente da chave entre execuções, mas backend, isolamento e ausência de segredo em saídas não comprovados. Não equivale à matriz integral do CI. |
+| EndeavourOS, Python 3.14.10 | Relato local: dependências, Doctor, menus e inicialização funcionando; instalação informada como bem-sucedida após separar a anterior. Persistência aparente da chave entre execuções, mas backend, isolamento e ausência de segredo em saídas não comprovados. Em `fe6cf7d`, dry-run de desinstalação com e sem sudo aceitou os caminhos do usuário e informou que nenhum arquivo foi alterado. Remoção real não demonstrada. Não equivale à matriz integral do CI. |
 
 O hash do Cargo.lock aprovado é `edacb10eef482b537af18d424b2e4e26b8d75f2be499eb6ccde39b591e8cfdbd`. As auditorias são pontuais: não garantem ausência de vulnerabilidades futuras. O aviso de dependência retirada do registro do próprio auditor (`pin-project-lite 0.2.17`) não pertence ao lock da extensão. Versões travadas não demonstram reprodução byte a byte. As contagens entre suítes contêm repetições; não representam cobertura percentual.
 
@@ -59,4 +59,4 @@ Rascunho documental apenas. Não é lançamento, convite a testadores, autoriza�
 
 ### Installer usability correction
 
-A maintainer-reported normal run on EndeavourOS produced uninventoried Python caches and blocked uninstall. The installer/launcher now suppress implicit bytecode generation and accept only conventional cache artifacts associated with inventoried source files; unknown data remains blocked. The source packaging step excludes local runtime directories under installer/, reports inaccessible source paths clearly, and refuses invocation through sudo. No change to network functionality; a DNS failure still requires recovery of the local network. The preceding CI links remain historical until the new functional commit is validated.
+A maintainer-reported normal run on EndeavourOS produced uninventoried Python caches and blocked uninstall. The installer/launcher now suppress implicit bytecode generation and accept only conventional cache artifacts associated with inventoried source files; unknown data remains blocked. The source packaging step excludes local runtime directories under installer/, reports inaccessible source paths clearly, and refuses invocation through sudo. No change to network functionality; a DNS failure still requires recovery of the local network. CI at `fe6cf7d` passed all six regression jobs and both audit workflows. The synthetic installer fixtures cover cache removal, refusal of unknown files and links, and preservation of old source/vendor data on pip failure. Native Termux, a real vault lifecycle and actual privileged removal remain unverified. These are limitations of platform acceptance, not evidence of a regression in the Linux CI.
