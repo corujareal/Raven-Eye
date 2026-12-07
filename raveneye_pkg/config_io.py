@@ -76,7 +76,7 @@ _AUTH_QUERY_NAMES = {
     "refreshtoken", "idtoken", "authtoken", "bearer", "authorization",
     "proxyauthorization", "auth", "authentication", "secret", "clientsecret",
     "clientid", "credential", "credentials", "cookie", "session", "sessionid",
-    "signature", "sig", "xapikey", "jwt", "oauth", "oauth2", "oauth_token",
+    "signature", "sig", "xapikey", "jwt", "oauth", "oauth2", "oauthtoken",
     "code", "assertion", "privatekey", "proxypassword", "proxyuser",
 }
 
@@ -105,7 +105,12 @@ def _url_setting_safe(field: str, value: object) -> bool:
         port = parts.port
         if parts.netloc.endswith(":") or port == 0:
             return False
-        if not re.fullmatch(r"[A-Za-z0-9_.:\-\[\]]+", parts.netloc):
+        # urlsplit accepts some malformed bracketed authorities (e.g.
+        # characters after a closing bracket). Require an exact shape.
+        authority = (r"\[[0-9A-Fa-f:.]+\](?::[0-9]+)?"
+                     if parts.netloc.startswith("[")
+                     else r"[A-Za-z0-9_.-]+(?::[0-9]+)?")
+        if not re.fullmatch(authority, parts.netloc):
             return False
         # Fragments and alternate query delimiters are ambiguous for
         # authentication. Do not silently strip or rewrite any component.
@@ -118,7 +123,8 @@ def _url_setting_safe(field: str, value: object) -> bool:
             normalized = re.sub(r"[^a-z0-9]", "", key.casefold())
             if (normalized in _AUTH_QUERY_NAMES or
                     normalized.endswith(("apikey", "token", "password", "passwd",
-                                         "secret", "signature", "credential", "authorization"))):
+                                         "secret", "signature", "credential", "authorization",
+                                         "username", "userid", "sessionid", "accesskey"))):
                 return False
     except (ValueError, UnicodeError):
         return False
