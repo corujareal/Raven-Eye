@@ -404,6 +404,17 @@ reject_link_components() (
   return 0
 )
 
+# Reject aliases and special files in managed trees before mutation.
+reject_unsafe_tree() (
+  tree_path=$1
+  [ -e "$tree_path" ] || [ -L "$tree_path" ] || return 0
+  unsafe=$(find "$tree_path" \( -type l -o -type f -links +1 -o ! -type f ! -type d \) -print -quit) || return 1
+  if [ -n "$unsafe" ]; then
+    echo "Link ou arquivo especial no destino; operação bloqueada: $unsafe" >&2
+    return 1
+  fi
+)
+
 validate_install_paths() {
   for candidate in "$BIN_DIR" "$LIB_DIR" "${RAVENEYE_SYSTEM_BIN_DIR:-/usr/local/bin}"; do
     case "$candidate" in
@@ -444,6 +455,17 @@ validate_install_paths() {
     return 1
     ;;
   esac
+  case "$SYSTEM_BIN_DIR/" in "$LIB_DIR/"*) echo "Destinos sobrepostos." >&2; return 1 ;; esac
+  case "$LIB_DIR/" in "$SYSTEM_BIN_DIR/"*) echo "Destinos sobrepostos." >&2; return 1 ;; esac
+  case "$LIB_DIR/" in "$ROOT/"*) echo "Origem e destino da instalação sobrepostos." >&2; return 1 ;; esac
+  case "$ROOT/" in "$LIB_DIR/"*) echo "Origem e destino da instalação sobrepostos." >&2; return 1 ;; esac
+  reject_unsafe_tree "$LIB_DIR" || return 1
+  for launcher_path in "$BIN_DIR/raven" "$BIN_DIR/raven.home"; do
+    reject_unsafe_tree "$launcher_path" || return 1
+    if [ -e "$launcher_path" ] && [ ! -f "$launcher_path" ]; then
+      echo "Destino do launcher não é arquivo regular: $launcher_path" >&2; return 1
+    fi
+  done
   case "$BIN_DIR/" in "$LIB_DIR/"*) echo "BIN_DIR não pode conter LIB_DIR." >&2; return 1 ;; esac
   case "$LIB_DIR/" in "$BIN_DIR/"*) echo "LIB_DIR não pode conter BIN_DIR." >&2; return 1 ;; esac
   if { [ -e "$LIB_DIR/.raveneye-install" ] || [ -L "$LIB_DIR/.raveneye-install" ]; } &&
@@ -453,6 +475,10 @@ validate_install_paths() {
   fi
   [ ! -L "$BIN_DIR/raven" ] || { echo "O launcher de destino é link simbólico; não será substituído." >&2; return 1; }
   [ ! -L "$BIN_DIR/raven.home" ] || { echo "O arquivo lateral do launcher é link simbólico; não será substituído." >&2; return 1; }
+  if [ -e "$BIN_DIR/raven.home" ] && ! launcher_is_raveneye "$BIN_DIR/raven"; then
+    echo "Arquivo lateral sem launcher RavenEye; instalação bloqueada." >&2
+    return 1
+  fi
   if [ -e "$BIN_DIR/raven" ] && ! launcher_is_raveneye "$BIN_DIR/raven"; then
     echo "Já existe um comando 'raven' que não pertence ao RavenEye em $BIN_DIR; nada foi sobrescrito." >&2
     return 1
@@ -568,6 +594,7 @@ LAUNCHER_ACTIVATED=0
 MARKER_ACTIVATED=0
 INSTALL_COMMITTED=0
 cleanup_temp() {
+  rollback_ok=1
   [ -z "$ARCHIVE" ] || rm -f "$ARCHIVE"
   [ -z "$REQ" ] || rm -f "$REQ"
   [ -z "$MARKER_TMP" ] || rm -f "$MARKER_TMP"
@@ -582,35 +609,39 @@ cleanup_temp() {
         source_name=${staged_path##*/}
         rm -rf "$LIB_DIR/$source_name"
         if [ -e "$SOURCE_BACKUP/$source_name" ] || [ -L "$SOURCE_BACKUP/$source_name" ]; then
-          mv "$SOURCE_BACKUP/$source_name" "$LIB_DIR/$source_name" || true
+          mv "$SOURCE_BACKUP/$source_name" "$LIB_DIR/$source_name" || rollback_ok=0
         fi
       done
     fi
     if [ "$MARKER_ACTIVATED" = "1" ]; then
       rm -f "$LIB_DIR/.raveneye-install"
-      if [ -e "$MARKER_BACKUP" ]; then mv "$MARKER_BACKUP" "$LIB_DIR/.raveneye-install" || true; fi
+      if [ -e "$MARKER_BACKUP" ]; then mv "$MARKER_BACKUP" "$LIB_DIR/.raveneye-install" || rollback_ok=0; fi
     fi
     if [ "$BROWSER_ACTIVATED" = "1" ]; then
       rm -rf "$LIB_DIR/.playwright-browsers"
       if [ -n "$BROWSER_BACKUP" ] && [ -d "$BROWSER_BACKUP" ]; then
-        mv "$BROWSER_BACKUP" "$LIB_DIR/.playwright-browsers" || true
+        mv "$BROWSER_BACKUP" "$LIB_DIR/.playwright-browsers" || rollback_ok=0
       fi
     fi
     if [ "$VENDOR_ACTIVATED" = "1" ]; then
       rm -rf "$LIB_DIR/_vendor"
       if [ -n "$VENDOR_BACKUP" ] && [ -d "$VENDOR_BACKUP" ]; then
-        mv "$VENDOR_BACKUP" "$LIB_DIR/_vendor" || true
+        mv "$VENDOR_BACKUP" "$LIB_DIR/_vendor" || rollback_ok=0
       fi
     fi
     if [ "$LAUNCHER_ACTIVATED" = "1" ]; then
       rm -f "$BIN_DIR/raven" "$BIN_DIR/raven.home"
       if [ -n "$LAUNCHER_BACKUP_DIR" ] && [ -d "$LAUNCHER_BACKUP_DIR" ]; then
-        if [ -e "$LAUNCHER_BACKUP_DIR/raven" ]; then cp -p "$LAUNCHER_BACKUP_DIR/raven" "$BIN_DIR/raven" || true; fi
-        if [ -e "$LAUNCHER_BACKUP_DIR/raven.home" ]; then cp -p "$LAUNCHER_BACKUP_DIR/raven.home" "$BIN_DIR/raven.home" || true; fi
+        if [ -e "$LAUNCHER_BACKUP_DIR/raven" ]; then cp -p "$LAUNCHER_BACKUP_DIR/raven" "$BIN_DIR/raven" || rollback_ok=0; fi
+        if [ -e "$LAUNCHER_BACKUP_DIR/raven.home" ]; then cp -p "$LAUNCHER_BACKUP_DIR/raven.home" "$BIN_DIR/raven.home" || rollback_ok=0; fi
       fi
     fi
   fi
   if [ -n "$SOURCE_STAGE" ] && [ -d "$SOURCE_STAGE" ]; then rm -rf "$SOURCE_STAGE"; fi
+  if [ "$rollback_ok" != 1 ]; then
+    echo "Rollback incompleto; backups e lock preservados para recuperação manual em $LIB_DIR." >&2
+    return 1
+  fi
   if [ -n "$VENDOR_BACKUP" ] && [ -d "$VENDOR_BACKUP" ]; then rm -rf "$VENDOR_BACKUP"; fi
   if [ -n "$BROWSER_BACKUP" ] && [ -d "$BROWSER_BACKUP" ]; then rm -rf "$BROWSER_BACKUP"; fi
   if [ -n "$SOURCE_BACKUP" ] && [ -d "$SOURCE_BACKUP" ]; then rm -rf "$SOURCE_BACKUP"; fi
@@ -635,6 +666,12 @@ if [ -n "$SYMLINK_IN_SOURCE" ]; then
   echo "A origem contém um link simbólico e não será empacotada: $SYMLINK_IN_SOURCE" >&2
   exit 1
 fi
+# Package known distribution roots, not arbitrary files in the checkout.
+set --
+for source_entry in .env.example .github .gitignore .gitleaksignore MIGRATION.md README.md RavenEye.py assets benchmarks deploy docs examples installer native pyproject.toml raveneye raveneye_pkg scripts tests; do
+  [ -e "$ROOT/$source_entry" ] || continue
+  set -- "$@" "./$source_entry"
+done
 TAR_HELP=$(tar --help 2>/dev/null || true)
 if case "$TAR_HELP" in *--warning*) true ;; *) false ;; esac; then
   tar --warning=no-timestamp -C "$ROOT" \
@@ -643,7 +680,8 @@ if case "$TAR_HELP" in *--warning*) true ;; *) false ;; esac; then
     --exclude='./reports' --exclude='.env' --exclude='./raven_eye_config.json' \
     --exclude='*.log' --exclude='*.log.*' --exclude='./RavenEye_dorks_*.txt' \
     --exclude='./RavenEye_dorks_resultados_*.txt' --exclude='./raveneye_audit_log.txt' \
-    --exclude='./.raveneye_trash' -cf "$ARCHIVE" . || {
+    --exclude='./.raveneye_trash' --exclude='raven_eye_config.json' --exclude='*.db' --exclude='*.db-*' \
+    --exclude='*.sqlite' --exclude='*.sqlite-*' --exclude='*.sqlite3' --exclude='*.sqlite3-*' -cf "$ARCHIVE" "$@" || {
       echo "Falha ao empacotar os arquivos do RavenEye." >&2
       exit 1
     }
@@ -654,7 +692,8 @@ else
     --exclude='./reports' --exclude='.env' --exclude='./raven_eye_config.json' \
     --exclude='*.log' --exclude='*.log.*' --exclude='./RavenEye_dorks_*.txt' \
     --exclude='./RavenEye_dorks_resultados_*.txt' --exclude='./raveneye_audit_log.txt' \
-    --exclude='./.raveneye_trash' -cf "$ARCHIVE" . || {
+    --exclude='./.raveneye_trash' --exclude='raven_eye_config.json' --exclude='*.db' --exclude='*.db-*' \
+    --exclude='*.sqlite' --exclude='*.sqlite-*' --exclude='*.sqlite3' --exclude='*.sqlite3-*' -cf "$ARCHIVE" "$@" || {
   echo "Falha ao empacotar os arquivos do RavenEye." >&2
   exit 1
 }
@@ -742,15 +781,16 @@ fi
       exit 1
     }
 
-  VENDOR_BACKUP="$LIB_DIR/.raveneye-vendor-backup.$$"
-  BROWSER_BACKUP="$LIB_DIR/.raveneye-browsers-backup.$$"
-  SOURCE_BACKUP="$LIB_DIR/.raveneye-source-backup.$$"
-  if [ -e "$VENDOR_BACKUP" ] || [ -L "$VENDOR_BACKUP" ] ||
-     [ -e "$BROWSER_BACKUP" ] || [ -L "$BROWSER_BACKUP" ] ||
-     [ -e "$SOURCE_BACKUP" ] || [ -L "$SOURCE_BACKUP" ]; then
-    echo "Diretório temporário de backup já existe; instalação bloqueada." >&2
-    exit 1
-  fi
+  # Check candidate names before assigning any cleanup-owned path.
+  for backup_candidate in "$LIB_DIR/.raveneye-vendor-backup.$" "$LIB_DIR/.raveneye-browsers-backup.$" "$LIB_DIR/.raveneye-source-backup.$"; do
+    if [ -e "$backup_candidate" ] || [ -L "$backup_candidate" ]; then
+      echo "Diretório temporário de backup já existe; instalação bloqueada." >&2
+      exit 1
+    fi
+  done
+  VENDOR_BACKUP="$LIB_DIR/.raveneye-vendor-backup.$"
+  BROWSER_BACKUP="$LIB_DIR/.raveneye-browsers-backup.$"
+  SOURCE_BACKUP="$LIB_DIR/.raveneye-source-backup.$"
   mkdir "$SOURCE_BACKUP" || { echo "Não foi possível preparar backup do código atual." >&2; exit 1; }
   for staged_path in "$SOURCE_STAGE"/* "$SOURCE_STAGE"/.[!.]* "$SOURCE_STAGE"/..?*; do
     [ -e "$staged_path" ] || [ -L "$staged_path" ] || continue
@@ -768,11 +808,10 @@ fi
     if [ -d "$BROWSER_DIR" ]; then
       mv "$BROWSER_DIR" "$BROWSER_BACKUP" || { echo "Não foi possível preservar os browsers ativos." >&2; exit 1; }
     fi
+    BROWSER_ACTIVATED=1
     if mv "$BROWSER_STAGE" "$BROWSER_DIR"; then
       BROWSER_STAGE=
-      BROWSER_ACTIVATED=1
     else
-      [ ! -d "$BROWSER_BACKUP" ] || mv "$BROWSER_BACKUP" "$BROWSER_DIR" || true
       echo "Não foi possível ativar os browsers novos; os atuais foram preservados." >&2
       exit 1
     fi
@@ -781,11 +820,10 @@ fi
   if [ -e "$VENDOR_DIR" ]; then
     mv "$VENDOR_DIR" "$VENDOR_BACKUP" || { echo "Não foi possível preservar as dependências atuais." >&2; exit 1; }
   fi
+  VENDOR_ACTIVATED=1
   if mv "$VENDOR_STAGE" "$VENDOR_DIR"; then
     VENDOR_STAGE=
-    VENDOR_ACTIVATED=1
   else
-    if [ -d "$VENDOR_BACKUP" ] && [ ! -e "$VENDOR_DIR" ]; then mv "$VENDOR_BACKUP" "$VENDOR_DIR"; fi
     echo "Não foi possível ativar as dependências novas; o conjunto anterior foi restaurado." >&2
     exit 1
   fi
@@ -876,6 +914,11 @@ fi
 # precisa copiar o wrapper para um caminho de sistema: nenhum comando
 # privilegiado roda pip.
 configure_sudo_wrapper() {
+  reject_link_components "$SYSTEM_BIN_DIR" || return 1
+  for global_path in "$SYSTEM_BIN_DIR/raven" "$SYSTEM_BIN_DIR/raven.home"; do
+    reject_unsafe_tree "$global_path" || return 1
+    if [ -e "$global_path" ] && [ ! -f "$global_path" ]; then return 1; fi
+  done
   [ ! -L "$SYSTEM_BIN_DIR" ] || { echo "Diretório global de comandos é link simbólico: $SYSTEM_BIN_DIR" >&2; return 1; }
   if [ -e "$SYSTEM_BIN_DIR/raven" ] && ! launcher_is_raveneye "$SYSTEM_BIN_DIR/raven"; then
     echo "Já existe um comando não RavenEye em $SYSTEM_BIN_DIR/raven; o wrapper global foi preservado." >&2

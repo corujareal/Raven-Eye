@@ -76,6 +76,17 @@ reject_link_components() (
   return 0
 )
 
+# Reject aliases and special files in managed trees before mutation.
+reject_unsafe_tree() (
+  tree_path=$1
+  [ -e "$tree_path" ] || [ -L "$tree_path" ] || return 0
+  unsafe=$(find "$tree_path" \( -type l -o -type f -links +1 -o ! -type f ! -type d \) -print -quit) || return 1
+  if [ -n "$unsafe" ]; then
+    echo "Link ou arquivo especial no destino; operação bloqueada: $unsafe" >&2
+    return 1
+  fi
+)
+
 validate_absolute_path() {
   label=$1
   candidate=$2
@@ -153,6 +164,20 @@ check_removal_data() (
       return 1
     fi
   done
+  # Unknown root entries may be user data even if the marker is valid.
+  for root_entry in "$removal_dir"/* "$removal_dir"/.[!.]* "$removal_dir"/..?*; do
+    [ -e "$root_entry" ] || [ -L "$root_entry" ] || continue
+    case "${root_entry##*/}" in
+      .raveneye-install|.env.example|.github|.gitignore|.gitleaksignore|MIGRATION.md|README.md|RavenEye.py|assets|benchmarks|deploy|docs|examples|installer|native|pyproject.toml|raveneye|raveneye_pkg|scripts|tests|_vendor|.playwright-browsers) ;;
+      *) echo "Dados de usuário encontrados ou arquivo não identificado; remoção bloqueada: $root_entry" >&2; return 1 ;;
+    esac
+  done
+  nested_data=$(find "$removal_dir" \( -name .env -o -name raven_eye_config.json -o -name '*.db' -o -name '*.db-*' -o -name '*.sqlite' -o -name '*.sqlite-*' -o -name '*.sqlite3' -o -name '*.sqlite3-*' -o -name '*.log' -o -name '*.log.*' -o -name .raveneye_trash -o -name 'RavenEye_dorks_*.txt' -o -name 'RavenEye_dorks_resultados_*.txt' -o -name raveneye_audit_log.txt \) -print -quit) || return 1
+  if [ -n "$nested_data" ]; then
+    echo "Dados de usuário encontrados; remoção bloqueada. Preserve antes: $nested_data" >&2
+    return 1
+  fi
+  reject_unsafe_tree "$removal_dir" || return 1
   return 0
 )
 
@@ -176,6 +201,9 @@ remove_user_install() {
   [ ! -L "$BIN_DIR" ] || { echo "Diretório de binários é link simbólico; nada será removido: $BIN_DIR" >&2; return 1; }
   [ ! -L "$LIB_DIR" ] || { echo "Diretório de instalação é link simbólico; nada será removido: $LIB_DIR" >&2; return 1; }
 
+  case "$BIN_DIR" in /|"$TARGET_HOME"|"${PREFIX:-/non-termux}") echo "Diretório de binários protegido." >&2; return 1 ;; esac
+  case "$BIN_DIR/" in "$LIB_DIR/"*) echo "Destinos sobrepostos." >&2; return 1 ;; esac
+  case "$LIB_DIR/" in "$BIN_DIR/"*) echo "Destinos sobrepostos." >&2; return 1 ;; esac
   launcher="$BIN_DIR/raven"
   sidecar="$BIN_DIR/raven.home"
   remove_launcher=0
@@ -198,6 +226,11 @@ remove_user_install() {
   elif [ -e "$LIB_DIR" ]; then
     echo "O destino não é um diretório RavenEye seguro; nada será removido: $LIB_DIR" >&2
     return 1
+  fi
+  reject_unsafe_tree "$launcher" || return 1
+  reject_unsafe_tree "$sidecar" || return 1
+  if [ -e "$sidecar" ] && [ ! -f "$sidecar" ]; then
+    echo "Arquivo lateral não regular; remoção bloqueada." >&2; return 1
   fi
   if [ -L "$sidecar" ]; then
     echo "O arquivo lateral do launcher é link simbólico; nada será removido: $sidecar" >&2
@@ -228,6 +261,8 @@ remove_user_install() {
     check_removal_data "$LIB_DIR" || return 1
   fi
   reject_link_components "$BIN_DIR" || return 1
+  reject_unsafe_tree "$launcher" || return 1
+  reject_unsafe_tree "$sidecar" || return 1
   if [ "$remove_launcher" = 1 ]; then
     rm -f "$launcher"
     [ ! -f "$sidecar" ] || rm -f "$sidecar"
@@ -255,6 +290,9 @@ remove_system_wrapper() {
     echo "O comando de sistema não foi identificado como RavenEye e será preservado: $wrapper" >&2
     return 1
   }
+  reject_unsafe_tree "$wrapper" || return 1
+  reject_unsafe_tree "$sidecar" || return 1
+  if [ -e "$sidecar" ] && [ ! -f "$sidecar" ]; then return 1; fi
   [ ! -L "$sidecar" ] || { echo "O arquivo lateral do wrapper é link simbólico; nada será removido: $sidecar" >&2; return 1; }
   printf 'Ações de remoção:\n  remover %s e o arquivo lateral correspondente\n' "$wrapper"
   if [ "$DRY_RUN" = 1 ]; then echo "Dry-run: nenhum arquivo foi alterado."; return 0; fi
@@ -263,6 +301,9 @@ remove_system_wrapper() {
     echo "Cancelado." >&2
     return 1
   fi
+  reject_link_components "$SYSTEM_BIN_DIR" || return 1
+  reject_unsafe_tree "$wrapper" || return 1
+  reject_unsafe_tree "$sidecar" || return 1
   rm -f "$wrapper"
   [ ! -f "$sidecar" ] || rm -f "$sidecar"
   echo "Wrapper de sistema removido."

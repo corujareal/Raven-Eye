@@ -769,3 +769,72 @@ def test_uninstall_refuses_installation_lock(tmp_path):
 def test_installer_excludes_git_metadata_from_both_archive_paths():
     script = (ROOT / "installer" / "install.sh").read_text(encoding="utf-8")
     assert script.count("--exclude='./.git'") == 2
+
+@pytest.mark.parametrize("termux", [False, True])
+def test_reinstall_preserves_runtime_data_and_uninstall_refuses_it(tmp_path, termux):
+    env = _env(tmp_path)
+    if termux:
+        env["PREFIX"] = str(tmp_path / "com.termux" / "usr")
+        pkg = Path(env["PATH"].split(os.pathsep)[0]) / "pkg"
+        pkg.write_text("#!/bin/sh\nexit 0\n")
+        pkg.chmod(0o755)
+    assert _run("install.sh", env).returncode == 0
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    fixtures = [lib / "raven_eye_config.json", lib / ".env",
+                lib / "data/local.db", lib / "reports/report.txt",
+                lib / "raveneye.log", lib / "docs/nested.sqlite",
+                tmp_path / "outside.txt"]
+    for path in fixtures:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"synthetic preserved data")
+    result = _run("install.sh", env)
+    assert result.returncode == 0, result.stderr
+    result = _run("uninstall.sh", env, "-y")
+    assert result.returncode != 0
+    assert all(path.read_bytes() == b"synthetic preserved data" for path in fixtures)
+    assert Path(env["RAVENEYE_BIN_DIR"], "raven").is_file()
+
+
+@pytest.mark.parametrize("script", ["install.sh", "uninstall.sh"])
+@pytest.mark.parametrize("kind", ["symlink", "hardlink"])
+def test_managed_tree_links_refused_without_mutating_outside(tmp_path, script, kind):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    outside = tmp_path / "outside.txt"
+    outside.write_bytes(b"outside sentinel")
+    destination = lib / "README.md"
+    destination.unlink()
+    if kind == "symlink":
+        destination.symlink_to(outside)
+    else:
+        os.link(outside, destination)
+    result = _run(script, env, "--dry-run")
+    assert result.returncode != 0
+    assert outside.read_bytes() == b"outside sentinel"
+    assert destination.read_bytes() == b"outside sentinel"
+
+
+def test_uninstall_refuses_unknown_root_data(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    custom = lib / "personal-notes.txt"
+    custom.write_bytes(b"keep")
+    result = _run("uninstall.sh", env, "-y")
+    assert result.returncode != 0
+    assert custom.read_bytes() == b"keep"
+    assert Path(env["RAVENEYE_BIN_DIR"], "raven").is_file()
+
+
+def test_install_refuses_orphan_sidecar_before_dependency_changes(tmp_path):
+    env = _env(tmp_path)
+    bin_dir = Path(env["RAVENEYE_BIN_DIR"])
+    bin_dir.mkdir(parents=True)
+    sidecar = bin_dir / "raven.home"
+    sidecar.write_bytes(b"foreign")
+    result = _run("install.sh", env)
+    assert result.returncode != 0
+    assert sidecar.read_bytes() == b"foreign"
+    assert not Path(env["RAVENEYE_LIB_DIR"]).exists()
+    assert not Path(env["PYTHON_LOG"]).exists()
