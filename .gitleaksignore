@@ -1,0 +1,2 @@
+# Literal PEM header in a search template, not key material; verified at the original commit.
+29136952bb4e9ca54b03fc6b8dd56321bc8a2438:raveneye_pkg/scanners.py:private-key:532
