@@ -528,7 +528,7 @@ def main() -> None:
         if database_integrity_check():
             state.logger.info(f"Banco local inicializado: {db_path}")
     except Exception as exc:
-        state.logger.warning(f"Banco local indisponível: {exc}")
+        state.logger.warning(f"Banco local indisponível ({type(exc).__name__})")
     state.SHODAN_API_KEY = get_api_key("shodan")
     state.VIRUSTOTAL_API_KEY = get_api_key("virustotal")
     state.GOOGLE_CSE_API_KEY = get_api_key("google_cse")

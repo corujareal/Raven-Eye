@@ -20,7 +20,13 @@ _SECRET_KEYS = {
 
 
 def _sensitive_key(key: Any) -> bool:
-    normalized = str(key).strip().casefold().replace("-", "_")
+    # Normalize common camelCase and separator aliases before matching.
+    normalized = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", str(key).strip())
+    normalized = re.sub(r"[- ]+", "_", normalized).casefold()
+    if normalized in {"_shodan_decoded", "_vt_decoded", "_google_cse_decoded",
+                      "_censys_decoded", "_netlas_decoded", "_leakix_decoded",
+                      "session_id", "id_token", "authorization_header"}:
+        return True
     return normalized in _SECRET_KEYS or normalized.endswith(("_api_key", "_access_token", "_auth_token", "_client_secret", "_password", "_passwd", "_secret", "_session", "_token"))
 
 
@@ -67,6 +73,18 @@ def redact_data(value: Any) -> Any:
                 clean[key] = "[QUERY OMITTED]"
             elif _sensitive_key(key):
                 clean[key] = "[REDACTED]"
+            elif str(key).casefold() == "secrets_js" and isinstance(item, list):
+                # Historical JS findings use "valor"/"value", which are not
+                # secret field names outside this explicitly sensitive context.
+                clean[key] = [
+                    redact_data({k: "[REDACTED]" if str(k).casefold() in
+                                 {"valor", "value"} else v for k, v in entry.items()})
+                    if isinstance(entry, dict) else "[REDACTED]"
+                    for entry in item
+                ]
+            elif key == "data" and value.get("event") == "javascript.secret_hint" and isinstance(item, dict):
+                clean[key] = redact_data({k: "[REDACTED]" if str(k).casefold() in
+                                          {"valor", "value"} else v for k, v in item.items()})
             else:
                 clean[key] = redact_data(item)
         return clean

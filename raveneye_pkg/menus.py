@@ -573,7 +573,7 @@ def _export_report_submenu(source: str | None = None) -> None:
         if fmt == "pdf":
             print(Fore.WHITE + "    Validacao PDF: assinatura %PDF confirmada." + Style.RESET_ALL)
     except Exception as exc:
-        print(Fore.RED + f"\n[!] Falha na exportação: {exc}" + Style.RESET_ALL)
+        print(Fore.RED + f"\n[!] Falha na exportação ({type(exc).__name__})." + Style.RESET_ALL)
     input("\nPressione Enter para voltar...")
 
 
@@ -674,7 +674,7 @@ def menu_logs() -> None:
                 dest = _safe_delete_log(str(target), confirmation=confirm)
                 print(Fore.GREEN + f"[+] Movido para: {dest}" + Style.RESET_ALL)
             except Exception as exc:
-                print(Fore.RED + f"[!] Falha ao mover arquivo: {exc}" + Style.RESET_ALL)
+                print(Fore.RED + f"[!] Falha ao mover arquivo ({type(exc).__name__})." + Style.RESET_ALL)
             continue
         if command == "watch":
             if not argument.strip():
@@ -729,7 +729,7 @@ def _log_file_viewer(filename: str) -> None:
         lines = [_safe_log_line(line).rstrip("\n") for line in raw_lines]
         print(f"  {len(lines)} linhas | Digite um comando ou 'sair'\n")
     except (IOError, FileNotFoundError) as e:
-        print(Fore.RED + f"Erro ao abrir arquivo: {e}" + Style.RESET_ALL)
+        print(Fore.RED + f"Erro ao abrir arquivo ({type(e).__name__})." + Style.RESET_ALL)
         return
 
     while True:
@@ -756,7 +756,7 @@ def _log_file_viewer(filename: str) -> None:
                 for r in results[:200]:
                     print(f"  {r}")
             except re.error as e:
-                print(Fore.RED + f"Expressão regular inválida: {e}" + Style.RESET_ALL)
+                print(Fore.RED + f"Expressão regular inválida." + Style.RESET_ALL)
 
         elif command == "head":
             parts = cmd.split()
@@ -772,7 +772,14 @@ def _log_file_viewer(filename: str) -> None:
 
         elif command == "less":
             if shutil.which("less"):
-                subprocess.run(["less", filename])
+                # Never give an external pager the unsanitized source.
+                try:
+                    subprocess.run(["less"], input="\n".join(lines) + "\n",
+                                   text=True, env={**os.environ, "LESSSECURE": "1"})
+                except (OSError, ValueError):
+                    print("[!] Paginação indisponível.")
+                    for l in lines:
+                        print(l)
             else:
                 for l in lines:
                     print(l)
@@ -788,7 +795,7 @@ def _log_file_viewer(filename: str) -> None:
                 print(Fore.GREEN + f"[+] Movido para: {dest}" + Style.RESET_ALL)
                 break
             except Exception as exc:
-                print(Fore.RED + f"[!] Falha ao mover arquivo: {exc}" + Style.RESET_ALL)
+                print(Fore.RED + f"[!] Falha ao mover arquivo ({type(exc).__name__})." + Style.RESET_ALL)
 
         elif command == "watch":
             print(Fore.CYAN + "[WATCH] Ctrl+C para parar." + Style.RESET_ALL)
@@ -804,7 +811,7 @@ def _log_file_viewer(filename: str) -> None:
                     dest = _export_log_category(filename, args[1], args[2])
                     print(Fore.GREEN + f"[+] Exportado para: {dest}" + Style.RESET_ALL)
                 except Exception as exc:
-                    print(Fore.RED + f"[!] Falha na exportação: {exc}" + Style.RESET_ALL)
+                    print(Fore.RED + f"[!] Falha na exportação ({type(exc).__name__})." + Style.RESET_ALL)
             else:
                 _log_format_menu()
                 print("Uso rápido: export <categoria> <arquivo.csv|arquivo.jsonl|arquivo.pdf>")
@@ -902,7 +909,7 @@ def menu_config() -> None:
         print(f"  7  - Verbosidade (0-3):       {state.VERBOSE_LEVEL}")
         print(Fore.RED + f"  8  - Profundidade NUKE:       {state.config.get('max_depth_nuke', 5)}" + Style.RESET_ALL)
         print(f"  9  - Workers do crawler:      {state.config.get('max_workers', 5)}")
-        print(f"  10 - Proxy:                   {state.config.get('proxy', '') or 'nenhum'}")
+        print(f"  10 - Proxy:                   {'configurado (valor ocultado)' if state.config.get('proxy') else 'nenhum'}")
         print(f"  11 - Ano inicial do Wayback:  {state.config.get('wayback_from_year', 2020)}")
         print(f"  12 - Google Hacking:          {gh_mode} (verificação integrada, modo interativo separado)")
         print(f"  13 - Arquivo de escopo:       {state.config.get('scope_file', '') or 'nenhum'}")
@@ -918,7 +925,7 @@ def menu_config() -> None:
         print(f"  23 - Workers do scanner:      {state.config.get('scanner_max_workers', 6)}")
         print(f"  24 - Cache do scanner:        {state.config.get('scan_cache_ttl', 3600)} s")
         print(f"  25 - Múltiplos alvos:         {'ATIVO' if state.config.get('multi_target_enabled') else 'INATIVO'}")
-        print(f"  26 - URL SearXNG Docker:      {state.config.get('searxng_url', 'http://127.0.0.1:8080')}")
+        print(f"  26 - URL SearXNG Docker:      {'configurada (valor ocultado)' if state.config.get('searxng_url') else 'padrão local'}")
         print(f"  27 - Tentativas por conta:    {state.config.get('bf_attempts_per_user', 5)} (máx. 100)")
         print(f"  28 - Intervalo de autenticação: {state.config.get('bf_delay', 1.0)} s (mín. 1 s)")
         print(f"  29 - Captura dinâmica SPA/XHR: {'ativa' if state.config.get('headless_rendering') else 'inativa'} (crawler async)")
@@ -978,14 +985,14 @@ def menu_config() -> None:
                 if 1 <= v <= 999:
                     state.config["max_pages"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op1: {e}")
+                vprint(2, f"[WARN] config op1: entrada inválida ({type(e).__name__})")
         elif op == "2":
             try:
                 v = float(input("Intervalo (s): "))
                 if v >= 0:
                     state.config["delay"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op2: {e}")
+                vprint(2, f"[WARN] config op2: entrada inválida ({type(e).__name__})")
         elif op == "3":
             ua = input("Novo User-Agent (Enter p/ reset): ").strip()
             state.config["user_agent"] = ua if ua else USER_AGENTS[0]
@@ -997,7 +1004,7 @@ def menu_config() -> None:
                 else:
                     print("Valor fora do intervalo permitido.")
             except Exception as e:
-                vprint(2, f"[WARN] config op4: {e}")
+                vprint(2, f"[WARN] config op4: entrada inválida ({type(e).__name__})")
         elif op == "5":
             try:
                 v = int(input("Tentativas de autenticação nesta execução (1–100): "))
@@ -1006,14 +1013,14 @@ def menu_config() -> None:
                 else:
                     print("Valor fora do intervalo permitido (1–100).")
             except Exception as e:
-                vprint(2, f"[WARN] config op5: {e}")
+                vprint(2, f"[WARN] config op5: entrada inválida ({type(e).__name__})")
         elif op == "6":
             try:
                 v = int(input("Limite links: "))
                 if v >= 1:
                     state.config["report_link_limit"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op6: {e}")
+                vprint(2, f"[WARN] config op6: entrada inválida ({type(e).__name__})")
         elif op == "7":
             try:
                 v = int(input("Nível de verbosidade (0-3): "))
@@ -1022,7 +1029,7 @@ def menu_config() -> None:
                     set_verbose(v)
                     state.config["verbose"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op7: {e}")
+                vprint(2, f"[WARN] config op7: entrada inválida ({type(e).__name__})")
         elif op == "9":
             try:
                 v = int(input("Profundidade NUKE (5-20): "))
@@ -1031,14 +1038,14 @@ def menu_config() -> None:
                 else:
                     print("Valor fora do intervalo permitido (5–20).")
             except Exception as e:
-                vprint(2, f"[WARN] config op9: {e}")
+                vprint(2, f"[WARN] config op9: entrada inválida ({type(e).__name__})")
         elif op == "10":
             try:
                 v = int(input("Tarefas simultâneas do crawler (1–20): "))
                 if 1 <= v <= 20:
                     state.config["max_workers"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op10: {e}")
+                vprint(2, f"[WARN] config op10: entrada inválida ({type(e).__name__})")
         elif op == "11":
             proxy = input("Proxy (ex: http://127.0.0.1:8080 ou vazio p/ remover): ").strip()
             state.config["proxy"] = proxy
@@ -1053,7 +1060,7 @@ def menu_config() -> None:
                 if 2000 <= v <= 2026:
                     state.config["wayback_from_year"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op12: {e}")
+                vprint(2, f"[WARN] config op12: entrada inválida ({type(e).__name__})")
         elif op == "13":
             mode = input("Modo Google Hacking ('scan' para integrado ou 'interativo'): ").strip().lower()
             if mode in ("scan", "interativo"):
@@ -1102,7 +1109,7 @@ def menu_config() -> None:
                 else:
                     print("Valor fora do intervalo permitido (1–200).")
             except Exception as e:
-                vprint(2, f"[WARN] config op25: {e}")
+                vprint(2, f"[WARN] config op25: entrada inválida ({type(e).__name__})")
 
 
 # ==================================================================
@@ -1115,28 +1122,28 @@ def menu_config() -> None:
                 path = initialize_database(state.config)
                 print(Fore.GREEN + f"Banco verificado: {path}" + Style.RESET_ALL)
             except Exception as e:
-                print(Fore.RED + f"[ERRO] banco: {e}" + Style.RESET_ALL)
+                print(Fore.RED + f"[ERRO] banco indisponível ({type(e).__name__})." + Style.RESET_ALL)
         elif op == "27":
             try:
                 v = float(input("Scanner rate limit (0.5-50 req/s): "))
                 if 0.5 <= v <= 50:
                     state.config["scanner_rate_limit"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op27: {e}")
+                vprint(2, f"[WARN] config op27: entrada inválida ({type(e).__name__})")
         elif op == "28":
             try:
                 v = int(input("Scanner workers (1-20): "))
                 if 1 <= v <= 20:
                     state.config["scanner_max_workers"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op28: {e}")
+                vprint(2, f"[WARN] config op28: entrada inválida ({type(e).__name__})")
         elif op == "29":
             try:
                 v = int(input("TTL cache scanner (60-86400 s): "))
                 if 60 <= v <= 86400:
                     state.config["scan_cache_ttl"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op29: {e}")
+                vprint(2, f"[WARN] config op29: entrada inválida ({type(e).__name__})")
         elif op == "30":
             v = input("Ativar múltiplos links/alvos? (s/N): ").strip().lower()
             state.config["multi_target_enabled"] = (v == "s")
@@ -1146,7 +1153,7 @@ def menu_config() -> None:
                     if 1 <= n <= 500:
                         state.config["max_targets"] = n
                 except Exception as e:
-                    vprint(2, f"[WARN] config op30: {e}")
+                    vprint(2, f"[WARN] config op30: entrada inválida ({type(e).__name__})")
         elif op == "32":
             try:
                 v = int(input("Limite por conta (1-100; padrão 5): "))
@@ -1155,7 +1162,7 @@ def menu_config() -> None:
                 else:
                     print("Valor fora do intervalo permitido (1–100).")
             except Exception as e:
-                vprint(2, f"[WARN] config op32: {e}")
+                vprint(2, f"[WARN] config op32: entrada inválida ({type(e).__name__})")
         elif op == "33":
             try:
                 v = float(input("Intervalo entre tentativas (1-60 segundos): "))
@@ -1164,7 +1171,7 @@ def menu_config() -> None:
                 else:
                     print("Valor fora do intervalo permitido (1–60).")
             except Exception as e:
-                vprint(2, f"[WARN] config op33: {e}")
+                vprint(2, f"[WARN] config op33: entrada inválida ({type(e).__name__})")
 def _get_target() -> str:
     """Solicita URL alvo ao usuário. Aceita domínio ou URL completa."""
     raw = input("URL alvo (ex: exemplo.com ou https://exemplo.com): ").strip()

@@ -835,7 +835,7 @@ EOF
   VENDOR_BACKUP="$LIB_DIR/.raveneye-vendor-backup.$$"
   BROWSER_BACKUP="$LIB_DIR/.raveneye-browsers-backup.$$"
   SOURCE_BACKUP="$LIB_DIR/.raveneye-source-backup.$$"
-  mkdir "$SOURCE_BACKUP" || { echo "Não foi possível preparar backup do código atual." >&2; exit 1; }
+  mkdir -m 700 "$SOURCE_BACKUP" || { echo "Não foi possível preparar backup do código atual." >&2; exit 1; }
   for staged_path in "$SOURCE_STAGE"/* "$SOURCE_STAGE"/.[!.]* "$SOURCE_STAGE"/..?*; do
     [ -e "$staged_path" ] || [ -L "$staged_path" ] || continue
     source_name=${staged_path##*/}

@@ -75,3 +75,40 @@ mistake. Existing permissions need explicit owner review; no automatic
 chmod, migration, move, or purge of preexisting data was added.
 Windows ACLs, macOS/Termux behavior and hostile concurrent path changes
 remain unverified. No real vault integration is part of this pass.
+
+
+## Local maintenance disclosure review
+
+At baseline 749e1ed, selected/full CI was green; existing tests cover
+known API keys, JSON/URL query redaction, JS secret omission in primary
+reports/events, private output permissions, and rotating logger metadata
+and exception omission. The legacy pager bypassed sanitized lines by
+opening the original file, maintenance menu exceptions included raw
+exception strings, proxy/SearXNG settings displayed raw URL values, the
+release-audit writer used unsanitized historical findings, and migration
+errors exposed SQLite error text. The source rollback directory was
+created with the caller's default umask while copying old files unchanged.
+
+The pager now receives only sanitized text (and LESSSECURE=1); local
+maintenance errors use operation/type rather than exception content;
+proxy and SearXNG menu values are masked. Historical release audit uses
+the existing report sanitizer; structured redaction recognizes common
+camelCase aliases and contextual JS secret values in older JSON/JSONL.
+Migration errors omit the underlying exception in the rendered traceback.
+Installer source rollback directory is created with mode 0700, preserving
+old file content and permissions within it. No automatic backup
+redaction/deletion or migration of real credentials.
+
+Residual limitations: old files and backups intentionally retain their
+contents; do not share them. Raw PDF-to-PDF copy preserves source bytes,
+not a sanitized export. Proxy/SearXNG settings can still contain secrets
+in private settings JSON if supplied in the URL; avoid credential-bearing
+URLs and use trusted external configuration. Free text, multiline
+unlabeled records, credentials in arbitrary URL paths, unknown custom
+fields, and secrets in file names are not reliably identified. Separate
+Nmap/search-specific report text, direct PDF renderer exceptions, external
+tool output and other runtime sinks are not fully field-audited here.
+Existing vendor/browser backup directories inherit their old permissions;
+source backups now have a private enclosing directory, not encryption.
+No real vault, privileged Linux installation or native Termux test in
+this pass. The tests use synthetic values and temporary files.

@@ -1380,6 +1380,9 @@ def save_report_csv(report: dict, filename: str) -> None:
 
 def save_release_audit(report: dict, filename: str, tests: dict | None = None) -> None:
     """Gera o relatório estruturado de implementação/regressão."""
+    report = _safe_report_for_export(report)
+    from raveneye.core.logger import redact_data
+    tests = redact_data(tests) if tests else tests
     from datetime import datetime
     now = datetime.now().astimezone().isoformat(timespec="seconds")
     scan = report.get("vulnerability_scan", {}) or {}
@@ -1504,7 +1507,7 @@ def save_report_pdf(report: dict, filename: str) -> None:
         vprint(1, f"PDF salvo: {filename}")
         vprint(1, f"PDF de fácil acesso: {easy_path}")
     except Exception as e:
-        vprint(2, f"[WARN] save_report_pdf: {e}")
+        vprint(2, f"[WARN] save_report_pdf: {type(e).__name__}")
         raise
 
 
@@ -1598,4 +1601,4 @@ def _offer_open_report(txt_path: str) -> None:
             pager = "less" if shutil.which("less") else "cat"
             subprocess.run([pager, txt_path])
     except Exception as e:
-        vprint(2, f"[WARN] _offer_open_report: {e}")
+        vprint(2, f"[WARN] _offer_open_report: {type(e).__name__}")

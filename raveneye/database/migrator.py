@@ -13,7 +13,7 @@ def migrate(path:str,migrations_dir:str|None=None)->int:
             try:
                 with conn:
                     conn.executescript(f.read_text(encoding='utf-8')); conn.execute('INSERT INTO schema_migrations(version) VALUES (?)',(version,))
-            except sqlite3.Error as exc: raise MigrationError(f'Migration {f.name} failed: {exc}') from exc
+            except sqlite3.Error as exc: raise MigrationError('SQLite migration failed; inspect the local migration privately.') from None
             count+=1
         return count
     finally: conn.close()
