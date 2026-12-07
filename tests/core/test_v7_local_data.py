@@ -139,3 +139,25 @@ def test_log_urls_never_include_userinfo_or_fragments(url):
 def test_native_backend_surrogate_fallback():
     text = "a\ud800b\x1bc"
     assert terminal_safety.strip_terminal_controls(text) == terminal_safety._python_strip(text)
+
+
+def test_python_terminal_sanitizer_preserves_non_control_unicode():
+    sample = "Olá 日本語 🦉 e\u0301"
+    assert terminal_safety._python_strip(sample) == sample
+
+
+def test_native_parity_all_unicode_scalars():
+    native = pytest.importorskip("raveneye_native")
+    # Exhaustively compare all Unicode scalar values in bounded chunks.
+    for start in range(0, 0x110000, 4096):
+        text = "".join(chr(cp) for cp in range(start, min(start + 4096, 0x110000))
+                       if not 0xD800 <= cp <= 0xDFFF)
+        assert native.strip_terminal_controls(text) == terminal_safety._python_strip(text)
+    assert terminal_safety._native_strip is not None
+
+
+def test_surrogate_fallback_with_native_installed():
+    pytest.importorskip("raveneye_native")
+    assert terminal_safety._native_strip is not None
+    for sample in ("\ud800", "\udfff", "a\ud800\x1bb\udfff"):
+        assert terminal_safety.strip_terminal_controls(sample) == terminal_safety._python_strip(sample)

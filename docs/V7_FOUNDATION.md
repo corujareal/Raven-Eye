@@ -82,3 +82,10 @@ The prior live log viewer decoded and displayed incomplete records, which could 
 Head eb62ae0 failed the selected test suite in every Python 3.11–3.13 environment: 173 passed, 1 failed, 1 skipped, 4 warnings. The failing EOF fixture imported the entrypoint while the test Colorama stub had no module spec. Restrict command-specific bootstrap help/doctor handling to direct execution and avoid unnecessary dependency probing. Preserve the existing EOF regression and set argv before import. Dependency and secret-history audits succeeded; native compilation was not reached.
 
 Add explicit nonzero errors for expected local log read, export and deletion failures rather than printing raw exception details. Modular log-watch interruption returns 130, and displayed modular output paths disable Rich markup and strip terminal control characters. Add offline CLI error/cancellation fixtures. No network behavior, ASCII assets or release version changed. New tests are pending; full-suite execution and other release gates remain outstanding.
+
+
+## Twelfth review pass — measurable hybrid validation
+
+Head 1b808c6 passed all three workflows. Each Python 3.11–3.13 environment passed 183 selected tests (1 skip, 4 warnings), and 28 native-installed tests. Colorama bootstrap regression is resolved in that matrix.
+
+Add an offline microbenchmark comparing Python reference and public hybrid terminal-sanitization wrapper after native release-wheel installation. It checks output equality before measuring short ASCII and two mixed Unicode input sizes, alternates timing order and records medians, raw samples and runtime environment. Add exhaustive Unicode scalar parity and explicit native-installed surrogate fallback regression tests. Expand selected CI with local database, report and mocked browser runtime fixtures. Benchmark results are not yet available for this commit; no whole-application speedup claim, complete suite execution or platform certification. No network scanning behavior changed or external targets tested. Full-suite isolation, remaining scanner dependency cleanup and release gates are outstanding.
