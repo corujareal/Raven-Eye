@@ -716,7 +716,7 @@ fi
     HEADLESS_AVAILABLE=1
   else
     echo "Nenhum Chromium headless passou no fixture local; a instalação seguirá sem renderização JS." >&2
-    echo "Crawler estático, scanner e outros módulos continuam disponíveis; 'raven doctor' mostrará essa capacidade como opcional." >&2
+    echo "Crawler estático e outros módulos continuam disponíveis; 'raven doctor' mostrará essa capacidade como opcional." >&2
     rm -rf "$BROWSER_STAGE"
     BROWSER_STAGE=
   fi

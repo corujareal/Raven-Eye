@@ -48,3 +48,8 @@ async def test_retired_orchestrator_does_not_create_output(tmp_path):
     with pytest.raises(RuntimeError, match="descontinuado"):
         await instance.full_passive_many(["https://fixture.test"], output_dir=tmp_path / "reports")
     assert not list(tmp_path.iterdir())
+
+
+def test_legacy_scanner_module_is_not_importable():
+    import importlib.util
+    assert importlib.util.find_spec("raveneye_pkg.vuln_scanner") is None

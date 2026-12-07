@@ -13,7 +13,7 @@
 
 Plataforma modular de reconhecimento e auditoria de segurança web.
 
-[Instalação](#execução) · [Scanner](#scanner-de-vulnerabilidades) · [CLI](#cli-unificada) · [Relatórios](#exportação-de-relatórios) · [Arquitetura](#estrutura-organizada)
+[Instalação](#execução) · [Compatibilidade](#scanner-de-vulnerabilidades) · [CLI](#cli-unificada) · [Relatórios](#exportação-de-relatórios) · [Arquitetura](#estrutura-organizada)
 
 [![PORTUGUÊS](assets/hud-nav-pt.svg)](#documentação-em-português) [![ENGLISH](assets/hud-nav-en.svg)](#english-guide) [![PROFILE](assets/hud-nav-profile.svg)](https://github.com/corujareal)
 
@@ -36,7 +36,7 @@ O RavenEye reúne descoberta de ativos, crawling, análise de segurança, persis
 | Componente | Finalidade |
 | --- | --- |
 | Crawler | Descoberta e mapeamento de aplicações web |
-| Scanner | Avaliação de indícios e evidências de vulnerabilidades |
+| Relatórios históricos | Leitura dos resultados do scanner descontinuado |
 | Integrações | Enriquecimento por fontes externas configuradas |
 | Database | Persistência local SQLite |
 | Reports | Exportação TXT, JSON, HTML, Markdown, CSV e PDF |
@@ -62,7 +62,7 @@ comando `raven`, sem alterar o Python do sistema e sem exigir `venv`:
 raven --help
 ```
 
-Esse comando instala o crawler, o scanner e os formatos de relatório disponíveis
+Esse comando instala o crawler e os formatos de relatório disponíveis
 no pacote. A auditoria de autenticação ativa nesta versão é HTTP(S), serial,
 com confirmação do alvo, listas classificadas, limites locais e checkpoints
 redigidos. O instalador instala as dependências Python e tenta preparar
@@ -84,7 +84,7 @@ sem interpolar valores de diretório customizados em código shell.
 
 Sem argumentos, `raven` abre o menu interativo — como o `nmap`, basta digitar
 o comando e navegar pelos módulos. Para uso direto/scriptável, passe um
-comando: `raven scanner <URL>`, `raven crawler <URL>`, `raven full <URL>`, etc.
+comando: `raven crawler <URL>`, `raven doctor`, `raven report`, etc.
 
 O instalador mostra a distro/Termux, o nível root/sem-root e o gerenciador de
 pacotes detectado. Ele detecta Termux por `PREFIX`; em outros Linux usa `~/.local/bin`.
@@ -105,7 +105,7 @@ terminal não interativo), basta rodar o instalador de novo para tentar outra
 vez; `raven` (sem sudo) já funciona normalmente enquanto isso. Uma falha do
 browser não invalida o runtime: o modo estático permanece disponível.
 
-Os comandos `scanner`, `crawler` e `full` funcionam sem root para alvos
+O comando `crawler` funciona sem root para alvos
 explicitamente autorizados; use `sudo raven` apenas quando uma função
 específica realmente exigir privilégio elevado.
 
@@ -154,7 +154,7 @@ python3 RavenEye.py
 O instalador tenta instalar o runtime estático no Termux. Como o Playwright
 não oferece suporte oficial ao driver/browser Android, ele prepara as
 dependências de compilação do Termux e remove `uvloop` (incompatível com esse
-ambiente) e pula a instalação headless. O modo crawler estático, scanner e
+ambiente) e pula a instalação headless. O modo crawler estático e
 outros módulos dependem da compilação local das extensões Python; se ela falhar,
 o instalador mostra a dependência que não pôde ser construída e preserva a
 instalação anterior.
@@ -197,22 +197,9 @@ already exported environment variables take precedence.
 
 ## Scanner de vulnerabilidades
 
-![SCANNER DE VULNERABILIDADES](assets/hud-section-05.svg)
-O scanner é um módulo independente do crawler e do NUKE/C4. Ele usa evidência, baseline, confidence e deduplicação. Indícios não confirmados permanecem como candidatos e não são apresentados como exploração comprovada.
+Nesta branch de desenvolvimento da versão 7, o scanner dedicado foi descontinuado. Os comandos `scanner`, `scan`, `inspect`, `full` e `full-scan` que dependiam dele falham explicitamente; não geram um relatório vazio que possa ser confundido com uma avaliação bem-sucedida.
 
-Antes de cada execução, a interface pede confirmação explícita para o Scanner;
-recusar cancela a operação antes das requisições. Em um NUKE/C4 com Scanner, há
-uma confirmação específica para essa etapa. Sem `--scope`, o alvo informado
-define o limite do scanner; escopos adicionais precisam ser configurados
-explicitamente.
-
-### Correlação local de CVEs
-
-O scanner correlaciona CVEs apenas quando identifica a tecnologia e a versão exata
-na resposta e há correspondência em uma base local. Isso evita inferir que uma
-versão "próxima" é vulnerável. Configure `RAVENEYE_CVE_RECORDS_PATH` com um JSON
-normalizado (`product`, `version`, `cve`) ou uma exportação JSON do NVD; o RavenEye
-não baixa feeds nem executa exploits automaticamente.
+A implementação legada foi excluída. A retirada física do código modular e de suas dependências compartilhadas ainda está em andamento. Relatórios históricos continuam legíveis; seus indícios e CVEs não constituem prova de exploração. A versão publicada não foi alterada.
 
 ## Banco
 
@@ -243,9 +230,7 @@ direto.
 ```bash
 raven                              # menu interativo
 raven -h
-raven scanner -h
 raven crawler -h
-raven full -h
 raven nuke -h
 raven report -h
 raven database -h
@@ -256,11 +241,9 @@ raven doctor -h
 Exemplos:
 
 ```bash
-raven scanner https://alvo-autorizado.example
 raven crawler https://alvo-autorizado.example -p 100 -n -s   # legado, páginas, Nmap e Shodan
 raven crawler https://alvo-autorizado.example --engine async -p 100  # JSONL streaming
 raven crawler https://alvo-autorizado.example --engine async --headless # SPA + XHR/fetch sob escopo
-raven full https://alvo-autorizado.example -o saida          # fluxo completo
 raven report -f pdf -o relatorio
 raven database -i
 raven logs -w raveneye.log
@@ -390,7 +373,7 @@ O diretório `reports/PDF/` é criado/preservado para acesso rápido aos PDFs ge
 
 ![English — documentation](assets/section-en.svg)
 
-RavenEye 6.6.6 is a modular web security assessment and reconnaissance framework. It combines discovery, web crawling, evidence-based vulnerability assessment, optional external intelligence providers, local SQLite persistence and reporting. It is intended for authorized assessments and lab environments.
+RavenEye 6.6.6 is a modular web security assessment and reconnaissance framework. It combines discovery, web crawling, optional external intelligence providers, local SQLite persistence and reporting. In this v7 development branch the dedicated vulnerability scanner is retired; historical reports remain readable. It is intended for authorized assessments and lab environments.
 
 ### Installation and first run
 
@@ -411,7 +394,7 @@ The installer provides the `raven` command; running it without arguments opens t
 | Module | Purpose |
 | --- | --- |
 | Crawler | Maps web applications; static and optional browser-based modes |
-| Scanner | Records evidence, severity, confidence and remediation; distinguishes candidate findings |
+| Historical reports | Reads stored results from the retired scanner |
 | Integrations | Optional configured intelligence-provider enrichment |
 | CVE correlation | Matches identified product versions against a configured local CVE database |
 | Database | Stores findings, fingerprints and cache locally |
@@ -420,7 +403,7 @@ The installer provides the `raven` command; running it without arguments opens t
 
 ### Architecture and safeguards
 
-The `raveneye/` package contains the newer modular asynchronous engine; `raveneye_pkg/` provides legacy compatibility. The default legacy crawler remains available while the asynchronous engine is being validated. Browser rendering is optional and scope-restricted. A failed browser setup does not invalidate the static runtime. Scanner operations require explicit target confirmation, and heuristic findings are not proof of exploitation.
+The `raveneye/` package contains the newer modular asynchronous engine; `raveneye_pkg/` provides legacy compatibility. The default legacy crawler remains available while the asynchronous engine is being validated. Browser rendering is optional and scope-restricted. A failed browser setup does not invalidate the static runtime. Historical heuristic findings are not proof of exploitation. Retired scanner commands fail explicitly without creating a report.
 
 Use only on systems you own or are explicitly authorized to assess. Store API keys in environment variables rather than relying on Base64-obfuscated configuration, keep outputs private, and review findings before drawing conclusions. See the Portuguese reference above and [development history](docs/DEVELOPMENT_HISTORY.md) for detailed implementation notes.
 
