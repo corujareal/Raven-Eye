@@ -42,7 +42,7 @@ O RavenEye reúne descoberta de ativos, crawling, análise de segurança, persis
 | Reports | Exportação TXT, JSON, HTML, Markdown, CSV e PDF |
 | Doctor | Diagnóstico local do runtime |
 
-**Requisitos declarados:** Python >= 3.10 e < 3.15. A disponibilidade dos navegadores depende da plataforma; Termux utiliza modo estático.
+**Requisitos declarados:** Python >= 3.11 e < 3.15. A disponibilidade dos navegadores depende da plataforma; Termux utiliza modo estático.
 
 > Uso restrito a laboratórios próprios e avaliações expressamente autorizadas. Resultados heurísticos não equivalem a vulnerabilidades confirmadas.
 
@@ -394,7 +394,7 @@ RavenEye 6.6.6 is a modular web security assessment and reconnaissance framework
 
 ### Installation and first run
 
-Requirements: Python 3.10 or newer, below 3.15, and a supported Linux/Unix environment. The installer installs the user-space runtime and may request permission for browser dependencies. Android/Termux uses static crawling only; headless rendering is optional and depends on platform support.
+Requirements: Python 3.11 or newer, below 3.15, and a supported Linux/Unix environment. The installer installs the user-space runtime and may request permission for browser dependencies. Android/Termux uses static crawling only; headless rendering is optional and depends on platform support.
 
 ```bash
 git clone https://github.com/corujareal/Raven-Eye.git

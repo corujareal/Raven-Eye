@@ -44,7 +44,7 @@ pydantic>=2.7,<3
 pydantic-settings>=2.2,<3
 SQLAlchemy>=2.0,<3
 reportlab>=4.0,<5
-Pillow>=10,<13
+Pillow>=13.0.0,<14
 '
 
 # PROTOCOLS: adaptadores de protocolo, navegadores Playwright e loop
@@ -54,7 +54,7 @@ uvloop>=0.19,<1; sys_platform == 'linux'
 playwright>=1.48,<2
 asyncssh>=2.14,<3
 aioftp>=0.23,<1
-aiosmtplib>=3.0,<4
+aiosmtplib>=5.1.2,<6
 motor>=3.5,<4
 asyncpg>=0.29,<1
 aiomysql>=0.2,<1
@@ -249,7 +249,7 @@ dependency_help() {
     pkg_add) echo "Instale Python/pip com pkg_add e os pacotes disponíveis nesta versão do OpenBSD." ;;
     pkgin) echo "Instale Python/pip com pkgin e os pacotes disponíveis nesta versão do NetBSD." ;;
     pkg) echo "Instale Python e pip usando o gerenciador pkg desta plataforma." ;;
-    *) echo "Instale Python 3.10+ e pip pelo gerenciador de pacotes desta plataforma e tente novamente." ;;
+    *) echo "Instale Python 3.11+ e pip pelo gerenciador de pacotes desta plataforma e tente novamente." ;;
   esac
 }
 
@@ -497,8 +497,8 @@ if ! command -v "$PYTHON" >/dev/null 2>&1; then
   dependency_help >&2
   exit 1
 fi
-if ! "$PYTHON" -c 'import sys; raise SystemExit(sys.version_info < (3, 10))' >/dev/null 2>&1; then
-  echo "O RavenEye requer Python 3.10 ou superior." >&2
+if ! "$PYTHON" -c 'import sys; raise SystemExit(sys.version_info < (3, 11))' >/dev/null 2>&1; then
+  echo "O RavenEye requer Python 3.11 ou superior." >&2
   dependency_help >&2
   exit 1
 fi

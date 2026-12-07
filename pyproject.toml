@@ -6,7 +6,7 @@ authors = ["RavenEye Team"]
 packages = [{include = "raveneye"}, {include = "raveneye_pkg"}]
 
 [tool.poetry.dependencies]
-python = ">=3.10,<3.15"
+python = ">=3.11,<3.15"
 requests = ">=2.33.0,<3"
 PySocks = ">=1.7,<2"
 aiohttp = ">=3.10,<4"
@@ -29,12 +29,12 @@ PyJWT = ">=2.8,<3"
 jsbeautifier = ">=1.15,<2"
 tqdm = ">=4.66,<5"
 reportlab = ">=4.0,<5"
-Pillow = ">=10,<13"
+Pillow = ">=13.0.0,<14"
 uvloop = {version = ">=0.19,<1", markers = "sys_platform == 'linux'"}
 shodan = ">=1.31,<2"
 asyncssh = ">=2.14,<3"
 aioftp = ">=0.23,<1"
-aiosmtplib = ">=3.0,<4"
+aiosmtplib = ">=5.1.2,<6"
 motor = ">=3.5,<4"
 asyncpg = ">=0.29,<1"
 aiomysql = ">=0.2,<1"
