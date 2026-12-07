@@ -26,7 +26,8 @@ def test_retired_legacy_cli_fails_before_initialization(tmp_path, args):
 def test_legacy_crawler_rejects_retired_integration():
     from raveneye_pkg.crawler import RavenCrawler
     with pytest.raises(PermissionError, match="descontinuado"):
-        RavenCrawler("https://fixture.test", include_vuln_scanner=True, scanner_authorized=True)
+        RavenCrawler("https://fixture.test", max_pages=1, max_depth=0, delay=0,
+                     include_vuln_scanner=True, scanner_authorized=True)
 
 
 def test_legacy_menu_runner_refuses_retired_scanner():
