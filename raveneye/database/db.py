@@ -2,6 +2,7 @@ from __future__ import annotations
 from pathlib import Path
 import os
 import sqlite3
+from raveneye.database.local_storage import connect_private, prepare_sqlite_path
 try:
     import aiosqlite
 except ImportError:  # compatibility for minimal source checkouts
@@ -22,14 +23,13 @@ class _FallbackCursor:
     async def fetchone(self): return self.cur.fetchone()
     async def fetchall(self): return self.cur.fetchall()
 class _FallbackDB:
-    def __init__(self,path): self.conn=sqlite3.connect(path, check_same_thread=False)
+    def __init__(self,path): self.conn=connect_private(path, check_same_thread=False)
     async def executescript(self,sql): self.conn.executescript(sql)
     async def execute(self,sql,params=()): return _FallbackCursor(self.conn.execute(sql,params))
     async def commit(self): self.conn.commit()
     async def close(self): self.conn.close()
 async def init_db(path='data/raveneye.db'):
-    Path(path).parent.mkdir(parents=True,exist_ok=True)
-    db=await aiosqlite.connect(path) if USE_AIOSQLITE else _FallbackDB(path)
+    db=await aiosqlite.connect(prepare_sqlite_path(path)) if USE_AIOSQLITE else _FallbackDB(path)
     await db.executescript(SCHEMA); await db.commit(); return db
 async def create_scan(db,target,mode='passive'):
     cur=await db.execute('INSERT INTO scans(target,mode) VALUES (?,?)',(target,mode)); await db.commit(); return cur.lastrowid

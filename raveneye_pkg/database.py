@@ -10,6 +10,7 @@ import json
 import hashlib
 import logging
 import sqlite3
+from raveneye.database.local_storage import connect_private, prepare_sqlite_path
 import threading
 import time
 from pathlib import Path
@@ -98,6 +99,7 @@ CREATE INDEX IF NOT EXISTS idx_scan_expires
 """
 
 _CONN: sqlite3.Connection | None = None
+_CONN_PATH: Path | None = None
 _LOCK = threading.RLock()
 
 
@@ -112,13 +114,18 @@ def _db_path(config: dict[str, Any] | None = None) -> Path:
 
 def initialize(config: dict[str, Any] | None = None) -> Path:
     """Cria/verifica o banco e executa migrações idempotentes."""
-    global _CONN
+    global _CONN, _CONN_PATH
     path = _db_path(config)
-    path.parent.mkdir(parents=True, exist_ok=True)
     with _LOCK:
         if _CONN is None:
-            _CONN = sqlite3.connect(str(path), timeout=10, check_same_thread=False)
+            checked = prepare_sqlite_path(path)
+            _CONN = connect_private(checked, timeout=10, check_same_thread=False)
+            _CONN_PATH = checked
             _CONN.row_factory = sqlite3.Row
+        else:
+            if path.absolute() != _CONN_PATH:
+                raise PermissionError("Feche o banco atual antes de selecionar outro caminho.")
+            prepare_sqlite_path(path, create=False)
         conn = _CONN
         conn.executescript(_SCHEMA)
         current = conn.execute(
@@ -152,16 +159,18 @@ def integrity_check() -> bool:
 
 
 def close() -> None:
-    global _CONN
+    global _CONN, _CONN_PATH
     with _LOCK:
         if _CONN is not None:
             _CONN.close()
             _CONN = None
+        _CONN_PATH = None
 
 
 def _require() -> sqlite3.Connection:
     if _CONN is None:
-        initialize()
+        from raveneye_pkg import state
+        initialize(state.config)
     assert _CONN is not None
     return _CONN
 

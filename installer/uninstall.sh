@@ -11,6 +11,8 @@ Opções:
   --system-wrapper    Remove o wrapper RavenEye em /usr/local/bin (requer root).
   --all               Remove a instalação de usuário e, com root, o wrapper global.
   --dry-run           Mostra ações sem remover arquivos ou pedir confirmação.
+  Dados de usuário, arquivos desconhecidos e instalações sem inventário
+  bloqueiam a remoção automática. Não há opção de apagar dados.
   -y, --yes           Não pede confirmação.
   -h, --help          Mostra esta ajuda.
 
@@ -62,12 +64,88 @@ detect_environment() {
   printf 'Ambiente: %s\nPrivilégio: %s\nGerenciador detectado: %s\n' "$distro" "$privilege" "$manager"
 }
 
+# Refuse ambiguous destination paths containing a symlink at any level.
+# This is a conservative check, not protection against concurrent path changes.
+reject_link_components() (
+  checked_path=$1
+  while [ "$checked_path" != "/" ] && [ -n "$checked_path" ]; do
+    if [ -L "$checked_path" ]; then
+      echo "Componente do caminho é link simbólico; operação bloqueada: $checked_path" >&2
+      return 1
+    fi
+    checked_path=${checked_path%/*}
+  done
+  return 0
+)
+
+# Reject aliases and special files in managed trees before mutation.
+reject_unsafe_tree() (
+  tree_path=$1
+  [ -e "$tree_path" ] || [ -L "$tree_path" ] || return 0
+  unsafe=$(find "$tree_path" \( -type l -o -type f -links +1 -o ! -type f ! -type d \) -print -quit) || return 1
+  if [ -n "$unsafe" ]; then
+    echo "Link ou arquivo especial no destino; operação bloqueada: $unsafe" >&2
+    return 1
+  fi
+)
+
+# CPython can generate bytecode after the inventory was published.
+# Accept only cache directories below inventoried code/dependency parents
+# and regular cache files derived from existing inventoried .py sources.
+# All callers must first reject symlinks, hard links and special files.
+check_inventory_entries() (
+  directory=$1
+  inventory=$2
+  entries=$3
+  unknown=$(printf '%s\n' "$entries" | awk 'NR==FNR {known[$0]=1; next} !($0 in known)' "$inventory" -) || return 1
+  [ -n "$unknown" ] || return 0
+  while IFS= read -r entry; do
+    case "$entry" in
+      ./raveneye/*|./raveneye_pkg/*|./_vendor/*) ;;
+      *) echo "Arquivo fora do inventário; preserve antes de continuar: $entry" >&2; return 1 ;;
+    esac
+    case "$entry" in
+      */__pycache__)
+        parent=${entry%/__pycache__}
+        if [ -d "$directory/$entry" ] &&
+           grep -Fx -- "$parent" "$inventory" >/dev/null; then continue; fi
+        ;;
+      */__pycache__/*.pyc)
+        cache_dir=${entry%/*}
+        parent=${cache_dir%/__pycache__}
+        filename=${entry##*/}
+        module=$(printf '%s\n' "$filename" | sed -n 's/^\([A-Za-z0-9_][A-Za-z0-9_]*\)\.cpython-[0-9][0-9]*\(\.opt-[0-9][0-9]*\)\{0,1\}\.pyc$/\1.py/p')
+        if [ -n "$module" ] && [ -f "$directory/$entry" ] &&
+           [ -f "$directory/$parent/$module" ] &&
+           grep -Fx -- "$parent" "$inventory" >/dev/null &&
+           grep -Fx -- "$parent/$module" "$inventory" >/dev/null; then continue; fi
+        ;;
+    esac
+    echo "Arquivo fora do inventário; preserve antes de continuar: $entry" >&2
+    return 1
+  done <<EOF
+$unknown
+EOF
+)
+
+# A newline-delimited inventory must not contain ambiguous filenames.
+reject_newline_paths() (
+  bad_name=$(find "$1" -name '*
+*' -print -quit) || return 1
+  [ -z "$bad_name" ] || return 1
+)
+
 validate_absolute_path() {
   label=$1
   candidate=$2
   case "$candidate" in
     /*) ;;
     *) echo "$label precisa ser absoluto: $candidate" >&2; return 1 ;;
+  esac
+  case "$candidate" in *//*|?*/)
+    echo "Caminho ambíguo: barras duplicadas ou barra final não são permitidas." >&2
+    return 1
+    ;;
   esac
   case "$candidate" in */../*|*/..|*/./*|*/.)
     echo "$label não pode conter componentes '.' ou '..': $candidate" >&2
@@ -76,6 +154,7 @@ validate_absolute_path() {
   esac
   case "$candidate" in *'
 '*) echo "$label não pode conter quebra de linha." >&2; return 1 ;; esac
+  reject_link_components "$candidate"
 }
 
 resolve_target_home() {
@@ -114,6 +193,50 @@ confirm() {
   case "$reply" in [yY]|[yY][eE][sS]) return 0 ;; *) return 1 ;; esac
 }
 
+# Do not silently erase runtime data if it was saved inside the code tree.
+# The user can move the named paths to a trusted backup and retry.
+check_removal_data() (
+  removal_dir=$1
+  if [ -e "$removal_dir/.raveneye-install.lock" ] || [ -L "$removal_dir/.raveneye-install.lock" ]; then
+    echo "Instalação em andamento ou lock existente; remoção bloqueada." >&2
+    return 1
+  fi
+  for runtime_path in "$removal_dir"/.env "$removal_dir"/raven_eye_config.json \
+      "$removal_dir"/reports "$removal_dir"/output "$removal_dir"/data \
+      "$removal_dir"/.raveneye_trash "$removal_dir"/*.db "$removal_dir"/*.db-* \
+      "$removal_dir"/*.sqlite "$removal_dir"/*.sqlite-* "$removal_dir"/*.sqlite3 "$removal_dir"/*.sqlite3-* \
+      "$removal_dir"/*.log "$removal_dir"/*.log.* "$removal_dir"/raveneye_audit_log.txt \
+      "$removal_dir"/RavenEye_dorks_*.txt "$removal_dir"/RavenEye_dorks_resultados_*.txt; do
+    if [ -e "$runtime_path" ] || [ -L "$runtime_path" ]; then
+      echo "Dados de usuário encontrados; remoção bloqueada. Preserve antes: $runtime_path" >&2
+      return 1
+    fi
+  done
+  # Unknown root entries may be user data even if the marker is valid.
+  for root_entry in "$removal_dir"/* "$removal_dir"/.[!.]* "$removal_dir"/..?*; do
+    [ -e "$root_entry" ] || [ -L "$root_entry" ] || continue
+    case "${root_entry##*/}" in
+      .raveneye-install|.raveneye-file-list|.env.example|.github|.gitignore|.gitleaksignore|MIGRATION.md|README.md|CHANGELOG.md|SECURITY.md|RavenEye.py|assets|benchmarks|deploy|docs|examples|installer|native|pyproject.toml|raveneye|raveneye_pkg|scripts|tests|_vendor|.playwright-browsers) ;;
+      *) echo "Dados de usuário encontrados ou arquivo não identificado; remoção bloqueada: $root_entry" >&2; return 1 ;;
+    esac
+  done
+  nested_data=$(find "$removal_dir" \( -name .env -o -name raven_eye_config.json -o -name '*.db' -o -name '*.db-*' -o -name '*.sqlite' -o -name '*.sqlite-*' -o -name '*.sqlite3' -o -name '*.sqlite3-*' -o -name '*.log' -o -name '*.log.*' -o -name .raveneye_trash -o -name 'RavenEye_dorks_*.txt' -o -name 'RavenEye_dorks_resultados_*.txt' -o -name raveneye_audit_log.txt \) -print -quit) || return 1
+  if [ -n "$nested_data" ]; then
+    echo "Dados de usuário encontrados; remoção bloqueada. Preserve antes: $nested_data" >&2
+    return 1
+  fi
+  reject_unsafe_tree "$removal_dir" || return 1
+  reject_newline_paths "$removal_dir" || return 1
+  inventory="$removal_dir/.raveneye-file-list"
+  if [ ! -f "$inventory" ] || [ ! -s "$inventory" ]; then
+    echo "Instalação sem inventário; remoção automática bloqueada. Preserve os dados e revise o diretório manualmente." >&2
+    return 1
+  fi
+  current_entries=$(cd "$removal_dir" && find . -mindepth 1 -print) || return 1
+  check_inventory_entries "$removal_dir" "$inventory" "$current_entries" || return 1
+  return 0
+)
+
 remove_user_install() {
   TARGET_HOME=$(resolve_target_home)
   validate_absolute_path 'HOME do usuário' "$TARGET_HOME"
@@ -134,6 +257,9 @@ remove_user_install() {
   [ ! -L "$BIN_DIR" ] || { echo "Diretório de binários é link simbólico; nada será removido: $BIN_DIR" >&2; return 1; }
   [ ! -L "$LIB_DIR" ] || { echo "Diretório de instalação é link simbólico; nada será removido: $LIB_DIR" >&2; return 1; }
 
+  case "$BIN_DIR" in /|"$TARGET_HOME"|"${PREFIX:-/non-termux}") echo "Diretório de binários protegido." >&2; return 1 ;; esac
+  case "$BIN_DIR/" in "$LIB_DIR/"*) echo "Destinos sobrepostos." >&2; return 1 ;; esac
+  case "$LIB_DIR/" in "$BIN_DIR/"*) echo "Destinos sobrepostos." >&2; return 1 ;; esac
   launcher="$BIN_DIR/raven"
   sidecar="$BIN_DIR/raven.home"
   remove_launcher=0
@@ -151,17 +277,23 @@ remove_user_install() {
       echo "O destino existe, mas não foi identificado como instalação RavenEye; nada será removido: $LIB_DIR" >&2
       return 1
     }
+    check_removal_data "$LIB_DIR" || return 1
     remove_library=1
   elif [ -e "$LIB_DIR" ]; then
     echo "O destino não é um diretório RavenEye seguro; nada será removido: $LIB_DIR" >&2
     return 1
+  fi
+  reject_unsafe_tree "$launcher" || return 1
+  reject_unsafe_tree "$sidecar" || return 1
+  if [ -e "$sidecar" ] && [ ! -f "$sidecar" ]; then
+    echo "Arquivo lateral não regular; remoção bloqueada." >&2; return 1
   fi
   if [ -L "$sidecar" ]; then
     echo "O arquivo lateral do launcher é link simbólico; nada será removido: $sidecar" >&2
     return 1
   fi
   if [ -f "$sidecar" ] && [ "$remove_launcher" = 1 ]; then
-    sidecar_home=$(sed -n '1p' "$sidecar")
+    sidecar_home=$(cat "$sidecar")
     [ "$sidecar_home" = "$LIB_DIR" ] || {
       echo "O launcher aponta para outra instalação; o arquivo lateral será preservado: $sidecar" >&2
       return 1
@@ -179,6 +311,14 @@ remove_user_install() {
     echo "Cancelado." >&2
     return 1
   fi
+  # Recheck after the interactive prompt before any removal.
+  if [ "$remove_library" = 1 ]; then
+    reject_link_components "$LIB_DIR" || return 1
+    check_removal_data "$LIB_DIR" || return 1
+  fi
+  reject_link_components "$BIN_DIR" || return 1
+  reject_unsafe_tree "$launcher" || return 1
+  reject_unsafe_tree "$sidecar" || return 1
   if [ "$remove_launcher" = 1 ]; then
     rm -f "$launcher"
     [ ! -f "$sidecar" ] || rm -f "$sidecar"
@@ -206,7 +346,13 @@ remove_system_wrapper() {
     echo "O comando de sistema não foi identificado como RavenEye e será preservado: $wrapper" >&2
     return 1
   }
+  reject_unsafe_tree "$wrapper" || return 1
+  reject_unsafe_tree "$sidecar" || return 1
+  if [ -e "$sidecar" ] && [ ! -f "$sidecar" ]; then return 1; fi
   [ ! -L "$sidecar" ] || { echo "O arquivo lateral do wrapper é link simbólico; nada será removido: $sidecar" >&2; return 1; }
+  if [ "$MODE" = all ] && [ -f "$sidecar" ] && [ "$(cat "$sidecar")" != "$LIB_DIR" ]; then
+    echo "Wrapper global aponta para outra instalação; preservado." >&2; return 1
+  fi
   printf 'Ações de remoção:\n  remover %s e o arquivo lateral correspondente\n' "$wrapper"
   if [ "$DRY_RUN" = 1 ]; then echo "Dry-run: nenhum arquivo foi alterado."; return 0; fi
   [ "$(id -u)" -eq 0 ] || { echo "Remoção do wrapper de sistema requer root." >&2; return 1; }
@@ -214,6 +360,9 @@ remove_system_wrapper() {
     echo "Cancelado." >&2
     return 1
   fi
+  reject_link_components "$SYSTEM_BIN_DIR" || return 1
+  reject_unsafe_tree "$wrapper" || return 1
+  reject_unsafe_tree "$sidecar" || return 1
   rm -f "$wrapper"
   [ ! -f "$sidecar" ] || rm -f "$sidecar"
   echo "Wrapper de sistema removido."
@@ -224,6 +373,10 @@ case "$MODE" in
   user) remove_user_install ;;
   system) remove_system_wrapper ;;
   all)
+    if [ "$DRY_RUN" != 1 ] && [ "$(id -u)" -eq 0 ]; then
+      # Refuse known conflicts in either destination before removing either.
+      (DRY_RUN=1; remove_user_install && remove_system_wrapper) || exit 1
+    fi
     remove_user_install
     if [ "$(id -u)" -eq 0 ] || [ "$DRY_RUN" = 1 ]; then
       remove_system_wrapper

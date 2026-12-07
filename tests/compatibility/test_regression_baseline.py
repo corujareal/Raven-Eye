@@ -20,10 +20,18 @@ def test_requirements_have_async_runtime():
     for dep in ("aiohttp", "httpx", "aiosqlite", "pydantic"):
         assert dep in text
 
-def test_scanner_is_distinct_from_crawler_menu():
-    text=Path("raveneye_pkg/menus.py").read_text()
-    assert "def _run_vulnerability_scanner" in text
-    assert "scope_domains=scanner_scope" in text
+def test_retired_scanner_cannot_be_called_through_legacy_runner(tmp_path, monkeypatch):
+    import pytest
+    from raveneye_pkg import menus
+
+    monkeypatch.chdir(tmp_path)
+    def unexpected(*args, **kwargs):
+        pytest.fail("Retired scanner attempted initialization")
+    monkeypatch.setattr(menus, "RavenCrawler", unexpected)
+    monkeypatch.setattr("builtins.input", unexpected)
+    with pytest.raises(RuntimeError, match="descontinuado"):
+        menus._run_vulnerability_scanner("https://fixture.test")
+    assert not list(tmp_path.iterdir())
 
 def test_no_7_version():
     for p in (Path("RavenEye.py"), Path("raveneye_pkg/constants.py")):

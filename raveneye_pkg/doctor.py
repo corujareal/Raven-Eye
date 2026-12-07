@@ -33,6 +33,7 @@ RUNTIME_IMPORTS_BY_DISTRIBUTION: dict[str, tuple[str, ...]] = {
     "sqlalchemy": ("sqlalchemy",),
     "playwright": ("playwright",),
     "python-dotenv": ("dotenv",),
+    "keyring": ("keyring",),
     "dnspython": ("dns",),
     "python-whois": ("whois",),
     "pyjwt": ("jwt",),

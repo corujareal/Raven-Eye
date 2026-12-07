@@ -1,7 +1,7 @@
 [tool.poetry]
 name = "raveneye"
 version = "6.6.6"
-description = "RavenEye — I see you. Async security reconnaissance platform."
+description = "RavenEye — See Beyond the Surface. Async security reconnaissance platform."
 authors = ["RavenEye Team"]
 packages = [{include = "raveneye"}, {include = "raveneye_pkg"}]
 
@@ -23,6 +23,7 @@ aiosqlite = ">=0.20,<1"
 sqlalchemy = ">=2.0,<3"
 playwright = ">=1.48,<2"
 python-dotenv = ">=1.0,<2"
+keyring = ">=25,<26"
 dnspython = ">=2.6,<3"
 python-whois = ">=0.9,<1"
 PyJWT = ">=2.8,<3"

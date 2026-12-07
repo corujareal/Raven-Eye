@@ -1,6 +1,7 @@
 from __future__ import annotations
 import json
 from pathlib import Path
+from raveneye.database.local_storage import connect_private
 
 _EVIDENCE_COLUMNS = {
     "stage": "TEXT NOT NULL DEFAULT 'POSSIBLE'",
@@ -22,16 +23,17 @@ class ScanRepository:
         self.path=Path(path)
     def init(self):
         import sqlite3
-        with sqlite3.connect(self.path) as db:
+        with connect_private(self.path) as db:
             db.executescript("CREATE TABLE IF NOT EXISTS scans(id INTEGER PRIMARY KEY AUTOINCREMENT,target TEXT NOT NULL,created_at TEXT NOT NULL,mode TEXT,risk_score REAL);CREATE TABLE IF NOT EXISTS findings(id INTEGER PRIMARY KEY AUTOINCREMENT,scan_id INTEGER,name TEXT,severity TEXT,confidence TEXT,url TEXT,evidence TEXT,remediation TEXT,cwe TEXT,cve TEXT,FOREIGN KEY(scan_id) REFERENCES scans(id));")
-            present = {row[1] for row in db.execute("PRAGMA table_info(findings)")}
+            db.execute("BEGIN IMMEDIATE")
+            present = {row[1] for row in db.execute("PRAGMA table_info(findings)") }
             for name, declaration in _EVIDENCE_COLUMNS.items():
                 if name not in present:
                     db.execute(f"ALTER TABLE findings ADD COLUMN {name} {declaration}")
     def save_scan(self,target,findings,risk_score,mode='scan',created_at=''):
         import sqlite3, datetime
         self.init(); created_at=created_at or datetime.datetime.now(datetime.timezone.utc).isoformat()
-        with sqlite3.connect(self.path) as db:
+        with connect_private(self.path) as db:
             cur=db.execute('INSERT INTO scans(target,created_at,mode,risk_score) VALUES(?,?,?,?)',(target,created_at,mode,risk_score)); sid=cur.lastrowid
             for f in findings:
                 metadata = f.get("evidence_metadata") or {}

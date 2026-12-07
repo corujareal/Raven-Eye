@@ -32,7 +32,7 @@ def ascii_raven_eye_logo() -> None:
                         --- :::
                          ---:::
     """ + Style.RESET_ALL)
-    print(Fore.WHITE + "          I see you v" + TOOL_VERSION + Style.RESET_ALL)
+    print(Fore.WHITE + "          See Beyond the Surface v" + TOOL_VERSION + Style.RESET_ALL)
     print()
 
 
@@ -205,7 +205,7 @@ def ascii_main_hall() -> None:
 ║                                                                      ║
 ║                         R A V E N E Y E                              ║
 ║                           v6.6.6                                     ║
-║                         I  SEE  YOU                                  ║
+║                     SEE BEYOND THE SURFACE                           ║
 ║                                                                      ║
 ╚══════════════════════════════════════════════════════════════════════╝
     """ + Style.RESET_ALL)

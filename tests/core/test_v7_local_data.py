@@ -1,0 +1,163 @@
+"""Offline regression fixtures; no network or credentials required."""
+import json
+import os
+import stat
+
+import pytest
+
+from raveneye.core import terminal_safety
+from raveneye_pkg import config_io
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Olá 🐦", "Olá 🐦"),
+    ("x\x1b[31m\x00\x85", "x [31m  "),
+    ("a\u202eb\u2069c", "a b c"),
+])
+def test_terminal_sanitizer(text, expected):
+    assert terminal_safety._python_strip(text) == expected
+    assert terminal_safety.strip_terminal_controls(text) == expected
+
+
+def test_native_parity():
+    native = pytest.importorskip("raveneye_native")
+    text = "".join(chr(i) for i in range(0x10000) if not 0xD800 <= i <= 0xDFFF)
+    assert native.strip_terminal_controls(text) == terminal_safety._python_strip(text)
+
+
+@pytest.mark.parametrize("raw", ["[]", "null", '{"a": 1, "a": 2}', '{"a": NaN}'])
+def test_invalid_config_object_uses_defaults(tmp_path, monkeypatch, raw):
+    path = tmp_path / "config.json"
+    path.write_text(raw, encoding="utf-8")
+    monkeypatch.setattr(config_io, "CONFIG_FILE", str(path))
+    assert isinstance(config_io.load_config(), dict)
+    assert path.read_text(encoding="utf-8") == raw
+
+
+def test_config_save_is_private_and_atomic(tmp_path, monkeypatch):
+    path = tmp_path / "config.json"
+    monkeypatch.setattr(config_io, "CONFIG_FILE", str(path))
+    config_io.save_config({"fixture": "ok"})
+    assert json.loads(path.read_text(encoding="utf-8"))["fixture"] == "ok"
+    if os.name == "posix":
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    before = path.read_bytes()
+    config_io.save_config({"fixture": object()})
+    assert path.read_bytes() == before
+    assert not list(tmp_path.glob(".raveneye-config-*"))
+
+
+def test_config_save_preserves_symlink_target(tmp_path, monkeypatch):
+    target = tmp_path / "target.json"
+    target.write_text("original", encoding="utf-8")
+    link = tmp_path / "config.json"
+    link.symlink_to(target)
+    monkeypatch.setattr(config_io, "CONFIG_FILE", str(link))
+    config_io.save_config({"fixture": "ok"})
+    assert link.is_symlink()
+    assert target.read_text(encoding="utf-8") == "original"
+
+
+def test_pretty_json_export_preserves_nested_records(tmp_path):
+    from raveneye.cli.log_viewer import export_report_file
+    source = tmp_path / "fixture.json"
+    data = {"name": "local fixture", "nested": {"numbers": [1, 2, 3]}}
+    source.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    result = export_report_file(str(source), str(tmp_path / "out.jsonl"), "jsonl")
+    assert [json.loads(line) for line in result.read_text().splitlines()] == [data]
+
+
+def test_category_export_ignores_non_object_jsonl_records(tmp_path):
+    from raveneye.cli.log_viewer import export_category
+    source = tmp_path / "fixture.jsonl"
+    source.write_text('null\n42\n[]\n{"event":"local.fixture"}\n', encoding="utf-8")
+    with pytest.warns(RuntimeWarning, match="3 registro"):
+        result = export_category(str(source), "", str(tmp_path / "out.jsonl"), "jsonl")
+    assert [json.loads(line) for line in result.read_text().splitlines()] == [{"event": "local.fixture"}]
+
+@pytest.mark.parametrize("raw", ['{"x":1,"x":2}', '{"x":NaN}', '{"x":1e999}'])
+def test_strict_json_rejects_ambiguous_values(raw):
+    from raveneye.core.json_safety import loads
+    with pytest.raises(ValueError):
+        loads(raw)
+
+
+@pytest.mark.parametrize("suffix, raw", [
+    (".json", '{"name":"fixture","name":"duplicate"}'),
+    (".json", '{"name":'),
+    (".jsonl", '{"event":"ok"}\ninvalid\n'),
+])
+def test_invalid_structured_export_does_not_replace_existing_file(tmp_path, suffix, raw):
+    from raveneye.cli.log_viewer import export_report_file
+    source = tmp_path / ("fixture" + suffix)
+    source.write_text(raw, encoding="utf-8")
+    target = tmp_path / "existing.jsonl"
+    target.write_text("original", encoding="utf-8")
+    with pytest.raises(ValueError, match="inválid"):
+        export_report_file(str(source), str(target), "jsonl")
+    assert target.read_text(encoding="utf-8") == "original"
+
+
+def test_empty_jsonl_stays_empty(tmp_path):
+    from raveneye.cli.log_viewer import export_report_file
+    source = tmp_path / "fixture.jsonl"
+    source.write_text("\n\n", encoding="utf-8")
+    target = export_report_file(str(source), str(tmp_path / "out.jsonl"), "jsonl")
+    assert target.read_text(encoding="utf-8") == ""
+
+
+@pytest.mark.parametrize("raw", ["[]", "null", '{"scope":{},"scope":{}}', '{"timeout_seconds":1e999}'])
+def test_explicit_modular_config_rejects_invalid_input(tmp_path, raw):
+    from raveneye.core.config import load_config
+    path = tmp_path / "config.json"
+    path.write_text(raw, encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_config(path)
+
+
+def test_missing_explicit_modular_config_fails_closed(tmp_path):
+    from raveneye.core.config import load_config
+    with pytest.raises(FileNotFoundError):
+        load_config(tmp_path / "missing.json")
+
+
+@pytest.mark.parametrize("url", [
+    "https://fixture-user:fixture-password@example.test/path",
+    "https://fixture-user:fixture-password@example.test/path?q=fixture-value#fixture-fragment",
+    "https://example.test/path#fixture-fragment",
+])
+def test_log_urls_never_include_userinfo_or_fragments(url):
+    from raveneye.core.logger import redact, redact_data
+    for result in (redact(url), redact_data({"url":url})["url"]):
+        assert "fixture-user" not in result
+        assert "fixture-password" not in result
+        assert "fixture-fragment" not in result
+        assert "fixture-value" not in result
+        assert "example.test/path" in result
+
+
+def test_native_backend_surrogate_fallback():
+    text = "a\ud800b\x1bc"
+    assert terminal_safety.strip_terminal_controls(text) == terminal_safety._python_strip(text)
+
+
+def test_python_terminal_sanitizer_preserves_non_control_unicode():
+    sample = "Olá 日本語 🦉 e\u0301"
+    assert terminal_safety._python_strip(sample) == sample
+
+
+def test_native_parity_all_unicode_scalars():
+    native = pytest.importorskip("raveneye_native")
+    # Exhaustively compare all Unicode scalar values in bounded chunks.
+    for start in range(0, 0x110000, 4096):
+        text = "".join(chr(cp) for cp in range(start, min(start + 4096, 0x110000))
+                       if not 0xD800 <= cp <= 0xDFFF)
+        assert native.strip_terminal_controls(text) == terminal_safety._python_strip(text)
+    assert terminal_safety._native_strip is not None
+
+
+def test_surrogate_fallback_with_native_installed():
+    pytest.importorskip("raveneye_native")
+    assert terminal_safety._native_strip is not None
+    for sample in ("\ud800", "\udfff", "a\ud800\x1bb\udfff"):
+        assert terminal_safety.strip_terminal_controls(sample) == terminal_safety._python_strip(sample)

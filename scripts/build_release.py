@@ -19,7 +19,7 @@ TMP = ROOT.parent / f".{NAME}_build"
 EXCLUDED_NAMES = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".venv", "venv"}
 EXCLUDED_SUFFIXES = {".pyc", ".pyo"}
 EXCLUDED_FILES = {"raveneye.db", ".coverage", ".env", "raven_eye_config.json"}
-DYNAMIC_REPORT_DIRS = {Path("reports"), Path("data"), Path("me")}
+DYNAMIC_REPORT_DIRS = {Path("reports"), Path("data"), Path("me"), Path("native/target")}
 RUNTIME_FILES = {"raveneye.log", "raveneye_audit_log.txt"}
 
 def excluded(p: Path) -> bool:

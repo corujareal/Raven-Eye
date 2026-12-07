@@ -28,7 +28,7 @@ def _env(tmp_path: Path) -> dict[str, str]:
     for tool in (
         "sh", "env", "dirname", "sed", "head", "uname", "id", "tar",
         "mktemp", "find", "mkdir", "rm", "rmdir", "cp", "mv", "grep",
-        "chmod", "cat",
+        "chmod", "cat", "awk", "cmp",
     ):
         executable = shutil.which(tool)
         if executable:
@@ -39,7 +39,7 @@ def _env(tmp_path: Path) -> dict[str, str]:
         'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "pip" ]; then printf "%s\\n" "$*" >> "$PYTHON_LOG"; requirement_file=0; for argument in "$@"; do if [ "$requirement_file" = 1 ]; then cat "$argument" >> "$PIP_REQUIREMENTS_LOG"; requirement_file=0; elif [ "$argument" = "-r" ]; then requirement_file=1; fi; done; exit 0; fi\n'
         'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "playwright" ]; then printf "%s\\n" "$*" >> "$PYTHON_LOG"; exit 0; fi\n'
         'if [ "${1:-}" = "-c" ]; then case "${2:-}" in *"chromium_runtime_smoke"*) if [ "${FAIL_BROWSER_SMOKE:-0}" = "1" ]; then exit 47; fi ;; esac; printf "%s\\n" "$*" >> "$PYTHON_LOG"; exit 0; fi\n'
-        'case "${1:-}" in "$RAVENEYE_LIB_DIR"/.raveneye-source.*/RavenEye.py|"$RAVENEYE_LIB_DIR"/RavenEye.py) if [ "${2:-}" = "--version" ]; then echo "RavenEye 6.6.6"; exit 0; fi ;; esac\n'
+        'case "${1:-}" in */RavenEye.py) if [ "${2:-}" = "--version" ]; then echo "RavenEye 6.6.6"; exit 0; fi ;; esac\n'
         'exec "$REAL_PYTHON" "$@"\n',
         encoding="utf-8",
     )
@@ -166,7 +166,7 @@ def test_install_is_repeatable_and_launcher_sidecar_points_to_library(tmp_path):
     result = subprocess.run([str(bin_dir / "raven"), "--version"], env=env, text=True, capture_output=True, timeout=20)
     assert result.returncode == 0, result.stderr
     calls = Path(env["SUDO_LOG"]).read_text(encoding="utf-8").splitlines()
-    assert len(calls) == 10
+    assert sum(line.startswith("sh -ceu ") for line in calls) == 2
     python_calls = Path(env["PYTHON_LOG"]).read_text(encoding="utf-8")
     assert python_calls.count("-m pip install") == 2
     assert python_calls.count("-m playwright install chromium\n") == 2
@@ -354,7 +354,7 @@ def test_browserless_unix_installs_static_runtime_when_headless_is_unavailable(t
     assert (lib_dir / ".raveneye-install").is_file()
     assert (lib_dir / "RavenEye.py").is_file()
     assert not (lib_dir / ".playwright-browsers").exists()
-    assert "estático, scanner e outros módulos continuam disponíveis" in result.stderr
+    assert "estático e outros módulos continuam disponíveis" in result.stderr
     assert "Renderização headless não disponível" in result.stdout
 
 
@@ -459,6 +459,7 @@ def test_failed_playwright_install_keeps_core_install_and_preserves_old_browser(
         'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "pip" ]; then exit 0; fi\n'
         'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "playwright" ]; then exit 42; fi\n'
         'if [ "${1:-}" = "-c" ]; then case "${2:-}" in *"chromium_runtime_smoke"*) exit 47 ;; esac; exit 0; fi\n'
+        'case "${1:-}" in */RavenEye.py) if [ "${2:-}" = "--version" ]; then exit 0; fi ;; esac\n'
         'exec "$REAL_PYTHON" "$@"\n',
         encoding="utf-8",
     )
@@ -497,6 +498,7 @@ def test_browser_launch_smoke_failure_keeps_core_install_and_old_browser(tmp_pat
         'if [ "${1:-}" = "-m" ] && { [ "${2:-}" = "pip" ] || [ "${2:-}" = "playwright" ]; }; then exit 0; fi\n'
         'if [ "${1:-}" = "-c" ]; then case "${2:-}" in *"chromium_runtime_smoke"*) exit 47 ;; esac; exit 0; fi\n'
         'case "${1:-}" in "$RAVENEYE_LIB_DIR"/.raveneye-source.*/RavenEye.py) if [ "${2:-}" = "--version" ]; then echo "RavenEye 6.6.6"; exit 0; fi ;; esac\n'
+        'case "${1:-}" in */RavenEye.py) if [ "${2:-}" = "--version" ]; then exit 0; fi ;; esac\n'
         'exec "$REAL_PYTHON" "$@"\n',
         encoding="utf-8",
     )
@@ -535,7 +537,7 @@ def test_failed_final_launcher_smoke_rolls_back_entire_install(tmp_path):
     old_launcher.write_text("#!/bin/sh\nRAVENEYE_LAUNCHER=1\necho previous launcher\n", encoding="utf-8")
     old_launcher.chmod(0o755)
     old_sidecar = bin_dir / "raven.home"
-    old_sidecar.write_text("previous launcher home\n", encoding="utf-8")
+    old_sidecar.write_text(str(lib_dir) + "\n", encoding="utf-8")
     fake_python = tmp_path / "python-fail-final-smoke"
     fake_python.write_text(
         '#!/bin/sh\n'
@@ -559,7 +561,7 @@ def test_failed_final_launcher_smoke_rolls_back_entire_install(tmp_path):
     assert vendor_sentinel.read_text(encoding="utf-8") == "previous vendor\n"
     assert browser_sentinel.read_text(encoding="utf-8") == "previous browsers\n"
     assert old_launcher.read_text(encoding="utf-8") == "#!/bin/sh\nRAVENEYE_LAUNCHER=1\necho previous launcher\n"
-    assert old_sidecar.read_text(encoding="utf-8") == "previous launcher home\n"
+    assert old_sidecar.read_text(encoding="utf-8") == str(lib_dir) + "\n"
 
 
 def test_install_refuses_foreign_launcher_and_protected_library_path(tmp_path):
@@ -696,3 +698,387 @@ def test_uninstall_is_repeatable_and_refuses_symlinked_library(tmp_path):
     blocked = _run("uninstall.sh", env, "-y")
     assert blocked.returncode != 0
     assert (other / "keep.txt").read_text(encoding="utf-8") == "keep"
+
+
+@pytest.mark.parametrize("script", ["install.sh", "uninstall.sh"])
+@pytest.mark.parametrize("suffix", ["/", "//"])
+def test_ambiguous_library_path_is_rejected(tmp_path, script, suffix):
+    env = _env(tmp_path)
+    env["RAVENEYE_LIB_DIR"] += suffix
+    result = _run(script, env, "--dry-run")
+    assert result.returncode != 0
+    assert "Caminho amb" in result.stderr
+    assert not Path(env["RAVENEYE_LIB_DIR"]).exists()
+
+
+
+@pytest.mark.parametrize("script", ["install.sh", "uninstall.sh"])
+def test_symlinked_ancestor_is_rejected_before_mutation(tmp_path, script):
+    env = _env(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    existing = outside / "raveneye"
+    existing.mkdir()
+    (existing / ".raveneye-install").write_text("RavenEye 6.6.6\n")
+    sentinel = existing / "keep.txt"
+    sentinel.write_text("untouched")
+    alias = tmp_path / "alias"
+    alias.symlink_to(outside, target_is_directory=True)
+    env["RAVENEYE_LIB_DIR"] = str(alias / "raveneye")
+    result = _run(script, env, "--dry-run")
+    assert result.returncode != 0
+    assert "link simbólico" in result.stderr
+    assert sentinel.read_text() == "untouched"
+    assert not Path(env["RAVENEYE_BIN_DIR"]).exists()
+    assert not Path(env["SUDO_LOG"]).exists()
+
+
+@pytest.mark.parametrize("relative", [".env", "raven_eye_config.json", "data/local.db",
+                                       "reports/fixture.txt", "local.sqlite3", "raveneye.log"])
+def test_uninstall_refuses_runtime_data_inside_library(tmp_path, relative):
+    env = _env(tmp_path)
+    library = Path(env["RAVENEYE_LIB_DIR"])
+    library.mkdir(parents=True)
+    (library / ".raveneye-install").write_text("RavenEye 6.6.6\n")
+    runtime = library / relative
+    runtime.parent.mkdir(parents=True, exist_ok=True)
+    runtime.write_text("private fixture")
+    binary = Path(env["RAVENEYE_BIN_DIR"])
+    binary.mkdir(parents=True)
+    launcher = binary / "raven"
+    launcher.write_text("RAVENEYE_LAUNCHER=1\n")
+    (binary / "raven.home").write_text(str(library) + "\n")
+    result = _run("uninstall.sh", env, "-y")
+    assert result.returncode != 0
+    assert "Dados de usuário encontrados" in result.stderr
+    assert runtime.read_text() == "private fixture"
+    assert launcher.exists()
+
+
+def test_uninstall_refuses_installation_lock(tmp_path):
+    env = _env(tmp_path)
+    library = Path(env["RAVENEYE_LIB_DIR"])
+    library.mkdir(parents=True)
+    (library / ".raveneye-install").write_text("RavenEye 6.6.6\n")
+    lock = library / ".raveneye-install.lock"
+    lock.mkdir()
+    result = _run("uninstall.sh", env, "-y")
+    assert result.returncode != 0
+    assert "lock existente" in result.stderr
+    assert lock.is_dir()
+
+
+def test_installer_excludes_git_metadata_from_both_archive_paths():
+    script = (ROOT / "installer" / "install.sh").read_text(encoding="utf-8")
+    assert script.count("--exclude='./.git'") == 2
+
+@pytest.mark.parametrize("termux", [False, True])
+def test_reinstall_preserves_runtime_data_and_uninstall_refuses_it(tmp_path, termux):
+    env = _env(tmp_path)
+    if termux:
+        env["PREFIX"] = str(tmp_path / "com.termux" / "usr")
+        pkg = Path(env["PATH"].split(os.pathsep)[0]) / "pkg"
+        pkg.write_text("#!/bin/sh\nexit 0\n")
+        pkg.chmod(0o755)
+    assert _run("install.sh", env).returncode == 0
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    fixtures = [lib / "raven_eye_config.json", lib / ".env",
+                lib / "data/local.db", lib / "reports/report.txt",
+                lib / "raveneye.log", lib / "docs/nested.sqlite",
+                tmp_path / "outside.txt"]
+    for path in fixtures:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"synthetic preserved data")
+    result = _run("install.sh", env)
+    assert result.returncode == 0, result.stderr
+    result = _run("uninstall.sh", env, "-y")
+    assert result.returncode != 0
+    assert all(path.read_bytes() == b"synthetic preserved data" for path in fixtures)
+    assert Path(env["RAVENEYE_BIN_DIR"], "raven").is_file()
+
+
+@pytest.mark.parametrize("script", ["install.sh", "uninstall.sh"])
+@pytest.mark.parametrize("kind", ["symlink", "hardlink"])
+def test_managed_tree_links_refused_without_mutating_outside(tmp_path, script, kind):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    outside = tmp_path / "outside.txt"
+    outside.write_bytes(b"outside sentinel")
+    destination = lib / "README.md"
+    destination.unlink()
+    if kind == "symlink":
+        destination.symlink_to(outside)
+    else:
+        os.link(outside, destination)
+    result = _run(script, env, "--dry-run")
+    assert result.returncode != 0
+    assert outside.read_bytes() == b"outside sentinel"
+    assert destination.read_bytes() == b"outside sentinel"
+
+
+def test_uninstall_refuses_unknown_root_data(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    custom = lib / "personal-notes.txt"
+    custom.write_bytes(b"keep")
+    result = _run("uninstall.sh", env, "-y")
+    assert result.returncode != 0
+    assert custom.read_bytes() == b"keep"
+    assert Path(env["RAVENEYE_BIN_DIR"], "raven").is_file()
+
+
+def test_install_refuses_orphan_sidecar_before_dependency_changes(tmp_path):
+    env = _env(tmp_path)
+    bin_dir = Path(env["RAVENEYE_BIN_DIR"])
+    bin_dir.mkdir(parents=True)
+    sidecar = bin_dir / "raven.home"
+    sidecar.write_bytes(b"foreign")
+    result = _run("install.sh", env)
+    assert result.returncode != 0
+    assert sidecar.read_bytes() == b"foreign"
+    assert not Path(env["RAVENEYE_LIB_DIR"]).exists()
+    assert not Path(env["PYTHON_LOG"]).exists()
+
+def test_uninstall_refuses_unknown_nested_file(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    custom = lib / "docs" / "personal-notes.txt"
+    custom.write_bytes(b"keep nested")
+    result = _run("uninstall.sh", env, "-y")
+    assert result.returncode != 0
+    assert custom.read_bytes() == b"keep nested"
+    assert Path(env["RAVENEYE_BIN_DIR"], "raven").is_file()
+
+
+def test_reinstall_refuses_unknown_vendor_data(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    custom = Path(env["RAVENEYE_LIB_DIR"]) / "_vendor" / "personal-notes.txt"
+    custom.write_bytes(b"keep vendor")
+    result = _run("install.sh", env)
+    assert result.returncode != 0
+    assert custom.read_bytes() == b"keep vendor"
+
+
+def test_uninstall_legacy_without_inventory_preserves_everything(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    library = Path(env["RAVENEYE_LIB_DIR"])
+    (library / ".raveneye-file-list").unlink()
+    result = _run("uninstall.sh", env, "-y")
+    assert result.returncode != 0
+    assert (library / "RavenEye.py").is_file()
+    assert Path(env["RAVENEYE_BIN_DIR"], "raven").is_file()
+
+
+@pytest.mark.parametrize("restore_fails", [False, True])
+def test_failed_vendor_swap_restores_or_retains_backup(tmp_path, restore_fails):
+    env = _env(tmp_path)
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    vendor = lib / "_vendor"
+    vendor.mkdir(parents=True)
+    (lib / ".raveneye-install").write_text("RavenEye previous\n")
+    # Old source contents may contain sensitive local material; preserved
+    # rollback copies must be inaccessible through a public parent.
+    old_source = lib / "README.md"
+    old_source.write_bytes(b"synthetic rollback fixture")
+    old_source.chmod(0o644)
+    sentinel = vendor / "previous.txt"
+    sentinel.write_bytes(b"previous vendor")
+    outside = tmp_path / "outside.txt"
+    outside.write_bytes(b"outside")
+    real_mv = shutil.which("mv")
+    assert real_mv
+    env["REAL_MV"] = real_mv
+    env["RESTORE_FAILS"] = "1" if restore_fails else "0"
+    fake = Path(env["PATH"].split(os.pathsep)[0]) / "mv"
+    fake.write_text(
+        '#!/bin/sh\n'
+        'case "$1" in */.raveneye-vendor.*) exit 42 ;; esac\n'
+        'case "$1" in */.raveneye-vendor-backup.*) [ "$RESTORE_FAILS" = 0 ] || exit 43 ;; esac\n'
+        'exec "$REAL_MV" "$@"\n'
+    )
+    fake.chmod(0o755)
+    result = _run("install.sh", env)
+    assert result.returncode != 0
+    assert outside.read_bytes() == b"outside"
+    if restore_fails:
+        backups = list(lib.glob(".raveneye-vendor-backup.*/previous.txt"))
+        assert len(backups) == 1
+        assert backups[0].read_bytes() == b"previous vendor"
+        assert (lib / ".raveneye-install.lock").is_dir()
+        copies = list(lib.glob(".raveneye-source-backup.*/README.md"))
+        assert len(copies) == 1
+        assert copies[0].read_bytes() == b"synthetic rollback fixture"
+        assert copies[0].parent.stat().st_mode & 0o777 == 0o700
+        assert copies[0].stat().st_mode & 0o777 == 0o644
+        assert old_source.read_bytes() == b"synthetic rollback fixture"
+        assert "synthetic rollback fixture" not in result.stdout + result.stderr
+    else:
+        assert sentinel.read_bytes() == b"previous vendor"
+        assert old_source.read_bytes() == b"synthetic rollback fixture"
+        assert not list(lib.glob(".raveneye-source-backup.*"))
+        assert not (lib / ".raveneye-install.lock").exists()
+
+
+def test_backup_collision_is_not_cleaned_up(tmp_path):
+    env = _env(tmp_path)
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    original = env["PYTHON"]
+    env["ORIGINAL_FAKE_PYTHON"] = original
+    fake = tmp_path / "python-backup-collision"
+    fake.write_text(
+        '#!/bin/sh\n'
+        'case "${1:-}" in */.raveneye-source.*/RavenEye.py) '
+        'd="$RAVENEYE_LIB_DIR/.raveneye-source-backup.$PPID"; '
+        'mkdir "$d"; printf keep > "$d/sentinel" ;; esac\n'
+        'exec "$ORIGINAL_FAKE_PYTHON" "$@"\n'
+    )
+    fake.chmod(0o755)
+    env["PYTHON"] = str(fake)
+    result = _run("install.sh", env)
+    assert result.returncode != 0
+    backups = list(lib.glob(".raveneye-source-backup.*/sentinel"))
+    assert len(backups) == 1
+    assert backups[0].read_text() == "keep"
+
+def test_foreign_sidecar_for_existing_launcher_blocks_reinstall(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    sidecar = Path(env["RAVENEYE_BIN_DIR"]) / "raven.home"
+    other = tmp_path / "different-installation"
+    sidecar.write_text(str(other) + "\n")
+    result = _run("install.sh", env)
+    assert result.returncode != 0
+    assert sidecar.read_text() == str(other) + "\n"
+
+
+def test_partial_global_wrapper_failure_restores_previous_files(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    global_dir = Path(env["RAVENEYE_SYSTEM_BIN_DIR"])
+    wrapper, sidecar = global_dir / "raven", global_dir / "raven.home"
+    old_wrapper = wrapper.read_bytes() + b"\n# previous wrapper\n"
+    wrapper.write_bytes(old_wrapper)
+    old_sidecar = sidecar.read_bytes()
+    real_mv = shutil.which("mv")
+    assert real_mv
+    env["REAL_MV"] = real_mv
+    fake = Path(env["PATH"].split(os.pathsep)[0]) / "mv"
+    fake.write_text(
+        '#!/bin/sh\n'
+        'case "$1" in */.raveneye-global.*/new.home) exit 42 ;; esac\n'
+        'exec "$REAL_MV" "$@"\n'
+    )
+    fake.chmod(0o755)
+    result = _run("install.sh", env)
+    assert result.returncode == 0  # global wrapper is optional
+    assert "Não foi possível configurar" in result.stderr
+    assert wrapper.read_bytes() == old_wrapper
+    assert sidecar.read_bytes() == old_sidecar
+
+
+@pytest.mark.parametrize("vendor", [False, True])
+def test_uninstall_accepts_only_generated_cache_of_inventoried_source(tmp_path, vendor):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    source = lib / ("_vendor/fixture.py" if vendor else "raveneye/core/logger.py")
+    if vendor:
+        source.write_text("value = 1\n")
+        with (lib / ".raveneye-file-list").open("a") as stream:
+            stream.write("./_vendor/fixture.py\n")
+    cache = source.parent / "__pycache__"
+    cache.mkdir(exist_ok=True)
+    artifact = cache / (source.stem + ".cpython-314.opt-1.pyc")
+    artifact.write_bytes(b"synthetic cache fixture")
+    assert _run("uninstall.sh", env, "--dry-run").returncode == 0
+    assert artifact.is_file()
+    if vendor:
+        result = _run("install.sh", env)
+        assert result.returncode == 0, result.stderr
+    result = _run("uninstall.sh", env, "-y")
+    assert result.returncode == 0, result.stderr
+    assert not lib.exists()
+
+
+@pytest.mark.parametrize("kind", ["notes", "orphan", "wrong_tag", "directory", "symlink", "hardlink"])
+def test_cache_exception_does_not_allow_unknown_or_unsafe_files(tmp_path, kind):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    cache = lib / "raveneye/core/__pycache__"
+    cache.mkdir(exist_ok=True)
+    outside = tmp_path / "outside.txt"
+    outside.write_bytes(b"preserve this")
+    path = cache / {"notes": "notes.txt", "orphan": "unknown.cpython-314.pyc",
+                    "wrong_tag": "logger.other.pyc"}.get(kind, "logger.cpython-314.pyc")
+    if kind == "symlink":
+        path.symlink_to(outside)
+    elif kind == "hardlink":
+        os.link(outside, path)
+    elif kind == "directory":
+        path.mkdir()
+    else:
+        path.write_bytes(b"preserve this")
+    result = _run("uninstall.sh", env, "-y")
+    assert result.returncode != 0
+    assert path.exists()
+    assert outside.read_bytes() == b"preserve this"
+    assert Path(env["RAVENEYE_BIN_DIR"], "raven").is_file()
+    if kind not in {"symlink", "hardlink"}:
+        assert "fora do inventário" in result.stderr
+        assert path.name in result.stderr
+
+
+def test_launcher_prevents_bytecode_after_real_python_import(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    # Use a harmless synthetic Python entrypoint; no network or Raven modules.
+    (lib / "RavenEye.py").write_text("import local_fixture\nprint('fixture ok')\n")
+    (lib / "local_fixture.py").write_text("value = 1\n")
+    env["PYTHON"] = sys.executable
+    env.pop("PYTHONDONTWRITEBYTECODE", None)
+    env.pop("PYTHONPYCACHEPREFIX", None)
+    result = subprocess.run([str(Path(env["RAVENEYE_BIN_DIR"]) / "raven")],
+                            env=env, text=True, capture_output=True, timeout=20)
+    assert result.returncode == 0, result.stderr
+    assert "fixture ok" in result.stdout
+    assert not (lib / "__pycache__").exists()
+
+
+def test_source_runtime_inside_installer_is_not_traversed_or_packaged(tmp_path):
+    env = _env(tmp_path / "env")
+    checkout = tmp_path / "checkout"
+    shutil.copytree(ROOT, checkout, ignore=shutil.ignore_patterns(
+        ".git", ".venv", "venv", "__pycache__", ".pytest_cache"))
+    runtime = checkout / "installer/data"
+    runtime.mkdir(exist_ok=True)
+    sentinel = runtime / "fixture.txt"
+    sentinel.write_bytes(b"local data")
+    (runtime / "alias").symlink_to(sentinel)
+    result = subprocess.run(["sh", str(checkout / "installer/install.sh")],
+                            cwd=checkout, env=env, capture_output=True, text=True, timeout=90)
+    assert result.returncode == 0, result.stderr
+    assert sentinel.read_bytes() == b"local data"
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    assert not (lib / "installer/data").exists()
+    assert (lib / "CHANGELOG.md").is_file()
+    assert (lib / "SECURITY.md").is_file()
+
+
+def test_install_under_sudo_refuses_before_mutation(tmp_path):
+    env = _env(tmp_path)
+    fake_id = Path(env["PATH"].split(os.pathsep)[0]) / "id"
+    fake_id.write_text("#!/bin/sh\nprintf '0\\n'\n")
+    fake_id.chmod(0o755)
+    env["SUDO_USER"] = "fixture-user"
+    result = _run("install.sh", env)
+    assert result.returncode != 0
+    assert "sem sudo" in result.stderr
+    assert not Path(env["RAVENEYE_LIB_DIR"]).exists()
+    assert not Path(env["PYTHON_LOG"]).exists()

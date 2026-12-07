@@ -32,3 +32,6 @@ Thumbs.db
 data/*.db-*
 data/*.sqlite-*
 data/*.sqlite3-*
+
+# Optional native extension build outputs
+/native/target/

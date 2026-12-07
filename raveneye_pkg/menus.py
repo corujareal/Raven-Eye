@@ -26,6 +26,9 @@ from raveneye_pkg.state import vprint, set_verbose, _setup_logger, _sleep
 from raveneye_pkg.constants import (
     CONFIG_FILE, EXTRA_PASSWORDS, TOOL_VERSION, USER_AGENTS,
 )
+from getpass import getpass, GetPassWarning
+import warnings
+from raveneye.core.retention import ensure_private_directory
 from raveneye_pkg.config_io import save_config, get_api_key, get_google_cse_id, set_api_key, _safe_domain_filename, _sanitize_domain_input
 from raveneye_pkg.network import resolve_host, ping_host, normalize_url, is_safe_url, request_url
 from raveneye_pkg.ascii_art import (
@@ -51,7 +54,6 @@ from raveneye.bruteforce import BruteForceEngine, CredentialAuditPolicy
 from raveneye.bruteforce.protocols.http import Adapter as HTTPLoginAdapter
 from raveneye_pkg.crawler import RavenCrawler
 from raveneye_pkg.reports import save_all_reports
-from raveneye_pkg.vuln_scanner import RavenVulnScanner
 
 from raveneye.scanner.evidence import sanitize_url
 from raveneye.core.targets import normalize_targets
@@ -233,7 +235,7 @@ def show_manual(context: str) -> None:
         ),
         "hall": (
             "1 Crawler; 2 Crawler ofensivo; 3 Bruteforce; 4 Nmap; 5 NUKE/C4;\n"
-            "6 Logs; 7 VirusTotal; 8 Google Hacking; 9 Scanner de Vulnerabilidades.\n"
+            "6 Logs; 7 VirusTotal; 8 Google Hacking.\n"
             "00 volta ao menu principal.\n"
         ),
         "google_hacking": (
@@ -277,7 +279,8 @@ def show_manual(context: str) -> None:
         "api_keys": (
             "Configure as credenciais e identificadores usados pelas integrações.\n"
             "Os valores secretos não são exibidos; apenas seu estado configurado.\n"
-            "9 salva; 99 abre este manual; 00 volta às configurações gerais.\n"
+            "Chaves inseridas são armazenadas no cofre nativo quando disponível; sem cofre, só na sessão.\n"
+            "9 salva apenas configurações não secretas; 99 abre este manual; 00 volta.\n"
         ),
         "logs": (
             "Digite o número do arquivo para abrir; export inicia o fluxo guiado;\n"
@@ -341,8 +344,8 @@ def show_manual(context: str) -> None:
         "nuke": {
             "1": "NUKE — comportamento original, requer privilégios administrativos; sem Scanner de Vulnerabilidades.",
             "2": "C4 — comportamento original, sem privilégios administrativos; sem Scanner de Vulnerabilidades.",
-            "3": "NUKE + Scanner de Vulnerabilidades (requer privilégios administrativos).",
-            "4": "C4 + Scanner de Vulnerabilidades (sem privilégios administrativos).",
+            "3": "Opção descontinuada.",
+            "4": "Opção descontinuada.",
         },
         "config": (
             "Opções de configuração:\n"
@@ -570,7 +573,7 @@ def _export_report_submenu(source: str | None = None) -> None:
         if fmt == "pdf":
             print(Fore.WHITE + "    Validacao PDF: assinatura %PDF confirmada." + Style.RESET_ALL)
     except Exception as exc:
-        print(Fore.RED + f"\n[!] Falha na exportação: {exc}" + Style.RESET_ALL)
+        print(Fore.RED + f"\n[!] Falha na exportação ({type(exc).__name__})." + Style.RESET_ALL)
     input("\nPressione Enter para voltar...")
 
 
@@ -671,7 +674,7 @@ def menu_logs() -> None:
                 dest = _safe_delete_log(str(target), confirmation=confirm)
                 print(Fore.GREEN + f"[+] Movido para: {dest}" + Style.RESET_ALL)
             except Exception as exc:
-                print(Fore.RED + f"[!] Falha ao mover arquivo: {exc}" + Style.RESET_ALL)
+                print(Fore.RED + f"[!] Falha ao mover arquivo ({type(exc).__name__})." + Style.RESET_ALL)
             continue
         if command == "watch":
             if not argument.strip():
@@ -726,7 +729,7 @@ def _log_file_viewer(filename: str) -> None:
         lines = [_safe_log_line(line).rstrip("\n") for line in raw_lines]
         print(f"  {len(lines)} linhas | Digite um comando ou 'sair'\n")
     except (IOError, FileNotFoundError) as e:
-        print(Fore.RED + f"Erro ao abrir arquivo: {e}" + Style.RESET_ALL)
+        print(Fore.RED + f"Erro ao abrir arquivo ({type(e).__name__})." + Style.RESET_ALL)
         return
 
     while True:
@@ -753,7 +756,7 @@ def _log_file_viewer(filename: str) -> None:
                 for r in results[:200]:
                     print(f"  {r}")
             except re.error as e:
-                print(Fore.RED + f"Expressão regular inválida: {e}" + Style.RESET_ALL)
+                print(Fore.RED + f"Expressão regular inválida." + Style.RESET_ALL)
 
         elif command == "head":
             parts = cmd.split()
@@ -769,7 +772,14 @@ def _log_file_viewer(filename: str) -> None:
 
         elif command == "less":
             if shutil.which("less"):
-                subprocess.run(["less", filename])
+                # Never give an external pager the unsanitized source.
+                try:
+                    subprocess.run(["less"], input="\n".join(lines) + "\n",
+                                   text=True, env={**os.environ, "LESSSECURE": "1"})
+                except (OSError, ValueError):
+                    print("[!] Paginação indisponível.")
+                    for l in lines:
+                        print(l)
             else:
                 for l in lines:
                     print(l)
@@ -785,7 +795,7 @@ def _log_file_viewer(filename: str) -> None:
                 print(Fore.GREEN + f"[+] Movido para: {dest}" + Style.RESET_ALL)
                 break
             except Exception as exc:
-                print(Fore.RED + f"[!] Falha ao mover arquivo: {exc}" + Style.RESET_ALL)
+                print(Fore.RED + f"[!] Falha ao mover arquivo ({type(exc).__name__})." + Style.RESET_ALL)
 
         elif command == "watch":
             print(Fore.CYAN + "[WATCH] Ctrl+C para parar." + Style.RESET_ALL)
@@ -801,7 +811,7 @@ def _log_file_viewer(filename: str) -> None:
                     dest = _export_log_category(filename, args[1], args[2])
                     print(Fore.GREEN + f"[+] Exportado para: {dest}" + Style.RESET_ALL)
                 except Exception as exc:
-                    print(Fore.RED + f"[!] Falha na exportação: {exc}" + Style.RESET_ALL)
+                    print(Fore.RED + f"[!] Falha na exportação ({type(exc).__name__})." + Style.RESET_ALL)
             else:
                 _log_format_menu()
                 print("Uso rápido: export <categoria> <arquivo.csv|arquivo.jsonl|arquivo.pdf>")
@@ -836,8 +846,10 @@ def menu_api_keys() -> None:
             show_manual("api_keys")
             continue
         if op == "9":
-            save_config(state.config)
-            print(Fore.GREEN + f"Configurações salvas em {CONFIG_FILE}." + Style.RESET_ALL)
+            if save_config(state.config):
+                print(Fore.GREEN + f"Configurações não secretas salvas em {CONFIG_FILE}." + Style.RESET_ALL)
+            else:
+                print("Configuração não salva; confira o aviso anterior.")
             continue
 
         providers = {
@@ -850,8 +862,23 @@ def menu_api_keys() -> None:
         }
         if op in providers:
             provider, prompt = providers[op]
-            set_api_key(provider, input(prompt).strip())
-            print(Fore.GREEN + f"Chave {provider} atualizada. Use 9 para salvar." + Style.RESET_ALL)
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error", GetPassWarning)
+                    key = getpass(prompt).strip()
+            except (GetPassWarning, EOFError):
+                print("Entrada secreta indisponível; nenhuma alteração feita.")
+                continue
+            status = set_api_key(provider, key)
+            messages = {
+                "vault": "Chave salva no cofre do sistema.",
+                "session_only": "Cofre indisponível: chave somente nesta sessão.",
+                "vault_unconfirmed": "Cofre falhou; persistência não confirmada. Chave ativa nesta sessão.",
+                "cleared": "Chave removida da sessão e do cofre.",
+                "clear_unconfirmed": "Chave removida da sessão; exclusão no cofre não confirmada.",
+            }
+            print(messages[status])
+            print("Variáveis de ambiente, quando definidas, continuam tendo prioridade.")
         elif op == "4":
             state.config["google_cse_id"] = input(
                 "Google CSE ID (Search Engine ID, Enter para remover): "
@@ -882,7 +909,7 @@ def menu_config() -> None:
         print(f"  7  - Verbosidade (0-3):       {state.VERBOSE_LEVEL}")
         print(Fore.RED + f"  8  - Profundidade NUKE:       {state.config.get('max_depth_nuke', 5)}" + Style.RESET_ALL)
         print(f"  9  - Workers do crawler:      {state.config.get('max_workers', 5)}")
-        print(f"  10 - Proxy:                   {state.config.get('proxy', '') or 'nenhum'}")
+        print(f"  10 - Proxy:                   {'configurado (valor ocultado)' if state.config.get('proxy') else 'nenhum'}")
         print(f"  11 - Ano inicial do Wayback:  {state.config.get('wayback_from_year', 2020)}")
         print(f"  12 - Google Hacking:          {gh_mode} (verificação integrada, modo interativo separado)")
         print(f"  13 - Arquivo de escopo:       {state.config.get('scope_file', '') or 'nenhum'}")
@@ -898,7 +925,7 @@ def menu_config() -> None:
         print(f"  23 - Workers do scanner:      {state.config.get('scanner_max_workers', 6)}")
         print(f"  24 - Cache do scanner:        {state.config.get('scan_cache_ttl', 3600)} s")
         print(f"  25 - Múltiplos alvos:         {'ATIVO' if state.config.get('multi_target_enabled') else 'INATIVO'}")
-        print(f"  26 - URL SearXNG Docker:      {state.config.get('searxng_url', 'http://127.0.0.1:8080')}")
+        print(f"  26 - URL SearXNG Docker:      {'configurada (valor ocultado)' if state.config.get('searxng_url') else 'padrão local'}")
         print(f"  27 - Tentativas por conta:    {state.config.get('bf_attempts_per_user', 5)} (máx. 100)")
         print(f"  28 - Intervalo de autenticação: {state.config.get('bf_delay', 1.0)} s (mín. 1 s)")
         print(f"  29 - Captura dinâmica SPA/XHR: {'ativa' if state.config.get('headless_rendering') else 'inativa'} (crawler async)")
@@ -919,8 +946,10 @@ def menu_config() -> None:
             menu_api_keys()
             continue
         if selected == "32":
-            save_config(state.config)
-            print(Fore.GREEN + f"Configurações salvas em {CONFIG_FILE}" + Style.RESET_ALL)
+            if save_config(state.config):
+                print(Fore.GREEN + f"Configurações salvas em {CONFIG_FILE}" + Style.RESET_ALL)
+            else:
+                print("Configuração não salva; confira o aviso anterior.")
             continue
 
         op = {
@@ -956,14 +985,14 @@ def menu_config() -> None:
                 if 1 <= v <= 999:
                     state.config["max_pages"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op1: {e}")
+                vprint(2, f"[WARN] config op1: entrada inválida ({type(e).__name__})")
         elif op == "2":
             try:
                 v = float(input("Intervalo (s): "))
                 if v >= 0:
                     state.config["delay"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op2: {e}")
+                vprint(2, f"[WARN] config op2: entrada inválida ({type(e).__name__})")
         elif op == "3":
             ua = input("Novo User-Agent (Enter p/ reset): ").strip()
             state.config["user_agent"] = ua if ua else USER_AGENTS[0]
@@ -975,7 +1004,7 @@ def menu_config() -> None:
                 else:
                     print("Valor fora do intervalo permitido.")
             except Exception as e:
-                vprint(2, f"[WARN] config op4: {e}")
+                vprint(2, f"[WARN] config op4: entrada inválida ({type(e).__name__})")
         elif op == "5":
             try:
                 v = int(input("Tentativas de autenticação nesta execução (1–100): "))
@@ -984,14 +1013,14 @@ def menu_config() -> None:
                 else:
                     print("Valor fora do intervalo permitido (1–100).")
             except Exception as e:
-                vprint(2, f"[WARN] config op5: {e}")
+                vprint(2, f"[WARN] config op5: entrada inválida ({type(e).__name__})")
         elif op == "6":
             try:
                 v = int(input("Limite links: "))
                 if v >= 1:
                     state.config["report_link_limit"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op6: {e}")
+                vprint(2, f"[WARN] config op6: entrada inválida ({type(e).__name__})")
         elif op == "7":
             try:
                 v = int(input("Nível de verbosidade (0-3): "))
@@ -1000,7 +1029,7 @@ def menu_config() -> None:
                     set_verbose(v)
                     state.config["verbose"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op7: {e}")
+                vprint(2, f"[WARN] config op7: entrada inválida ({type(e).__name__})")
         elif op == "9":
             try:
                 v = int(input("Profundidade NUKE (5-20): "))
@@ -1009,14 +1038,14 @@ def menu_config() -> None:
                 else:
                     print("Valor fora do intervalo permitido (5–20).")
             except Exception as e:
-                vprint(2, f"[WARN] config op9: {e}")
+                vprint(2, f"[WARN] config op9: entrada inválida ({type(e).__name__})")
         elif op == "10":
             try:
                 v = int(input("Tarefas simultâneas do crawler (1–20): "))
                 if 1 <= v <= 20:
                     state.config["max_workers"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op10: {e}")
+                vprint(2, f"[WARN] config op10: entrada inválida ({type(e).__name__})")
         elif op == "11":
             proxy = input("Proxy (ex: http://127.0.0.1:8080 ou vazio p/ remover): ").strip()
             state.config["proxy"] = proxy
@@ -1031,7 +1060,7 @@ def menu_config() -> None:
                 if 2000 <= v <= 2026:
                     state.config["wayback_from_year"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op12: {e}")
+                vprint(2, f"[WARN] config op12: entrada inválida ({type(e).__name__})")
         elif op == "13":
             mode = input("Modo Google Hacking ('scan' para integrado ou 'interativo'): ").strip().lower()
             if mode in ("scan", "interativo"):
@@ -1080,7 +1109,7 @@ def menu_config() -> None:
                 else:
                     print("Valor fora do intervalo permitido (1–200).")
             except Exception as e:
-                vprint(2, f"[WARN] config op25: {e}")
+                vprint(2, f"[WARN] config op25: entrada inválida ({type(e).__name__})")
 
 
 # ==================================================================
@@ -1093,28 +1122,28 @@ def menu_config() -> None:
                 path = initialize_database(state.config)
                 print(Fore.GREEN + f"Banco verificado: {path}" + Style.RESET_ALL)
             except Exception as e:
-                print(Fore.RED + f"[ERRO] banco: {e}" + Style.RESET_ALL)
+                print(Fore.RED + f"[ERRO] banco indisponível ({type(e).__name__})." + Style.RESET_ALL)
         elif op == "27":
             try:
                 v = float(input("Scanner rate limit (0.5-50 req/s): "))
                 if 0.5 <= v <= 50:
                     state.config["scanner_rate_limit"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op27: {e}")
+                vprint(2, f"[WARN] config op27: entrada inválida ({type(e).__name__})")
         elif op == "28":
             try:
                 v = int(input("Scanner workers (1-20): "))
                 if 1 <= v <= 20:
                     state.config["scanner_max_workers"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op28: {e}")
+                vprint(2, f"[WARN] config op28: entrada inválida ({type(e).__name__})")
         elif op == "29":
             try:
                 v = int(input("TTL cache scanner (60-86400 s): "))
                 if 60 <= v <= 86400:
                     state.config["scan_cache_ttl"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op29: {e}")
+                vprint(2, f"[WARN] config op29: entrada inválida ({type(e).__name__})")
         elif op == "30":
             v = input("Ativar múltiplos links/alvos? (s/N): ").strip().lower()
             state.config["multi_target_enabled"] = (v == "s")
@@ -1124,7 +1153,7 @@ def menu_config() -> None:
                     if 1 <= n <= 500:
                         state.config["max_targets"] = n
                 except Exception as e:
-                    vprint(2, f"[WARN] config op30: {e}")
+                    vprint(2, f"[WARN] config op30: entrada inválida ({type(e).__name__})")
         elif op == "32":
             try:
                 v = int(input("Limite por conta (1-100; padrão 5): "))
@@ -1133,7 +1162,7 @@ def menu_config() -> None:
                 else:
                     print("Valor fora do intervalo permitido (1–100).")
             except Exception as e:
-                vprint(2, f"[WARN] config op32: {e}")
+                vprint(2, f"[WARN] config op32: entrada inválida ({type(e).__name__})")
         elif op == "33":
             try:
                 v = float(input("Intervalo entre tentativas (1-60 segundos): "))
@@ -1142,7 +1171,7 @@ def menu_config() -> None:
                 else:
                     print("Valor fora do intervalo permitido (1–60).")
             except Exception as e:
-                vprint(2, f"[WARN] config op33: {e}")
+                vprint(2, f"[WARN] config op33: entrada inválida ({type(e).__name__})")
 def _get_target() -> str:
     """Solicita URL alvo ao usuário. Aceita domínio ou URL completa."""
     raw = input("URL alvo (ex: exemplo.com ou https://exemplo.com): ").strip()
@@ -1226,34 +1255,11 @@ def _load_scanner_scope() -> set[str] | None:
 
 
 def _make_output_dir(target: str) -> Path:
-    """Cria e retorna reports/<dominio>_<timestamp>_<rand>/ para organizar a saida
-    de um scan, evitando que dezenas de arquivos se acumulem soltos no diretorio
-    atual conforme a ferramenta e usada repetidamente.
-
-    BUG FIX: se 'reports/' existir com permissoes erradas (ex: criada antes por
-    um scan rodado com sudo, agora pertencente ao root), tenta pastas alternativas
-    em vez de travar o programa com um PermissionError nao tratado.
-    """
+    """Create a private report directory, refusing insecure existing directories."""
     domain_safe = _safe_domain_filename(target)
     suffix = f"{int(time.time())}_{random.randint(1000, 9999)}"
-    candidates = [
-        Path("reports") / f"{domain_safe}_{suffix}",
-        Path.home() / "RavenEye_reports" / f"{domain_safe}_{suffix}",
-        Path(f"RavenEye_reports_{domain_safe}_{suffix}"),
-    ]
-    for i, out_dir in enumerate(candidates):
-        try:
-            out_dir.mkdir(parents=True, exist_ok=True)
-            if i > 0:
-                print(Fore.YELLOW + f"[!] Sem permissão em 'reports/' — salvando em: {out_dir}" + Style.RESET_ALL)
-            return out_dir
-        except (PermissionError, OSError) as e:
-            print(Fore.RED + f"[!] Não foi possível criar '{out_dir}': {e}" + Style.RESET_ALL)
-            continue
-    print(Fore.RED + "[!] Nenhuma pasta de saída pode ser criada. Salvando no diretório atual." + Style.RESET_ALL)
-    print(Fore.WHITE + "    Dica: se 'reports/' pertence ao administrador do sistema (de uma varredura anterior com sudo), "
-                        "rode: sudo chown -R $USER:$USER reports/" + Style.RESET_ALL)
-    return Path(".")
+    root = ensure_private_directory(Path("reports"))
+    return ensure_private_directory(root / f"{domain_safe}_{suffix}")
 
 
 
@@ -1263,26 +1269,8 @@ def _run_vulnerability_scanner(
     scope_domains: set[str] | list[str] | None = None,
     scope_excludes: set[str] | list[str] | None = None,
 ) -> None:
-    """Executa somente o scanner; não inicializa crawler nem módulos de recon."""
-    scanner = RavenVulnScanner(
-        target=target, root_mode=root_mode, urls=[target],
-        max_workers=state.config.get("scanner_max_workers", 6),
-        rate_limit=state.config.get("scanner_rate_limit", 8.0),
-        active=True, timeout=min(30, int(state.config.get("scanner_timeout", 8))),
-        enable_smuggling=bool(state.config.get("scanner_enable_smuggling", False)),
-        scope_domains=scope_domains,
-        scope_excludes=scope_excludes,
-    )
-    result = scanner.run()
-    out_dir = _make_output_dir(target)
-    report = {
-        "target": {"domain": scanner.domain, "ip": resolve_host(scanner.domain) if scanner.domain else ""},
-        "elapsed": result.get("elapsed", 0),
-        "vulnerability_scan": result,
-        "tech": result.get("technology", {}),
-        "crawler": {"list": [], "endpoints": []},
-    }
-    save_all_reports(report, str(out_dir / f"RavenEye_VulnScanner_{'ROOT' if root_mode else 'SOLO'}"))
+    """Compatibility tombstone: the legacy scanner is no longer callable here."""
+    raise RuntimeError("Scanner de vulnerabilidades legado descontinuado.")
 
 
 def _run_crawler(opts: dict, target: str, mp: int, md: int, root_mode: bool = False,
@@ -1292,6 +1280,8 @@ def _run_crawler(opts: dict, target: str, mp: int, md: int, root_mode: bool = Fa
                  scope_domains_override: list[str] | None = None,
                  scope_excludes: set[str] | None = None) -> None:
     """Instancia e executa o crawler, salva relatórios em reports/<dominio>_<ts>/."""
+    if include_vuln_scanner or scanner_authorized:
+        raise RuntimeError("Scanner de vulnerabilidades legado descontinuado.")
     crawler = RavenCrawler(
         start_url=target, max_pages=mp, max_depth=md, delay=state.config["delay"],
         use_payload=opts.get("payload", False),
@@ -1843,56 +1833,13 @@ def _clear_screen() -> None:
 
 
 def menu_vulnerability_scanner() -> None:
-    """Scanner de vulnerabilidades independente do NUKE/C4."""
-    _clear_screen()
+    """Compatibility notice; never requests a target or starts a scan."""
     ascii_anarchy()
-    while True:
-        print(Fore.CYAN + """
-  [ SCANNER DE VULNERABILIDADES ]
-
-  1 - Scanner com privilégios administrativos e enriquecimento CVE (quando houver correspondência)
-  2 - Scanner sem privilégios administrativos e sem enriquecimento CVE adicional
-
-  99 - Manual
-  00 - Voltar
-""" + Style.RESET_ALL)
-        choice = input("Escolha: ").strip()
-        if choice == "00":
-            break
-        if choice == "99":
-            show_manual("vulnerability")
-            continue
-        if choice not in ("1", "2"):
-            print("Opção inválida")
-            continue
-        targets = _get_targets_for_safe_operation()
-        if not targets:
-            print("Operação cancelada.")
-            continue
-        try:
-            scanner_scope = _load_scanner_scope()
-        except ValueError as exc:
-            print(Fore.RED + f"[!] Scanner bloqueado: {exc}" + Style.RESET_ALL)
-            continue
-        root_mode = choice == "1"
-        if root_mode and os.geteuid() != 0:
-            print(Fore.RED + "[!] Esta modalidade requer privilégios administrativos (sudo)." + Style.RESET_ALL)
-            continue
-        for target in targets:
-            if not _confirm_vulnerability_scanner(target):
-                continue
-            try:
-                _run_vulnerability_scanner(
-                    target, root_mode=root_mode, scope_domains=scanner_scope,
-                )
-            except KeyboardInterrupt:
-                raise
-            except Exception as exc:
-                print(Fore.RED + f"[!] Falha no alvo {sanitize_url(target) or 'alvo informado'}: {exc}" + Style.RESET_ALL)
+    print("Scanner de vulnerabilidades legado descontinuado.")
 
 
 def menu_nuke() -> None:
-    """Orquestrador completo de recon + auditoria segura; scanner continua separado."""
+    """Orquestrador existente, sem integração com o scanner legado."""
     _clear_screen()
     ascii_radiation()
     while True:
@@ -1901,9 +1848,6 @@ def menu_nuke() -> None:
   1 - NUKE (completo, todos os módulos; Nmap agressivo; requer privilégios administrativos)
   2 - C4 (parcial, sem recursos que exigem privilégios administrativos)
 
-  <=====> COM SCANNER DE VULNERABILIDADES <=====>
-  3 - NUKE + Scanner (requer privilégios administrativos)
-  4 - C4 + Scanner (sem privilégios administrativos)
 
   99 - Manual
   00 - Voltar
@@ -1914,33 +1858,20 @@ def menu_nuke() -> None:
         if choice == "99":
             show_manual("nuke")
             continue
-        if choice not in ("1", "2", "3", "4"):
-            print("Opção inválida")
+        if choice not in ("1", "2"):
+            print("Opção inválida ou descontinuada")
             continue
 
-        root_mode = choice in ("1", "3")
+        root_mode = choice == "1"
         if root_mode and os.geteuid() != 0:
             print(Fore.RED + "[!] Esta opção usa recursos locais que exigem privilégios administrativos (detecção SYN/OS do Nmap)." + Style.RESET_ALL)
-            print(Fore.YELLOW + "    Para o fluxo equivalente sem privilégios, escolha C4 ou C4 + Scanner." + Style.RESET_ALL)
+            print(Fore.YELLOW + "    Para o fluxo equivalente sem privilégios, escolha C4." + Style.RESET_ALL)
             print(Fore.YELLOW + "    Se 'sudo raven' ainda não funciona, rode novamente: sh ~/.local/share/raveneye/installer/install.sh" + Style.RESET_ALL)
             continue
-
-        includes_scanner = choice in ("3", "4")
-        scanner_scope = None
-        if includes_scanner:
-            try:
-                scanner_scope = _load_scanner_scope()
-            except ValueError as exc:
-                print(Fore.RED + f"[!] Scanner bloqueado: {exc}" + Style.RESET_ALL)
-                continue
 
         target = _get_target()
         if not target or not _confirm_aggressive(target):
             print("Operação cancelada.")
-            continue
-
-        if includes_scanner and not _confirm_vulnerability_scanner(target):
-            print("Execução cancelada: autorização do Scanner não confirmada.")
             continue
 
         depth = max(5, state.config.get("max_depth_nuke", 5))
@@ -1961,10 +1892,7 @@ def menu_nuke() -> None:
         _run_crawler(
             opts, target, mp, depth, root_mode=root_mode,
             large_bf=True, base_prefix=f"RavenEye_{'NUKE' if root_mode else 'C4'}",
-            include_vuln_scanner=includes_scanner,
-            scanner_authorized=includes_scanner,
             preflight_enumeration=enum_results,
-            scope_domains_override=sorted(scanner_scope) if scanner_scope is not None else None,
         )
 
 
@@ -2000,8 +1928,8 @@ def menu_principal() -> None:
             show_credits()
             input("\n  Pressione Enter para voltar...")
         elif op == "00":
-            save_config(state.config)
-            print("\nEncerrando. Configurações salvas.\n")
+            saved = save_config(state.config)
+            print("\nEncerrando. Configurações salvas.\n" if saved else "\nEncerrando sem salvar configurações.\n")
             sys.exit(0)
         else:
             print("Opção inválida")
@@ -2025,7 +1953,6 @@ def _menu_sala_principal() -> None:
   6. LEITURA DE LOGS
   7. VIRUSTOTAL
   8. GOOGLE HACKING
-  9. SCANNER DE VULNERABILIDADES
 
   00. VOLTAR
 """ + Style.RESET_ALL)
@@ -2039,9 +1966,6 @@ def _menu_sala_principal() -> None:
             continue
         if sub == "8":
             menu_google_hacking()
-            continue
-        if sub == "9":
-            menu_vulnerability_scanner()
             continue
 
         if sub == "1":

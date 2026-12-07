@@ -12,13 +12,12 @@ reatribui ``state.config = load_config()``.
 
 
 import logging
-from logging.handlers import RotatingFileHandler
 import os
 import signal
 import sys
 import time
 import requests
-from raveneye.core.logger import RedactionFilter, redact
+from raveneye.core.logger import PrivateRotatingFileHandler, redact
 
 
 from raveneye_pkg.terminal import init, Fore, Style
@@ -117,20 +116,23 @@ def _setup_logger(log_file: str, level_name: str = "WARNING") -> None:
     com outras ferramentas via arquivo/pipe sem depender de parsear a saida
     colorida do terminal.
     """
-    logger.handlers.clear()
+    for handler in list(logger.handlers):
+        logger.removeHandler(handler)
+        handler.close()
+    logger.propagate = False
     if not log_file:
         return
     try:
-        handler = RotatingFileHandler(log_file, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8")
+        handler = PrivateRotatingFileHandler(log_file, maxBytes=5 * 1024 * 1024, backupCount=3)
         handler.setFormatter(logging.Formatter(
             "%(asctime)s %(levelname)s %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
         ))
-        handler.addFilter(RedactionFilter())
         level = getattr(logging, level_name.upper(), logging.WARNING)
         handler.setLevel(level)
+        logger.setLevel(level)
         logger.addHandler(handler)
-    except (OSError, PermissionError) as e:
-        print(f"[WARN] Nao foi possivel abrir log '{log_file}': {e}", file=sys.stderr)
+    except (OSError, ValueError):
+        print("[WARN] Não foi possível abrir o log privado.", file=sys.stderr)
 
 
 # ==================================================================

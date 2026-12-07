@@ -9,6 +9,8 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping, Sequence
+from raveneye.core.retention import ensure_private_directory, check_private_file
+from raveneye.core.private_output import private_output
 
 
 CATEGORIES = (
@@ -406,42 +408,27 @@ class WordlistManager:
         info = self._builtin_info(item_id, self.builtins[item_id])
         words = self.read(item_id)
         folder = self.root / _category_dir(info.category)
-        folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-        folder_info = folder.lstat()
-        if stat.S_ISLNK(folder_info.st_mode) or not stat.S_ISDIR(folder_info.st_mode):
-            raise WordlistIntegrityError("Diretorio da wordlist embutida nao e seguro.")
-        _private_mode(folder, 0o700)
+        try:
+            ensure_private_directory(self.root)
+            ensure_private_directory(folder)
+        except OSError as exc:
+            raise WordlistIntegrityError("Diretorio do cache embutido nao e privado.") from exc
         path = folder / f"{item_id}_{info.sha256}.txt"
         content = ("\n".join(words) + "\n").encode("utf-8")
         try:
-            path_info = path.lstat()
-        except FileNotFoundError:
-            path_info = None
-        if path_info is not None:
+            path_info = check_private_file(path, missing_ok=True)
+        except OSError as exc:
+            raise WordlistIntegrityError("Arquivo do cache embutido nao e privado.") from exc
+        if path_info:
             try:
-                if stat.S_ISLNK(path_info.st_mode) or not stat.S_ISREG(path_info.st_mode):
-                    raise WordlistIntegrityError("Wordlist embutida nao e arquivo regular.")
-                fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+                fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
                 with os.fdopen(fd, "rb") as stream:
                     existing = stream.read(self.max_bytes + 1)
             except OSError as exc:
                 raise WordlistIntegrityError("Wordlist embutida nao pode ser validada.") from exc
             if len(existing) > self.max_bytes or hashlib.sha256(existing.rstrip(b"\n")).hexdigest() != info.sha256:
                 raise WordlistIntegrityError("Wordlist embutida mudou; lista bloqueada.")
-        if path_info is None:
-            fd, tmp_name = tempfile.mkstemp(prefix=".builtin-", suffix=".tmp", dir=folder)
-            tmp = Path(tmp_name)
-            try:
-                with os.fdopen(fd, "wb") as stream:
-                    stream.write(content)
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                _private_mode(tmp, 0o600)
-                os.replace(tmp, path)
-                _private_mode(path, 0o600)
-            finally:
-                try:
-                    tmp.unlink()
-                except FileNotFoundError:
-                    pass
+        if not path_info:
+            with private_output(path) as staged:
+                staged.write_bytes(content)
         return path

@@ -35,9 +35,10 @@ def test_main_hall_has_stable_numbering_and_00_is_the_only_back_choice(monkeypat
     menus._menu_sala_principal()
 
     rendered = capsys.readouterr().out
-    assert opened == ["dorks", "scanner"]
+    assert opened == ["dorks"]
     assert "  3. FORÇA BRUTA" in rendered
-    assert "  7. VIRUSTOTAL\n  8. GOOGLE HACKING\n  9. SCANNER DE VULNERABILIDADES\n\n  00. VOLTAR" in rendered
+    assert "  7. VIRUSTOTAL\n  8. GOOGLE HACKING\n\n  00. VOLTAR" in rendered
+    assert "9. SCANNER DE VULNERABILIDADES" not in rendered
     assert "99. MANUAL" not in rendered
 
 
@@ -55,7 +56,8 @@ def test_configuration_menu_separates_api_keys_and_has_compact_numbering(monkeyp
     assert "  31 - Configurar chaves e IDs de API" in rendered
     assert "  32 - Salvar configurações" in rendered
     assert "  8  - Chave Shodan" not in rendered
-    assert rendered.endswith("  99 - Manual\n  00 - Voltar\n")
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", rendered)
+    assert plain.endswith("  99 - Manual\n  00 - Voltar\n")
     assert rendered.index("  99 - Manual") < rendered.index("  00 - Voltar")
 
 
@@ -218,7 +220,7 @@ def test_nuke_scanner_requires_its_own_consent_after_aggressive_confirmation(mon
 
     menus.menu_nuke()
 
-    assert calls == ["scanner"]
+    assert calls == []
 
 
 def test_bruteforce_menu_executes_through_async_http_adapter_after_confirmation(monkeypatch, capsys, tmp_path):
@@ -356,7 +358,7 @@ def test_every_interactive_menu_shows_00_as_its_last_numbered_choice(monkeypatch
 
     menu_names = (
         "menu_google_hacking", "menu_logs", "_export_report_submenu", "menu_config",
-        "menu_crawler", "menu_ofensivo", "menu_bruteforce", "menu_vulnerability_scanner",
+        "menu_crawler", "menu_ofensivo", "menu_bruteforce",
         "menu_nuke", "menu_principal", "_menu_sala_principal", "menu_virustotal",
         "_menu_nmap_standalone",
     )
@@ -386,3 +388,26 @@ def test_every_interactive_menu_shows_00_as_its_last_numbered_choice(monkeypatch
             assert numbered_choices[-2].startswith("99"), (
                 f"{name} does not put the manual immediately before 00: {numbered_choices}"
             )
+
+
+def test_root_menu_eof_does_not_save_unconfirmed_changes(monkeypatch, capsys):
+    # Exercise the entrypoint with local setup mocked, not any network menu.
+    import sys
+    monkeypatch.setattr(sys, "argv", ["RavenEye.py"])
+    import RavenEye as app
+    monkeypatch.setattr(app, "verify_integrity", lambda: None)
+    monkeypatch.setattr(app, "load_config", lambda: {})
+    monkeypatch.setattr(app, "initialize_database", lambda _config: "fixture")
+    monkeypatch.setattr(app, "database_integrity_check", lambda: True)
+    monkeypatch.setattr(app, "get_api_key", lambda _name: "")
+    monkeypatch.setattr(app, "set_verbose", lambda _level: None)
+    monkeypatch.setattr(app, "_setup_logger", lambda *_args: None)
+    monkeypatch.setattr(app, "check_dependencies", lambda: None)
+    monkeypatch.setattr(app, "_run_command", lambda _args: False)
+    def eof():
+        raise EOFError
+    monkeypatch.setattr(app, "menu_principal", eof)
+    monkeypatch.setattr(menus.state, "config", {})
+    monkeypatch.setattr(menus, "save_config", lambda *_args: pytest.fail("unexpected save"))
+    app.main()
+    assert "sem salvar" in capsys.readouterr().out

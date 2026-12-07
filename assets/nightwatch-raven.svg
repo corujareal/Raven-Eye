@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="320" viewBox="0 0 880 320" role="img" aria-labelledby="title desc">
+  <title id="title">Raven Eye — Nightwatch</title>
+  <desc id="desc">ASCII raven pecking at seeds in the rain at night. See beyond the surface.</desc>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#08080e"/><stop offset="1" stop-color="#240813"/></linearGradient>
+    <pattern id="rain" width="92" height="144" patternUnits="userSpaceOnUse"><path d="M22 8l-9 25M66 52l-12 33M43 112l-7 20M88 4l-6 17" stroke="#e34a68" stroke-opacity=".48"/></pattern>
+    <clipPath id="frame"><rect x="2" y="2" width="876" height="316" rx="8"/></clipPath>
+  </defs>
+  <style>
+    .rest{opacity:1}.peck{opacity:0}
+    @media(prefers-reduced-motion:no-preference){.rest{animation:rest 2.8s steps(1,end) infinite}.peck{animation:peck 2.8s steps(1,end) infinite}.rain{animation:rain 1.4s linear infinite}}
+    @keyframes rest{0%,100%{opacity:1}55%,80%{opacity:0}}
+    @keyframes peck{0%,100%{opacity:0}55%,80%{opacity:1}}
+    @keyframes rain{to{transform:translate(-92px,144px)}}
+  </style>
+  <rect x="1" y="1" width="878" height="318" rx="8" fill="url(#sky)" stroke="#9e233d"/>
+  <g clip-path="url(#frame)">
+    <circle cx="145" cy="93" r="52" fill="#35121c" stroke="#8a263b" stroke-dasharray="3 7"/>
+    <rect class="rain" x="-92" y="-144" width="1064" height="608" fill="url(#rain)"/>
+    <path d="M0 271L46 254 90 269 150 253 209 270 269 258 335 271 400 258 480 270 540 261 630 271 690 261 880 270V320H0Z" fill="#100910"/>
+    <path d="M28 277H852" stroke="#622035" stroke-dasharray="7 5"/>
+  </g>
+  <g font-family="monospace" font-size="16" fill="#ed8398" xml:space="preserve">
+    <g class="rest">
+      <text x="50" y="91">                .-"""-.</text>
+      <text x="50" y="110">              .'  _   `.</text>
+      <text x="50" y="129">             /   (o)    &gt;--.</text>
+      <text x="50" y="148">     __..---'     _..--'---'</text>
+      <text x="50" y="167">  .-'    / / /  .'</text>
+      <text x="50" y="186"> &lt;__..--/ / /  /</text>
+      <text x="50" y="205">     `-.___..-'</text>
+      <text x="50" y="224">          || \</text>
+      <text x="50" y="243">         _||__\_</text>
+    </g>
+    <g class="peck">
+      <text x="50" y="91"></text>
+      <text x="50" y="110">        __..-----.._</text>
+      <text x="50" y="129">     .-' / / /      `-.</text>
+      <text x="50" y="148"> &lt;--'   / / /   .--.  \</text>
+      <text x="50" y="167">     `-.___..-'/    \ (o)</text>
+      <text x="50" y="186">          ||  /      \   &gt;</text>
+      <text x="50" y="205">          || /        \ /</text>
+      <text x="50" y="224">         _||/___       V</text>
+      <text x="50" y="243">                       .</text>
+    </g>
+    <text x="259" y="256" fill="#dfb079"> . o .</text>
+  </g>
+  <path d="M379 52V258" stroke="#81253b" stroke-dasharray="3 6"/>
+  <g font-family="monospace">
+    <text x="28" y="28" font-size="13" fill="#ec7892">CORUJA // RESEARCH &amp; DEVELOPMENT</text>
+    <text x="852" y="28" text-anchor="end" font-size="13" fill="#ec7892">[ NIGHTWATCH / 07 ]</text>
+    <text x="407" y="101" font-size="14" fill="#cf8295">V7 // BETA DRAFT</text>
+    <text x="402" y="158" font-size="52" font-weight="bold" fill="#fff0f3">RAVEN EYE</text>
+    <text x="407" y="195" font-size="19" font-weight="bold" fill="#ff5475">SEE BEYOND THE SURFACE.</text>
+    <text x="407" y="226" font-size="13" fill="#cfa5af">AUTHORIZED SECURITY RESEARCH</text>
+    <text x="28" y="303" font-size="12" fill="#cf8295">PYTHON / RUST / LINUX / CLI</text>
+    <text x="852" y="303" text-anchor="end" font-size="12" fill="#cf8295">NOCTURNAL SYSTEMS // RAIN ACTIVE</text>
+  </g>
+  <path d="M10 26V10H28M852 10H870V26M10 294V310H28M852 310H870V294" stroke="#e54261" fill="none" stroke-width="2"/>
+</svg>
