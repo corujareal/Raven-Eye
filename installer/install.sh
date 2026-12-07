@@ -501,6 +501,10 @@ validate_install_paths() {
     echo "Arquivo lateral sem launcher RavenEye; instalação bloqueada." >&2
     return 1
   fi
+  if [ -f "$BIN_DIR/raven.home" ] && [ "$(cat "$BIN_DIR/raven.home")" != "$LIB_DIR" ]; then
+    echo "Launcher aponta para outra instalação; nada foi sobrescrito." >&2
+    return 1
+  fi
   if [ -e "$BIN_DIR/raven" ] && ! launcher_is_raveneye "$BIN_DIR/raven"; then
     echo "Já existe um comando 'raven' que não pertence ao RavenEye em $BIN_DIR; nada foi sobrescrito." >&2
     return 1
@@ -699,7 +703,7 @@ done
 TAR_HELP=$(tar --help 2>/dev/null || true)
 if case "$TAR_HELP" in *--warning*) true ;; *) false ;; esac; then
   tar --warning=no-timestamp -C "$ROOT" \
-    --exclude='./.git' --exclude='./native/target' --exclude='./venv' --exclude='./.venv' --exclude='./__pycache__' \
+    --exclude='./.git' --exclude='./native/target' --exclude='./venv' --exclude='./.venv' --exclude='./__pycache__' --exclude='__pycache__' --exclude='*.pyc' \
     --exclude='./.pytest_cache' --exclude='./output' --exclude='./data' \
     --exclude='./reports' --exclude='.env' --exclude='./raven_eye_config.json' \
     --exclude='*.log' --exclude='*.log.*' --exclude='./RavenEye_dorks_*.txt' \
@@ -711,7 +715,7 @@ if case "$TAR_HELP" in *--warning*) true ;; *) false ;; esac; then
     }
 else
   tar -C "$ROOT" \
-    --exclude='./.git' --exclude='./native/target' --exclude='./venv' --exclude='./.venv' --exclude='./__pycache__' \
+    --exclude='./.git' --exclude='./native/target' --exclude='./venv' --exclude='./.venv' --exclude='./__pycache__' --exclude='__pycache__' --exclude='*.pyc' \
     --exclude='./.pytest_cache' --exclude='./output' --exclude='./data' \
     --exclude='./reports' --exclude='.env' --exclude='./raven_eye_config.json' \
     --exclude='*.log' --exclude='*.log.*' --exclude='./RavenEye_dorks_*.txt' \
@@ -981,18 +985,79 @@ configure_sudo_wrapper() {
     return 1
   fi
   [ ! -L "$SYSTEM_BIN_DIR/raven.home" ] || { echo "Arquivo lateral global é link simbólico; wrapper preservado." >&2; return 1; }
-  sudo mkdir -p "$SYSTEM_BIN_DIR" &&
-    sudo cp "$BIN_DIR/raven" "$SYSTEM_BIN_DIR/raven" &&
-    sudo cp "$BIN_DIR/raven.home" "$SYSTEM_BIN_DIR/raven.home" &&
-    sudo chmod 755 "$SYSTEM_BIN_DIR/raven" &&
-    sudo chmod 644 "$SYSTEM_BIN_DIR/raven.home"
+  if [ -f "$SYSTEM_BIN_DIR/raven.home" ] && [ "$(cat "$SYSTEM_BIN_DIR/raven.home")" != "$LIB_DIR" ]; then
+    echo "Wrapper global aponta para outra instalação; preservado." >&2
+    return 1
+  fi
+  # Stage and back up both files in the destination filesystem. Never cp
+  # directly onto an existing privileged file. The user launcher has already
+  # passed its smoke check; the global copy is verified byte-for-byte.
+  sudo sh -ceu '
+    dir=$1; src=$2; expected=$3
+    checked=$dir
+    while [ -n "$checked" ] && [ "$checked" != "/" ]; do
+      [ ! -L "$checked" ] || exit 1
+      checked=${checked%/*}
+    done
+    mkdir -p "$dir"
+    for name in raven raven.home; do
+      p=$dir/$name
+      [ ! -L "$p" ] || exit 1
+      if [ -e "$p" ]; then
+        [ -f "$p" ] || exit 1
+        [ -z "$(find "$p" -type f -links +1 -print -quit)" ] || exit 1
+      fi
+    done
+    if [ -e "$dir/raven" ]; then
+      grep -F "RAVENEYE_LAUNCHER=1" "$dir/raven" >/dev/null || grep -F "RAVENEYE_HOME=" "$dir/raven" >/dev/null || exit 1
+    fi
+    if [ -e "$dir/raven.home" ]; then
+      [ -f "$dir/raven" ] && [ "$(cat "$dir/raven.home")" = "$expected" ] || exit 1
+    fi
+    stage=$(mktemp -d "$dir/.raveneye-global.XXXXXX")
+    active=0; committed=0
+    cleanup_global() {
+      ok=1
+      if [ "$active" = 1 ] && [ "$committed" = 0 ]; then
+        for name in raven raven.home; do
+          if [ -f "$stage/old.$name" ]; then
+            mv "$stage/old.$name" "$dir/$name" || ok=0
+          else
+            rm -f "$dir/$name" || ok=0
+          fi
+        done
+      fi
+      if [ "$ok" = 1 ]; then rm -rf "$stage"; else
+        echo "Rollback global incompleto; backup preservado: $stage" >&2
+        return 1
+      fi
+    }
+    trap cleanup_global 0
+    trap "exit 129" HUP
+    trap "exit 130" INT
+    trap "exit 143" TERM
+    cp "$src/raven" "$stage/new.raven"
+    cp "$src/raven.home" "$stage/new.home"
+    [ "$(cat "$stage/new.home")" = "$expected" ]
+    chmod 755 "$stage/new.raven"
+    chmod 644 "$stage/new.home"
+    cmp "$src/raven" "$stage/new.raven" >/dev/null
+    cmp "$src/raven.home" "$stage/new.home" >/dev/null
+    for name in raven raven.home; do
+      if [ -f "$dir/$name" ]; then cp -p "$dir/$name" "$stage/old.$name"; fi
+    done
+    active=1
+    mv "$stage/new.raven" "$dir/raven"
+    mv "$stage/new.home" "$dir/raven.home"
+    committed=1
+  ' raveneye-global "$SYSTEM_BIN_DIR" "$BIN_DIR" "$LIB_DIR"
 }
 
 if [ "$IS_TERMUX" != "1" ]; then
   if command -v sudo >/dev/null 2>&1; then
     echo "Configurando 'sudo raven' automaticamente (pode pedir sua senha)..."
-    if configure_sudo_wrapper && "$SYSTEM_BIN_DIR/raven" --version >/dev/null 2>&1; then
-      echo "Pronto: 'raven' e 'sudo raven' já funcionam."
+    if configure_sudo_wrapper; then
+      echo "Wrapper global instalado; cópia verificada."
     else
       echo "Não foi possível configurar 'sudo raven' agora. Rode o instalador novamente para tentar de novo, ou configure manualmente:" >&2
       echo "  Verifique permissões em $SYSTEM_BIN_DIR e rode o instalador novamente." >&2

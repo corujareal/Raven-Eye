@@ -1,0 +1,18 @@
+# Installer and uninstaller defensive acceptance
+
+Scope: Linux and Termux shell scripts only. No credential vault or reconnaissance functionality changed.
+
+## Paths and retention
+
+- Linux defaults: ~/.local/bin/raven and raven.home; ~/.local/share/raveneye; optional /usr/local/bin/raven and raven.home. Termux: $PREFIX/bin and $PREFIX/share/raveneye, no global sudo wrapper.
+- The installer creates temporary archive and dependency lists in TMPDIR, a lock in the library, staging/backup directories in the library and launcher directories, and a private installed-path inventory. Python dependencies and browser artifacts are managed trees; distribution archive roots are allowlisted; configuration, database, runtime logs and known runtime root directories are excluded. Existing runtime data is not enrolled in the inventory.
+- A reinstall can replace managed code/dependencies; user settings, reports, databases and logs outside those managed code paths are not replaced. Unexpected paths in managed dependency/browser trees or collisions with untracked staged paths block a modern reinstall. Old installations without inventory cannot establish historic ownership of arbitrary managed files. Back up legacy installations and review custom data before upgrading.
+- Uninstall refuses known runtime data, links, special files, unknown root/nested paths and installations without an inventory. It does not silently delete or migrate user data. An old installation or generated __pycache__ can require manual review before removal. The path inventory records names, not content digests: modified installed files with the same names are not distinguished from managed files.
+- Rollback attempts restore old source, marker, launcher, browser and vendor trees; if a restoration fails, it retains recovery backups/lock. Global wrapper updates stage both files and restore previous copies on a failed swap. Global setup is optional; its failure does not cancel a completed user install. System package managers/pip may have their own writes, caches and side effects; no transaction covers system packages. --all preflights both destinations but does not provide a cross-filesystem atomic removal.
+- Guards are conservative, not a sandbox against hostile concurrent path mutation, mount points, or a user editing the inventory/marker; existing user-owned code executed through a sudo wrapper is not a new trust boundary and is not certified by these tests.
+
+## Minimum native Termux acceptance (pending)
+
+Use a disposable Android/Termux instance; do not use a personal installation. Obtain the exact revision and dependencies before testing; do not invoke Raven's interactive or offensive modules. Run the installer with disposable absolute RAVENEYE_BIN_DIR and RAVENEYE_LIB_DIR, and check the default prefix with --dry-run. Use synthetic runtime data and an outside sentinel; record their SHA-256 digests before and after reinstall and refused uninstall. Verify clean uninstall in a separate clean installation, and use a deliberately failing local package/Python stub to test a partial failure without downloading or executing Raven. Preserve the fixture files; do not remove them to force a successful uninstall. Record Android/Termux version, uname, shell and exact commit, results and diagnostics. Linux shell tests with mocked pkg/Python/sudo do not certify Bionic, real Termux packages or Android storage semantics.
+
+Real Linux desktop package installation, real privileged wrapper setup, native Android/Termux and real credential vault remain separate acceptance gates. The automated suite uses temporary synthetic paths and stubs; no live targets are required.

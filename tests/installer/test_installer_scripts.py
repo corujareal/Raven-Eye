@@ -28,7 +28,7 @@ def _env(tmp_path: Path) -> dict[str, str]:
     for tool in (
         "sh", "env", "dirname", "sed", "head", "uname", "id", "tar",
         "mktemp", "find", "mkdir", "rm", "rmdir", "cp", "mv", "grep",
-        "chmod", "cat", "awk",
+        "chmod", "cat", "awk", "cmp",
     ):
         executable = shutil.which(tool)
         if executable:
@@ -39,7 +39,7 @@ def _env(tmp_path: Path) -> dict[str, str]:
         'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "pip" ]; then printf "%s\\n" "$*" >> "$PYTHON_LOG"; requirement_file=0; for argument in "$@"; do if [ "$requirement_file" = 1 ]; then cat "$argument" >> "$PIP_REQUIREMENTS_LOG"; requirement_file=0; elif [ "$argument" = "-r" ]; then requirement_file=1; fi; done; exit 0; fi\n'
         'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "playwright" ]; then printf "%s\\n" "$*" >> "$PYTHON_LOG"; exit 0; fi\n'
         'if [ "${1:-}" = "-c" ]; then case "${2:-}" in *"chromium_runtime_smoke"*) if [ "${FAIL_BROWSER_SMOKE:-0}" = "1" ]; then exit 47; fi ;; esac; printf "%s\\n" "$*" >> "$PYTHON_LOG"; exit 0; fi\n'
-        'case "${1:-}" in "$RAVENEYE_LIB_DIR"/.raveneye-source.*/RavenEye.py|"$RAVENEYE_LIB_DIR"/RavenEye.py) if [ "${2:-}" = "--version" ]; then echo "RavenEye 6.6.6"; exit 0; fi ;; esac\n'
+        'case "${1:-}" in */RavenEye.py) if [ "${2:-}" = "--version" ]; then echo "RavenEye 6.6.6"; exit 0; fi ;; esac\n'
         'exec "$REAL_PYTHON" "$@"\n',
         encoding="utf-8",
     )
@@ -166,7 +166,7 @@ def test_install_is_repeatable_and_launcher_sidecar_points_to_library(tmp_path):
     result = subprocess.run([str(bin_dir / "raven"), "--version"], env=env, text=True, capture_output=True, timeout=20)
     assert result.returncode == 0, result.stderr
     calls = Path(env["SUDO_LOG"]).read_text(encoding="utf-8").splitlines()
-    assert len(calls) == 10
+    assert sum(line.startswith("sh -ceu ") for line in calls) == 2
     python_calls = Path(env["PYTHON_LOG"]).read_text(encoding="utf-8")
     assert python_calls.count("-m pip install") == 2
     assert python_calls.count("-m playwright install chromium\n") == 2
@@ -459,6 +459,7 @@ def test_failed_playwright_install_keeps_core_install_and_preserves_old_browser(
         'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "pip" ]; then exit 0; fi\n'
         'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "playwright" ]; then exit 42; fi\n'
         'if [ "${1:-}" = "-c" ]; then case "${2:-}" in *"chromium_runtime_smoke"*) exit 47 ;; esac; exit 0; fi\n'
+        'case "${1:-}" in */RavenEye.py) if [ "${2:-}" = "--version" ]; then exit 0; fi ;; esac\n'
         'exec "$REAL_PYTHON" "$@"\n',
         encoding="utf-8",
     )
@@ -497,6 +498,7 @@ def test_browser_launch_smoke_failure_keeps_core_install_and_old_browser(tmp_pat
         'if [ "${1:-}" = "-m" ] && { [ "${2:-}" = "pip" ] || [ "${2:-}" = "playwright" ]; }; then exit 0; fi\n'
         'if [ "${1:-}" = "-c" ]; then case "${2:-}" in *"chromium_runtime_smoke"*) exit 47 ;; esac; exit 0; fi\n'
         'case "${1:-}" in "$RAVENEYE_LIB_DIR"/.raveneye-source.*/RavenEye.py) if [ "${2:-}" = "--version" ]; then echo "RavenEye 6.6.6"; exit 0; fi ;; esac\n'
+        'case "${1:-}" in */RavenEye.py) if [ "${2:-}" = "--version" ]; then exit 0; fi ;; esac\n'
         'exec "$REAL_PYTHON" "$@"\n',
         encoding="utf-8",
     )
@@ -535,7 +537,7 @@ def test_failed_final_launcher_smoke_rolls_back_entire_install(tmp_path):
     old_launcher.write_text("#!/bin/sh\nRAVENEYE_LAUNCHER=1\necho previous launcher\n", encoding="utf-8")
     old_launcher.chmod(0o755)
     old_sidecar = bin_dir / "raven.home"
-    old_sidecar.write_text("previous launcher home\n", encoding="utf-8")
+    old_sidecar.write_text(str(lib_dir) + "\n", encoding="utf-8")
     fake_python = tmp_path / "python-fail-final-smoke"
     fake_python.write_text(
         '#!/bin/sh\n'
@@ -559,7 +561,7 @@ def test_failed_final_launcher_smoke_rolls_back_entire_install(tmp_path):
     assert vendor_sentinel.read_text(encoding="utf-8") == "previous vendor\n"
     assert browser_sentinel.read_text(encoding="utf-8") == "previous browsers\n"
     assert old_launcher.read_text(encoding="utf-8") == "#!/bin/sh\nRAVENEYE_LAUNCHER=1\necho previous launcher\n"
-    assert old_sidecar.read_text(encoding="utf-8") == "previous launcher home\n"
+    assert old_sidecar.read_text(encoding="utf-8") == str(lib_dir) + "\n"
 
 
 def test_install_refuses_foreign_launcher_and_protected_library_path(tmp_path):
@@ -928,3 +930,38 @@ def test_backup_collision_is_not_cleaned_up(tmp_path):
     backups = list(lib.glob(".raveneye-source-backup.*/sentinel"))
     assert len(backups) == 1
     assert backups[0].read_text() == "keep"
+
+def test_foreign_sidecar_for_existing_launcher_blocks_reinstall(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    sidecar = Path(env["RAVENEYE_BIN_DIR"]) / "raven.home"
+    other = tmp_path / "different-installation"
+    sidecar.write_text(str(other) + "\n")
+    result = _run("install.sh", env)
+    assert result.returncode != 0
+    assert sidecar.read_text() == str(other) + "\n"
+
+
+def test_partial_global_wrapper_failure_restores_previous_files(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    global_dir = Path(env["RAVENEYE_SYSTEM_BIN_DIR"])
+    wrapper, sidecar = global_dir / "raven", global_dir / "raven.home"
+    old_wrapper = wrapper.read_bytes() + b"\n# previous wrapper\n"
+    wrapper.write_bytes(old_wrapper)
+    old_sidecar = sidecar.read_bytes()
+    real_mv = shutil.which("mv")
+    assert real_mv
+    env["REAL_MV"] = real_mv
+    fake = Path(env["PATH"].split(os.pathsep)[0]) / "mv"
+    fake.write_text(
+        '#!/bin/sh\n'
+        'case "$1" in */.raveneye-global.*/new.home) exit 42 ;; esac\n'
+        'exec "$REAL_MV" "$@"\n'
+    )
+    fake.chmod(0o755)
+    result = _run("install.sh", env)
+    assert result.returncode == 0  # global wrapper is optional
+    assert "Não foi possível configurar" in result.stderr
+    assert wrapper.read_bytes() == old_wrapper
+    assert sidecar.read_bytes() == old_sidecar

@@ -11,6 +11,8 @@ Opções:
   --system-wrapper    Remove o wrapper RavenEye em /usr/local/bin (requer root).
   --all               Remove a instalação de usuário e, com root, o wrapper global.
   --dry-run           Mostra ações sem remover arquivos ou pedir confirmação.
+  Dados de usuário, arquivos desconhecidos e instalações sem inventário
+  bloqueiam a remoção automática. Não há opção de apagar dados.
   -y, --yes           Não pede confirmação.
   -h, --help          Mostra esta ajuda.
 
@@ -255,7 +257,7 @@ remove_user_install() {
     return 1
   fi
   if [ -f "$sidecar" ] && [ "$remove_launcher" = 1 ]; then
-    sidecar_home=$(sed -n '1p' "$sidecar")
+    sidecar_home=$(cat "$sidecar")
     [ "$sidecar_home" = "$LIB_DIR" ] || {
       echo "O launcher aponta para outra instalação; o arquivo lateral será preservado: $sidecar" >&2
       return 1
@@ -312,6 +314,9 @@ remove_system_wrapper() {
   reject_unsafe_tree "$sidecar" || return 1
   if [ -e "$sidecar" ] && [ ! -f "$sidecar" ]; then return 1; fi
   [ ! -L "$sidecar" ] || { echo "O arquivo lateral do wrapper é link simbólico; nada será removido: $sidecar" >&2; return 1; }
+  if [ "$MODE" = all ] && [ -f "$sidecar" ] && [ "$(cat "$sidecar")" != "$LIB_DIR" ]; then
+    echo "Wrapper global aponta para outra instalação; preservado." >&2; return 1
+  fi
   printf 'Ações de remoção:\n  remover %s e o arquivo lateral correspondente\n' "$wrapper"
   if [ "$DRY_RUN" = 1 ]; then echo "Dry-run: nenhum arquivo foi alterado."; return 0; fi
   [ "$(id -u)" -eq 0 ] || { echo "Remoção do wrapper de sistema requer root." >&2; return 1; }
@@ -332,6 +337,10 @@ case "$MODE" in
   user) remove_user_install ;;
   system) remove_system_wrapper ;;
   all)
+    if [ "$DRY_RUN" != 1 ] && [ "$(id -u)" -eq 0 ]; then
+      # Refuse known conflicts in either destination before removing either.
+      (DRY_RUN=1; remove_user_install && remove_system_wrapper) || exit 1
+    fi
     remove_user_install
     if [ "$(id -u)" -eq 0 ] || [ "$DRY_RUN" = 1 ]; then
       remove_system_wrapper
