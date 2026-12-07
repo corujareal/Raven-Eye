@@ -354,7 +354,7 @@ def test_browserless_unix_installs_static_runtime_when_headless_is_unavailable(t
     assert (lib_dir / ".raveneye-install").is_file()
     assert (lib_dir / "RavenEye.py").is_file()
     assert not (lib_dir / ".playwright-browsers").exists()
-    assert "estático, scanner e outros módulos continuam disponíveis" in result.stderr
+    assert "estático e outros módulos continuam disponíveis" in result.stderr
     assert "Renderização headless não disponível" in result.stdout
 
 

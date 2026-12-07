@@ -13,7 +13,9 @@ def test_crawler_refuses_retired_embedded_scanner(authorized):
 
 
 def test_retired_menu_does_not_prompt_or_create_files(monkeypatch, tmp_path, capsys):
-    monkeypatch.chdir(tmp_path)
+    working_dir = tmp_path / "retired-menu"
+    working_dir.mkdir()
+    monkeypatch.chdir(working_dir)
     monkeypatch.setattr(menus, "ascii_anarchy", lambda: None)
     def forbidden(*args, **kwargs):
         pytest.fail("Retired menu requested a target or attempted execution")
@@ -22,7 +24,7 @@ def test_retired_menu_does_not_prompt_or_create_files(monkeypatch, tmp_path, cap
     monkeypatch.setattr(menus, "_run_vulnerability_scanner", forbidden)
     menus.menu_vulnerability_scanner()
     assert "descontinuado" in capsys.readouterr().out
-    assert not list(tmp_path.iterdir())
+    assert not list(working_dir.iterdir())
 
 
 def test_configured_scope_file_preserves_rules(monkeypatch, tmp_path):

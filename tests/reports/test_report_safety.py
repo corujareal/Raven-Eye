@@ -7,7 +7,6 @@ import pytest
 from raveneye.database.async_repository import AsyncScanRepository
 from raveneye.reports.html import render as html_render
 from raveneye.reports.txt import render as txt_render
-from raveneye.scanner.pipeline import _safe_active_findings
 from raveneye_pkg.reports import _scan_event_records, save_scan_events
 from raveneye_pkg import reports as report_exports, state
 from raveneye.reports.dork_results import sanitize_dork_results
@@ -185,64 +184,6 @@ def test_event_and_text_reports_survive_missing_pdf_backend(tmp_path, monkeypatc
     assert event_file.is_file()
     assert "save_dorks_file" in calls
     assert str(event_file) in capsys.readouterr().out
-
-@pytest.mark.asyncio
-async def test_safe_active_checks_report_reflection_without_claiming_xss():
-    async def fake_request(url):
-        from urllib.parse import parse_qs, urlsplit
-        value=parse_qs(urlsplit(url).query).get('q',[''])[0]
-        if value == "'":
-            return 'SQL syntax error near q'
-        return f'<html>{value}</html>'
-    findings=await _safe_active_findings('https://example.test/?q=hello','<html>hello</html>',None,fake_request)
-    ids={f['id'] for f in findings}
-    assert 'xss.reflection' in ids
-    assert 'sqli.error-differential' in ids
-    assert not any(f['name'].lower().startswith('confirmed xss') for f in findings)
-
-
-@pytest.mark.asyncio
-async def test_safe_active_report_redacts_probe_values_from_urls_and_evidence():
-    from urllib.parse import parse_qs, urlsplit
-
-    seen_values = []
-
-    async def fake_request(url):
-        value = parse_qs(urlsplit(url).query).get("q", [""])[0]
-        seen_values.append(value)
-        if value == "'":
-            return {"body": "ordinary response", "status": 200}
-        return {"body": f"reflected value: {value}", "status": 200}
-
-    findings = await _safe_active_findings(
-        "https://example.test/search?q=original-value",
-        "ordinary response", type("Response", (), {"status": 200, "headers": {}})(),
-        fake_request,
-    )
-
-    serialized = json.dumps(findings, ensure_ascii=False)
-    assert any(value.startswith("RAVENEYE_") for value in seen_values)
-    assert "RAVENEYE_" not in serialized
-    assert "original-value" not in serialized
-    assert "[redacted]" in serialized or "%5Bredacted%5D" in serialized
-
-
-@pytest.mark.asyncio
-async def test_safe_active_sql_rejects_unstable_repeated_error():
-    responses = iter([
-        {"body": "normal page", "status": 200},
-        {"body": "SQL syntax error near quote", "status": 500},
-        {"body": "SQL syntax error near quote with unrelated gateway text", "status": 502},
-    ])
-
-    async def fake_request(_url):
-        return next(responses)
-
-    findings = await _safe_active_findings(
-        "https://example.test/?q=hello", "normal page", type("Response", (), {"status": 200, "headers": {}})(),
-        fake_request,
-    )
-    assert not any(item["id"] == "sqli.error-differential" for item in findings)
 
 @pytest.mark.asyncio
 async def test_finding_history_persists_across_scans(tmp_path):

@@ -53,3 +53,8 @@ async def test_retired_orchestrator_does_not_create_output(tmp_path):
 def test_legacy_scanner_module_is_not_importable():
     import importlib.util
     assert importlib.util.find_spec("raveneye_pkg.vuln_scanner") is None
+
+
+def test_modular_scanner_pipeline_is_not_importable():
+    import importlib.util
+    assert importlib.util.find_spec("raveneye.scanner.pipeline") is None

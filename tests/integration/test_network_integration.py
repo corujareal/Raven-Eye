@@ -1,8 +1,7 @@
 import pytest
-from raveneye.core.config import RavenConfig
 from raveneye.core.logger import redact
 from raveneye.network.session import AsyncSession
-from raveneye.scanner.pipeline import scan_url
+from raveneye.network.ssrf_guard import SSRFBlocked
 
 @pytest.mark.asyncio
 async def test_async_session_is_lazy_and_closes_cleanly():
@@ -15,9 +14,10 @@ async def test_async_session_is_lazy_and_closes_cleanly():
 
 @pytest.mark.asyncio
 async def test_scope_and_ssrf_reject_private_destination():
-    cfg = RavenConfig(timeout_seconds=5)
-    with pytest.raises(Exception):
-        await scan_url('http://127.0.0.1:9/', cfg, scope={'127.0.0.1'})
+    session = AsyncSession(user_agent='RavenEye/6.6.6', timeout=5, requests_per_second=100)
+    with pytest.raises(SSRFBlocked):
+        await session.request('GET', 'http://127.0.0.1:9/')
+    assert session.session is None
 
 @pytest.mark.asyncio
 async def test_secret_redaction_is_stable():
