@@ -433,3 +433,36 @@ def test_credential_menu_preserves_vault_status_and_hidden_values(monkeypatch, c
     assert not_saved in output and cleared in output and env in output
     assert all(value not in output for value in ("SYNTHETIC_NEW_SECRET", "SYNTHETIC_OLD_SECRET", "SYNTHETIC_ID"))
     assert config == {"language": language}
+
+
+@pytest.mark.parametrize("language,prompts,range_error,warning", [
+    ("en", ["Value (1-999): ", "Interval (s): ", "New User-Agent (Enter to reset): ", "Depth (0-10): "], "Value outside the allowed range.", "[WARN] config op1: invalid input (ValueError)"),
+    ("pt", ["Valor (1-999): ", "Intervalo (s): ", "Novo User-Agent (Enter p/ reset): ", "Profundidade (0-10): "], "Valor fora do intervalo permitido.", "[WARN] config op1: entrada inválida (ValueError)"),
+    ("es", ["Valor (1-999): ", "Intervalo (s): ", "Nuevo User-Agent (Enter para restablecer): ", "Profundidad (0-10): "], "Valor fuera del intervalo permitido.", "[WARN] config op1: entrada no válida (ValueError)"),
+    ("ru", ["Значение (1-999): ", "Интервал (с): ", "Новый User-Agent (Enter — сбросить): ", "Глубина (0-10): "], "Значение вне допустимого диапазона.", "[WARN] config op1: недопустимый ввод (ValueError)"),
+])
+def test_general_settings_inputs_preserve_bounds_and_localize(monkeypatch, capsys, language, prompts, range_error, warning):
+    from raveneye_pkg import menus
+    from raveneye_pkg.constants import DEFAULT_CONFIG
+
+    config = dict(DEFAULT_CONFIG, language=language, max_pages=10, delay=1, user_agent="old", max_depth=3)
+    monkeypatch.setattr(menus.state, "config", config)
+    monkeypatch.setattr(menus, "_clear_screen", lambda: None)
+    monkeypatch.setattr(menus, "_configured_subdomain_wordlist_label", lambda: "fixture")
+    monkeypatch.setattr(menus, "USER_AGENTS", ["default"])
+    warnings = []
+    monkeypatch.setattr(menus, "vprint", lambda level, message: warnings.append((level, message)))
+    answers = iter(["1", "999", "2", "0.5", "3", "", "4", "10", "4", "11", "1", "synthetic-invalid", "00"])
+    seen = []
+    def read(prompt=""):
+        if prompt != "> ":
+            seen.append(prompt)
+        return next(answers)
+    monkeypatch.setattr("builtins.input", read)
+    menus.menu_config()
+    output = capsys.readouterr().out
+    assert seen == prompts + [prompts[3], prompts[0]]
+    assert range_error in output
+    assert warnings == [(2, warning)]
+    assert "synthetic-invalid" not in output and "synthetic-invalid" not in str(warnings)
+    assert config == dict(DEFAULT_CONFIG, language=language, max_pages=999, delay=0.5, user_agent="default", max_depth=10)

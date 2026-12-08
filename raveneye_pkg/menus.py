@@ -1001,30 +1001,30 @@ def menu_config() -> None:
                 print(Fore.GREEN + f"[+] Padrão de subdomínios: {info.label} ({info.entries} entradas). Use 32 para salvar." + Style.RESET_ALL)
         elif op == "1":
             try:
-                v = int(input("Valor (1-999): "))
+                v = int(input(_t("Value (1-999): ")))
                 if 1 <= v <= 999:
                     state.config["max_pages"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op1: entrada inválida ({type(e).__name__})")
+                vprint(2, _t("[WARN] config op{option}: invalid input ({error})").format(option="1", error=type(e).__name__))
         elif op == "2":
             try:
-                v = float(input("Intervalo (s): "))
+                v = float(input(_t("Interval (s): ")))
                 if v >= 0:
                     state.config["delay"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op2: entrada inválida ({type(e).__name__})")
+                vprint(2, _t("[WARN] config op{option}: invalid input ({error})").format(option="2", error=type(e).__name__))
         elif op == "3":
-            ua = input("Novo User-Agent (Enter p/ reset): ").strip()
+            ua = input(_t("New User-Agent (Enter to reset): ")).strip()
             state.config["user_agent"] = ua if ua else USER_AGENTS[0]
         elif op == "4":
             try:
-                v = int(input("Profundidade (0-10): "))
+                v = int(input(_t("Depth (0-10): ")))
                 if 0 <= v <= 10:
                     state.config["max_depth"] = v
                 else:
-                    print("Valor fora do intervalo permitido.")
+                    print(_t("Value outside the allowed range."))
             except Exception as e:
-                vprint(2, f"[WARN] config op4: entrada inválida ({type(e).__name__})")
+                vprint(2, _t("[WARN] config op{option}: invalid input ({error})").format(option="4", error=type(e).__name__))
         elif op == "5":
             try:
                 v = int(input("Tentativas de autenticação nesta execução (1–100): "))

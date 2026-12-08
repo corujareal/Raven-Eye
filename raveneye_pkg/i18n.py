@@ -188,6 +188,12 @@ CATALOG = {
     "Google CSE ID updated. Use 9 to save.": ("Google CSE ID atualizado. Use 9 para salvar.", "Google CSE ID actualizado. Usa 9 para guardar.", "Google CSE ID обновлён. Нажмите 9 для сохранения."),
     "Optional Censys Organization ID (Enter to remove): ": ("Organization ID Censys opcional (Enter para remover): ", "ID de organización de Censys opcional (Enter para eliminar): ", "Необязательный ID организации Censys (Enter — удалить): "),
     "Censys organization updated. Use 9 to save.": ("Organização Censys atualizada. Use 9 para salvar.", "Organización Censys actualizada. Usa 9 para guardar.", "Организация Censys обновлена. Нажмите 9 для сохранения."),
+    "Value (1-999): ": ("Valor (1-999): ", "Valor (1-999): ", "Значение (1-999): "),
+    "Interval (s): ": ("Intervalo (s): ", "Intervalo (s): ", "Интервал (с): "),
+    "New User-Agent (Enter to reset): ": ("Novo User-Agent (Enter p/ reset): ", "Nuevo User-Agent (Enter para restablecer): ", "Новый User-Agent (Enter — сбросить): "),
+    "Depth (0-10): ": ("Profundidade (0-10): ", "Profundidad (0-10): ", "Глубина (0-10): "),
+    "Value outside the allowed range.": ("Valor fora do intervalo permitido.", "Valor fuera del intervalo permitido.", "Значение вне допустимого диапазона."),
+    "[WARN] config op{option}: invalid input ({error})": ("[WARN] config op{option}: entrada inválida ({error})", "[WARN] config op{option}: entrada no válida ({error})", "[WARN] config op{option}: недопустимый ввод ({error})"),
 }
 
 
