@@ -411,3 +411,40 @@ def test_root_menu_eof_does_not_save_unconfirmed_changes(monkeypatch, capsys):
     monkeypatch.setattr(menus, "save_config", lambda *_args: pytest.fail("unexpected save"))
     app.main()
     assert "sem salvar" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("interactive", [False, True])
+def test_clear_screen_only_on_interactive_stream(monkeypatch, interactive):
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return interactive
+
+    output = Terminal()
+    monkeypatch.setattr(menus.sys, "stdout", output)
+    menus._clear_screen()
+    assert output.getvalue() == ("\x1b[2J\x1b[H" if interactive else "")
+
+
+def test_clear_screen_ignores_stream_without_tty_support(monkeypatch):
+    class Terminal(io.StringIO):
+        def isatty(self):
+            raise OSError("fixture")
+
+    output = Terminal()
+    monkeypatch.setattr(menus.sys, "stdout", output)
+    menus._clear_screen()
+    assert output.getvalue() == ""
+
+
+def test_virustotal_manual_points_to_dedicated_api_submenu(monkeypatch, capsys):
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "")
+    menus.show_manual("virustotal")
+    assert "Configurações > 31 (Chaves de API) > 2 (VirusTotal)" in capsys.readouterr().out
+
+
+def test_virustotal_missing_key_points_to_dedicated_api_submenu(monkeypatch, capsys):
+    monkeypatch.setattr(menus.state, "VIRUSTOTAL_API_KEY", "")
+    answers = iter(["1", "00"])
+    monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
+    menus.menu_virustotal()
+    assert "Configurações > 31 > 2" in capsys.readouterr().out

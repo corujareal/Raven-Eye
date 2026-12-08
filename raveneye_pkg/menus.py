@@ -245,7 +245,7 @@ def show_manual(context: str) -> None:
         ),
         "virustotal": (
             "1 consulta URL; 2 consulta domínio; 3 consulta endereço IP.\n"
-            "Configure a chave VirusTotal em Configurações, opção 17.\n"
+            "Configure a chave VirusTotal em Configurações > 31 (Chaves de API) > 2 (VirusTotal).\n"
             "99 abre este manual; 00 volta.\n"
         ),
         "nmap": (
@@ -1824,12 +1824,14 @@ def menu_bruteforce() -> None:
 # ==================================================================
 
 def _clear_screen() -> None:
-    """Limpa o terminal sem shell, compatível com Linux/Termux/Windows."""
+    """Limpa apenas terminais interativos, sem chamar um shell."""
     try:
+        if sys.stdout is None or not sys.stdout.isatty():
+            return
         sys.stdout.write("\033[2J\033[H")
         sys.stdout.flush()
-    except Exception:
-        print("\n" * 3)
+    except (AttributeError, OSError, ValueError):
+        return
 
 
 def menu_vulnerability_scanner() -> None:
@@ -2000,7 +2002,7 @@ def menu_virustotal() -> None:
             continue
         if sub not in ("1", "2", "3"): print("Opção inválida"); continue
         if not state.VIRUSTOTAL_API_KEY:
-            print(Fore.RED + "[!] Chave VirusTotal não configurada. Acesse Configurações > opção 17." + Style.RESET_ALL)
+            print(Fore.RED + "[!] Chave VirusTotal não configurada. Acesse Configurações > 31 > 2." + Style.RESET_ALL)
             continue
         values=[]
         if state.config.get("multi_target_enabled"):
