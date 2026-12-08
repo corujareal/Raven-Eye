@@ -203,5 +203,6 @@ def render_doctor(result: dict[str, Any], *, language: object = "en") -> str:
         lines.append(t("Chromium headless: optional and unavailable; static crawler remains available"))
     fs = result["filesystem"]
     lines.append(t("Current directory writable: {status}").format(status="OK" if fs["cwd_writable"] else t("NO")))
+    lines.append(t("Database parent writable: {status}").format(status="OK" if fs["database_parent_writable"] else t("NO")))
     lines.append(t("Browser cache: {paths}").format(paths=", ".join(fs["browser_locations"])))
     return "\n".join(strip_terminal_controls(line) for line in lines)

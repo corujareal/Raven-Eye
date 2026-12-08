@@ -250,3 +250,21 @@ def test_doctor_display_preserves_layout_and_neutralizes_controls(language, doct
     assert "/fixture/ browser" in output
     assert "/fixture/ cache, /fixture/正常" in output
     assert result == original
+
+
+@pytest.mark.parametrize("language,label,no", [
+    ("en", "Database parent writable", "NO"),
+    ("pt", "Diretório pai do banco gravável", "NÃO"),
+    ("es", "Directorio padre de la base de datos escribible", "NO"),
+    ("ru", "Родительский каталог базы данных доступен для записи", "НЕТ"),
+])
+@pytest.mark.parametrize("writable", [True, False])
+def test_doctor_renders_database_parent_writability(language, label, no, writable, doctor_cli_result):
+    from copy import deepcopy
+
+    result = doctor_cli_result
+    result["filesystem"]["database_parent_writable"] = writable
+    original = deepcopy(result)
+    rendered = render_doctor(result, language=language)
+    assert f"{label}: {'OK' if writable else no}" in rendered.splitlines()
+    assert result == original

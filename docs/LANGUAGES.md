@@ -27,3 +27,5 @@ The standalone Termux smoke script accepts `python scripts/termux_smoke.py --lan
 The portability smoke additionally parses the source catalog before validating its rendered strings. It rejects duplicate English keys (including equivalent escaped literals), non-literal keys, and missing or multiple top-level catalog dictionary assignments, instead of relying exclusively on the already-loaded dictionary. The catalog is expected to remain a single literal in `i18n.py`.
 
 The portability smoke explicitly requires each translation row to be a tuple of three nonblank strings. Malformed containers, missing values and whitespace-only translations fail with a diagnostic before formatting. This is a catalog integrity check, not a translation-quality assessment.
+
+Doctor text output also displays the existing database-parent writability check in all four languages. This is a diagnostic hint, not a guarantee of database access or successful initialization. JSON fields, filesystem probing and overall readiness criteria are unchanged.
