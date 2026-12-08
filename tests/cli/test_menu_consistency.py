@@ -44,7 +44,7 @@ def test_main_hall_has_stable_numbering_and_00_is_the_only_back_choice(monkeypat
 
 def test_configuration_menu_separates_api_keys_and_has_compact_numbering(monkeypatch, capsys):
     monkeypatch.setattr(menus, "_clear_screen", lambda: None)
-    monkeypatch.setattr(menus.state, "config", DEFAULT_CONFIG.copy())
+    monkeypatch.setattr(menus.state, "config", dict(DEFAULT_CONFIG, language="pt"))
     menus.state.config["google_hacking_mode"] = "scan"
     monkeypatch.setattr("builtins.input", lambda _prompt="": "00")
 
@@ -65,7 +65,7 @@ def test_configuration_menu_selects_subdomain_wordlist_as_a_saved_default(monkey
     answers = iter(["30", "D", "00"])
     wordlist_manager_factory = menus.get_wordlist_manager
     monkeypatch.setattr(menus, "_clear_screen", lambda: None)
-    monkeypatch.setattr(menus.state, "config", DEFAULT_CONFIG.copy())
+    monkeypatch.setattr(menus.state, "config", dict(DEFAULT_CONFIG, language="pt"))
     monkeypatch.setattr(menus, "get_wordlist_manager", lambda: wordlist_manager_factory(tmp_path / "wordlists"))
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
 
@@ -126,7 +126,7 @@ def test_corrupt_import_manifest_keeps_wordlist_setting_selectable(monkeypatch, 
     manager.manifest_path.write_text("{broken", encoding="utf-8")
     answers = iter(["30", "D", "00"])
     monkeypatch.setattr(menus, "_clear_screen", lambda: None)
-    monkeypatch.setattr(menus.state, "config", DEFAULT_CONFIG.copy())
+    monkeypatch.setattr(menus.state, "config", dict(DEFAULT_CONFIG, language="pt"))
     monkeypatch.setattr(menus, "get_wordlist_manager", lambda: manager)
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
 
@@ -320,6 +320,7 @@ def test_subdomain_bruteforce_honors_scope_filter_and_does_not_scan_without_cons
 
 
 def test_main_menu_uses_00_as_its_only_exit_number(monkeypatch, capsys):
+    monkeypatch.setattr(menus.state, "config", {"language": "pt"})
     answers = iter(["00"])
     monkeypatch.setattr(menus, "_clear_screen", lambda: None)
     monkeypatch.setattr(menus, "ascii_raven_eye_logo", lambda: None)

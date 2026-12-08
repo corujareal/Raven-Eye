@@ -22,6 +22,7 @@ from urllib.parse import urlsplit
 from raveneye.network.domains import host_matches_rule
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
+from raveneye_pkg.i18n import LANGUAGE_NAMES, choose_language, normalize_language, translate
 from raveneye_pkg.state import vprint, set_verbose, _setup_logger, _sleep
 from raveneye_pkg.constants import (
     CONFIG_FILE, EXTRA_PASSWORDS, TOOL_VERSION, USER_AGENTS,
@@ -899,42 +900,44 @@ def menu_config() -> None:
 
     while True:
         gh_mode = state.config.get("google_hacking_mode", "scan")
-        print(Fore.WHITE + "\n[ CONFIGURAÇÕES GERAIS ]" + Style.RESET_ALL)
-        print(f"  1  - Máximo de páginas:       {state.config['max_pages']}")
-        print(f"  2  - Intervalo entre requisições: {state.config['delay']} s")
+        print(Fore.WHITE + "\n[ " + _t("GENERAL SETTINGS") + " ]" + Style.RESET_ALL)
+        print(f"  1  - {_t('Maximum pages')}:       {state.config['max_pages']}")
+        print(f"  2  - {_t('Request interval')}: {state.config['delay']} s")
         print(f"  3  - User-Agent:              {state.config['user_agent'][:50]}...")
-        print(f"  4  - Profundidade do crawler: {state.config['max_depth']}")
-        print(f"  5  - Tentativas de autenticação: {min(100, int(state.config['bf_attempts']))} (máx. 100)")
-        print(f"  6  - Limite de links TXT:     {state.config['report_link_limit']}")
-        print(f"  7  - Verbosidade (0-3):       {state.VERBOSE_LEVEL}")
-        print(Fore.RED + f"  8  - Profundidade NUKE:       {state.config.get('max_depth_nuke', 5)}" + Style.RESET_ALL)
-        print(f"  9  - Workers do crawler:      {state.config.get('max_workers', 5)}")
-        print(f"  10 - Proxy:                   {'configurado (valor ocultado)' if state.config.get('proxy') else 'nenhum'}")
-        print(f"  11 - Ano inicial do Wayback:  {state.config.get('wayback_from_year', 2020)}")
-        print(f"  12 - Google Hacking:          {gh_mode} (verificação integrada, modo interativo separado)")
-        print(f"  13 - Arquivo de escopo:       {state.config.get('scope_file', '') or 'nenhum'}")
-        print(f"  14 - Renderização JS:         {'ativa' if state.config.get('use_js_render') else 'inativa'}")
-        print(f"  15 - Headers variados:        {'ativos' if state.config.get('stealth_mode') else 'inativos'}")
-        print(f"  16 - Arquivo de consultas customizadas: {state.config.get('custom_dorks_file', '') or 'nenhum'}")
-        print(f"  17 - Busca automática:        {state.config.get('dork_search_provider', 'none')} (none/searxng/google_cse)")
-        print(f"  18 - Arquivo de log:          {state.config.get('log_file', '') or 'desativado'}")
-        print(f"  19 - Nível do log:            {state.config.get('log_level', 'WARNING')}")
-        print(f"  20 - Limite DNS:              {state.config.get('dns_rate_limit', 30)} req/s")
-        print(f"  21 - Banco local:             {state.config.get('database_path', 'data/raveneye.db')}")
-        print(f"  22 - Limite de taxa do scanner: {state.config.get('scanner_rate_limit', 8.0)} req/s")
-        print(f"  23 - Workers do scanner:      {state.config.get('scanner_max_workers', 6)}")
-        print(f"  24 - Cache do scanner:        {state.config.get('scan_cache_ttl', 3600)} s")
-        print(f"  25 - Múltiplos alvos:         {'ATIVO' if state.config.get('multi_target_enabled') else 'INATIVO'}")
-        print(f"  26 - URL SearXNG Docker:      {'configurada (valor ocultado)' if state.config.get('searxng_url') else 'padrão local'}")
-        print(f"  27 - Tentativas por conta:    {state.config.get('bf_attempts_per_user', 5)} (máx. 100)")
-        print(f"  28 - Intervalo de autenticação: {state.config.get('bf_delay', 1.0)} s (mín. 1 s)")
-        print(f"  29 - Captura dinâmica SPA/XHR: {'ativa' if state.config.get('headless_rendering') else 'inativa'} (crawler async)")
-        print(f"  30 - Wordlist de subdomínios: {_configured_subdomain_wordlist_label()}")
-        print("\n  31 - Configurar chaves e IDs de API")
-        print(Fore.GREEN + "  32 - Salvar configurações" + Style.RESET_ALL)
+        print(f"  4  - {_t('Crawler depth')}: {state.config['max_depth']}")
+        print(f"  5  - {_t('Authentication attempts')}: {min(100, int(state.config['bf_attempts']))} ({_t('max.')} 100)")
+        print(f"  6  - {_t('TXT link limit')}:     {state.config['report_link_limit']}")
+        print(f"  7  - {_t('Verbosity (0-3)')}:       {state.VERBOSE_LEVEL}")
+        print(Fore.RED + f"  8  - {_t('NUKE depth')}:       {state.config.get('max_depth_nuke', 5)}" + Style.RESET_ALL)
+        print(f"  9  - {_t('Crawler workers')}:      {state.config.get('max_workers', 5)}")
+        print(f"  10 - Proxy:                   {_t('configured (value hidden)') if state.config.get('proxy') else _t('none')}")
+        print(f"  11 - {_t('Wayback start year')}:  {state.config.get('wayback_from_year', 2020)}")
+        print(f"  12 - Google Hacking:          {gh_mode} ({_t('integrated check, separate interactive mode')})")
+        print(f"  13 - {_t('Scope file')}:       {state.config.get('scope_file', '') or _t('none')}")
+        print(f"  14 - {_t('JS rendering')}:         {_t('enabled') if state.config.get('use_js_render') else _t('disabled')}")
+        print(f"  15 - {_t('Variable headers')}:        {_t('headers enabled') if state.config.get('stealth_mode') else _t('headers disabled')}")
+        print(f"  16 - {_t('Custom queries file')}: {state.config.get('custom_dorks_file', '') or _t('none')}")
+        print(f"  17 - {_t('Automatic search')}:        {state.config.get('dork_search_provider', 'none')} (none/searxng/google_cse)")
+        print(f"  18 - {_t('Log file')}:          {state.config.get('log_file', '') or _t('off')}")
+        print(f"  19 - {_t('Log level')}:            {state.config.get('log_level', 'WARNING')}")
+        print(f"  20 - {_t('DNS limit')}:              {state.config.get('dns_rate_limit', 30)} req/s")
+        print(f"  21 - {_t('Local database')}:             {state.config.get('database_path', 'data/raveneye.db')}")
+        print(f"  22 - {_t('Scanner rate limit')}: {state.config.get('scanner_rate_limit', 8.0)} req/s")
+        print(f"  23 - {_t('Scanner workers')}:      {state.config.get('scanner_max_workers', 6)}")
+        print(f"  24 - {_t('Scanner cache')}:        {state.config.get('scan_cache_ttl', 3600)} s")
+        print(f"  25 - {_t('Multiple targets')}:         {_t('ENABLED') if state.config.get('multi_target_enabled') else _t('DISABLED')}")
+        print(f"  26 - {_t('SearXNG Docker URL')}:      {_t('configured URL (value hidden)') if state.config.get('searxng_url') else _t('local default')}")
+        print(f"  27 - {_t('Attempts per account')}:    {state.config.get('bf_attempts_per_user', 5)} ({_t('max.')} 100)")
+        print(f"  28 - {_t('Authentication interval')}: {state.config.get('bf_delay', 1.0)} s ({_t('min.')} 1 s)")
+        print(f"  29 - {_t('Dynamic SPA/XHR capture')}: {_t('enabled') if state.config.get('headless_rendering') else _t('disabled')} ({_t('async crawler')})")
+        print(f"  30 - {_t('Subdomain wordlist')}: {_configured_subdomain_wordlist_label()}")
+        print("\n  31 - " + _t("Configure API keys and IDs"))
+        print(Fore.GREEN + "  32 - " + _t("Save settings") + Style.RESET_ALL)
+        print("  33 - " + _t("Language") + ": " + LANGUAGE_NAMES[normalize_language(state.config.get("language"))])
+        print("  " + _t("Some legacy screens and prompts are still in Portuguese."))
         print()
-        print(Fore.WHITE + "  99 - Manual" + Style.RESET_ALL)
-        print(Fore.WHITE + "  00 - Voltar" + Style.RESET_ALL)
+        print(Fore.WHITE + "  99 - " + _t("Manual") + Style.RESET_ALL)
+        print(Fore.WHITE + "  00 - " + _t("Back") + Style.RESET_ALL)
 
         selected = input("> ").strip()
         if selected == "00":
@@ -945,11 +948,14 @@ def menu_config() -> None:
         if selected == "31":
             menu_api_keys()
             continue
+        if selected == "33":
+            choose_language(state.config, input, print)
+            continue
         if selected == "32":
             if save_config(state.config):
-                print(Fore.GREEN + f"Configurações salvas em {CONFIG_FILE}" + Style.RESET_ALL)
+                print(Fore.GREEN + _t("Settings saved to {path}").format(path=CONFIG_FILE) + Style.RESET_ALL)
             else:
-                print("Configuração não salva; confira o aviso anterior.")
+                print(_t("Settings not saved; check the previous warning."))
             continue
 
         op = {
@@ -960,7 +966,7 @@ def menu_config() -> None:
             "26": "31", "27": "32", "28": "33", "29": "38", "30": "39",
         }.get(selected)
         if op is None:
-            print("Opção inválida.")
+            print(_t("Invalid option."))
             continue
 
         if op == "38":
@@ -1084,7 +1090,7 @@ def menu_config() -> None:
             if provider in ("none", "searxng", "google_cse"):
                 state.config["dork_search_provider"] = provider
             else:
-                print("Opção inválida.")
+                print(_t("Invalid option."))
         elif op == "31":
             url = input("URL local do SearXNG (ex: http://127.0.0.1:8080): ").strip()
             if url:
@@ -1898,6 +1904,10 @@ def menu_nuke() -> None:
         )
 
 
+def _t(key: str) -> str:
+    return translate(state.config.get("language"), key)
+
+
 def menu_principal() -> None:
     """Menu principal do RavenEye."""
     _clear_screen()
@@ -1909,18 +1919,18 @@ def menu_principal() -> None:
         verify_integrity()
         ascii_raven_eye_logo()
         if first_run:
-            print(Fore.GREEN + f"  RavenEye v{TOOL_VERSION} iniciado." + Style.RESET_ALL)
-            print(Fore.WHITE + f"  Wordlist embutida: {len(EXTRA_PASSWORDS)} senhas" + Style.RESET_ALL)
-            print(Fore.WHITE + f"  Consultas Google: {len(google_dork_search('example.com'))} integradas" + Style.RESET_ALL)
+            print(Fore.GREEN + "  " + _t("RavenEye v{version} started.").format(version=TOOL_VERSION) + Style.RESET_ALL)
+            print(Fore.WHITE + "  " + _t("Embedded wordlist: {count} passwords").format(count=len(EXTRA_PASSWORDS)) + Style.RESET_ALL)
+            print(Fore.WHITE + "  " + _t("Google queries: {count} built in").format(count=len(google_dork_search('example.com'))) + Style.RESET_ALL)
             print()
             first_run = False
-        print(Fore.CYAN + "  1. INICIAR" + Style.RESET_ALL)
-        print(Fore.CYAN + "  2. CONFIGURAÇÕES" + Style.RESET_ALL)
-        print(Fore.CYAN + "  3. CRÉDITOS" + Style.RESET_ALL)
+        print(Fore.CYAN + "  1. " + _t("START") + Style.RESET_ALL)
+        print(Fore.CYAN + "  2. " + _t("SETTINGS") + Style.RESET_ALL)
+        print(Fore.CYAN + "  3. " + _t("CREDITS") + Style.RESET_ALL)
         print()
-        print(Fore.CYAN + "  00. SAIR" + Style.RESET_ALL)
+        print(Fore.CYAN + "  00. " + _t("EXIT") + Style.RESET_ALL)
 
-        op = input("\nEscolha: ").strip()
+        op = input("\n" + _t("Choose: ")).strip()
 
         if op == "1":
             _menu_sala_principal()
@@ -1928,13 +1938,13 @@ def menu_principal() -> None:
             menu_config()
         elif op == "3":
             show_credits()
-            input("\n  Pressione Enter para voltar...")
+            input("\n  " + _t("Press Enter to return..."))
         elif op == "00":
             saved = save_config(state.config)
-            print("\nEncerrando. Configurações salvas.\n" if saved else "\nEncerrando sem salvar configurações.\n")
+            print("\n" + _t("Exiting. Settings saved." if saved else "Exiting without saving settings.") + "\n")
             sys.exit(0)
         else:
-            print("Opção inválida")
+            print(_t("Invalid option."))
 
 
 def _menu_sala_principal() -> None:

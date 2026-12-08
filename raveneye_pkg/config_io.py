@@ -16,6 +16,7 @@ from raveneye.core import credential_vault
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
 from raveneye_pkg.constants import CONFIG_FILE, DEFAULT_CONFIG
+from raveneye_pkg.i18n import normalize_language
 
 
 _API_KEY_SPECS = {
@@ -270,6 +271,7 @@ def load_config() -> dict:
         base["bf_delay"] = min(60.0, max(1.0, float(base.get("bf_delay", 1.0))))
     except (TypeError, ValueError):
         base["bf_delay"] = 1.0
+    base["language"] = normalize_language(base.get("language"))
     return base
 
 
@@ -278,6 +280,7 @@ def save_config(cfg: dict) -> bool:
     out = {k: v for k, v in cfg.items() if not k.startswith("_") and k not in _SECRET_FIELDS}
     for field, _decoded, _env in _API_KEY_SPECS.values():
         out[field] = ""  # Compatibility with existing non-secret schema.
+    out["language"] = normalize_language(out.get("language"))
     out["verbose"] = state.VERBOSE_LEVEL
     destination = Path(CONFIG_FILE)
     temp_name = None

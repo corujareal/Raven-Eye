@@ -359,6 +359,7 @@ EXTRA_PASSWORDS: list[str] = [
 # CONFIGURAÇÃO PADRÃO
 # ==================================================================
 DEFAULT_CONFIG: dict = {
+    "language": "en",
     "max_pages": 100,
     "delay": 0.3,
     "max_depth": 5,
