@@ -137,6 +137,7 @@ CATALOG = {
     "Link limit: ": ("Limite links: ", "Límite de enlaces: ", "Лимит ссылок: "),
     "Verbosity level (0-3): ": ("Nível de verbosidade (0-3): ", "Nivel de detalle (0-3): ", "Уровень подробности (0-3): "),
     "Log file (Enter to disable): ": ("Arquivo de log (Enter p/ desativar): ", "Archivo de registro (Enter para desactivar): ", "Файл журнала (Enter — отключить): "),
+    "Config: '{key}' has an invalid type; using default.": ("Config: '{key}' com tipo inválido; usando valor padrão.", "Config: '{key}' tiene un tipo no válido; se usa el valor predeterminado.", "Конфигурация: неверный тип '{key}'; используется значение по умолчанию."),
     "Invalid configuration; using defaults.": ("Configuração inválida; usando valores padrão.", "Configuración no válida; usando valores predeterminados.", "Некорректная конфигурация; используются значения по умолчанию."),
     "Could not save the configuration.": ("Não foi possível salvar a configuração.", "No se pudo guardar la configuración.", "Не удалось сохранить конфигурацию."),
     "Could not open the private log.": ("Não foi possível abrir o log privado.", "No se pudo abrir el registro privado.", "Не удалось открыть приватный журнал."),

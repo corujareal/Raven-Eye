@@ -747,3 +747,33 @@ def test_failed_local_config_save_warning_is_localized(tmp_path, monkeypatch, ca
     assert capsys.readouterr().err == "[WARN] save_config: " + expected + "\n"
     assert path.read_text(encoding="utf-8") == original
     assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.parametrize("language,expected", [
+    ("en", "Config: 'log_level' has an invalid type; using default."),
+    ("pt", "Config: 'log_level' com tipo inválido; usando valor padrão."),
+    ("es", "Config: 'log_level' tiene un tipo no válido; se usa el valor predeterminado."),
+    ("ru", "Конфигурация: неверный тип 'log_level'; используется значение по умолчанию."),
+    ("invalid", "Config: 'log_level' has an invalid type; using default."),
+    (None, "Config: 'log_level' has an invalid type; using default."),
+])
+def test_invalid_local_setting_type_warning_is_localized(tmp_path, monkeypatch, capsys, language, expected):
+    import json
+    from raveneye_pkg import config_io
+    from raveneye_pkg.constants import DEFAULT_CONFIG
+
+    path = tmp_path / "config.json"
+    # The invalid value precedes language to check independence of key order.
+    cfg = {"log_level": ["synthetic-rejected-value"]}
+    if language is not None:
+        cfg["language"] = language
+    raw = json.dumps(cfg)
+    path.write_text(raw, encoding="utf-8")
+    monkeypatch.setattr(config_io, "CONFIG_FILE", str(path))
+    result = config_io.load_config()
+    output = capsys.readouterr().out
+    assert "[!] " + expected in output
+    assert "synthetic-rejected-value" not in output
+    assert result["log_level"] == DEFAULT_CONFIG["log_level"]
+    assert result["language"] == i18n.normalize_language(language)
+    assert path.read_text(encoding="utf-8") == raw

@@ -246,13 +246,15 @@ def load_config() -> dict:
                 print("[WARN] URL de proxy/SearXNG inválida ou potencialmente sensível no JSON antigo; arquivo preservado. Remova os dados manualmente (docs/LOCAL_DATA.md).", file=sys.stderr)
             if _has_legacy_keys(loaded):
                 print("[WARN] Configuração contém credenciais antigas; arquivo preservado. Veja docs/LOCAL_DATA.md para migração manual.", file=sys.stderr)
+            diagnostic_language = normalize_language(loaded.get("language"))
             for key, value in loaded.items():
                 if key in _SECRET_FIELDS:
                     continue
                 if key in DEFAULT_CONFIG and type(value) is not type(DEFAULT_CONFIG[key]):
                     # BUG FIX: config editada a mao com tipo errado (ex: max_pages="cem")
                     # nao deve quebrar o programa no meio de um scan — cai no default
-                    print(Fore.YELLOW + f"[!] Config: '{key}' com tipo invalido, usando default." + Style.RESET_ALL)
+                    message = translate(diagnostic_language, "Config: '{key}' has an invalid type; using default.").format(key=key)
+                    print(Fore.YELLOW + "[!] " + message + Style.RESET_ALL)
                     continue
                 base[key] = value
         except (ValueError, OSError, RecursionError):
