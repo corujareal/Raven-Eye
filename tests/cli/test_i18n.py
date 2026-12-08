@@ -156,3 +156,43 @@ def test_export_confirmation_token_unchanged(monkeypatch, capsys, tmp_path, lang
         assert calls == []
         assert i18n.translate(language, "Export cancelled.") in rendered
     assert source.read_text(encoding="utf-8") == "fixture"
+
+
+@pytest.mark.parametrize("language, opening, unknown, formats", [
+    ("en", "1 lines | Enter a command or 'sair'", "Unknown command.", "Available formats:"),
+    ("pt", "1 linhas | Digite um comando ou 'sair'", "Comando não reconhecido.", "Formatos disponiveis:"),
+    ("es", "1 líneas | Introduce un comando o 'sair'", "Comando no reconocido.", "Formatos disponibles:"),
+    ("ru", "Строк: 1 | Введите команду или 'sair'", "Неизвестная команда.", "Доступные форматы:"),
+])
+def test_log_viewer_translated_interface(monkeypatch, capsys, tmp_path, language, opening, unknown, formats):
+    from raveneye_pkg import menus
+
+    source = tmp_path / "fixture.log"
+    source.write_text("unchanged local fixture\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(menus.state, "config", {"language": language})
+    answers = iter(["head 1", "unknown", "export", "delete", "YES", "sair"])
+    prompts = []
+    def read(prompt=""):
+        prompts.append(prompt)
+        return next(answers)
+    monkeypatch.setattr("builtins.input", read)
+    menus._log_file_viewer(str(source))
+    rendered = capsys.readouterr().out
+    assert opening in rendered
+    assert unknown in rendered
+    assert formats in rendered
+    assert "unchanged local fixture" in rendered
+    assert i18n.translate(language, "Failed to move file ({error}).").format(error="PermissionError") in rendered
+    assert any("'SIM'" in prompt for prompt in prompts)
+    assert source.read_text(encoding="utf-8") == "unchanged local fixture\n"
+    assert not (tmp_path / ".raveneye_trash").exists()
+
+
+@pytest.mark.parametrize("language", ["en", "pt", "es", "ru"])
+def test_log_viewer_missing_file_is_localized(monkeypatch, capsys, tmp_path, language):
+    from raveneye_pkg import menus
+
+    monkeypatch.setattr(menus.state, "config", {"language": language})
+    menus._log_file_viewer(str(tmp_path / "missing.log"))
+    assert i18n.translate(language, "Error opening file ({error}).").format(error="FileNotFoundError") in capsys.readouterr().out

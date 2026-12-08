@@ -728,15 +728,15 @@ def _log_file_viewer(filename: str) -> None:
     try:
         raw_lines = Path(filename).read_text(encoding="utf-8", errors="replace").splitlines()
         lines = [_safe_log_line(line).rstrip("\n") for line in raw_lines]
-        print(f"  {len(lines)} linhas | Digite um comando ou 'sair'\n")
+        print("  " + _t("{count} lines | Enter a command or 'sair'").format(count=len(lines)) + "\n")
     except (IOError, FileNotFoundError) as e:
-        print(Fore.RED + f"Erro ao abrir arquivo ({type(e).__name__})." + Style.RESET_ALL)
+        print(Fore.RED + _t("Error opening file ({error}).").format(error=type(e).__name__) + Style.RESET_ALL)
         return
 
     while True:
-        print(Fore.WHITE + "  grep <padrão> | head <n> | tail <n> | less | clear | delete | watch | export | sair" + Style.RESET_ALL)
-        print(Fore.MAGENTA + "  Exportação: CSV | JSONL | PDF" + Style.RESET_ALL)
-        print(Fore.WHITE + "  99 - Manual  |  00 - Voltar" + Style.RESET_ALL)
+        print(Fore.WHITE + "  grep <" + _t("pattern") + "> | head <n> | tail <n> | less | clear | delete | watch | export | sair" + Style.RESET_ALL)
+        print(Fore.MAGENTA + "  " + _t("Export formats: CSV | JSONL | PDF") + Style.RESET_ALL)
+        print(Fore.WHITE + "  99 - " + _t("Manual") + "  |  00 - " + _t("Back") + Style.RESET_ALL)
         cmd = input(f"({Path(filename).name}) > ").strip()
 
         if not cmd or cmd.lower() in {"00", "sair"}:
@@ -749,15 +749,15 @@ def _log_file_viewer(filename: str) -> None:
         if command == "grep" and cmd.lower().startswith("grep "):
             pattern = cmd[5:].strip()
             if not _validate_grep_pattern(pattern):
-                print(Fore.RED + "[!] Padrão inválido. Use apenas letras, números e os símbolos . - _ * ? | ^ $." + Style.RESET_ALL)
+                print(Fore.RED + "[!] " + _t("Invalid pattern. Use only permitted letters, numbers and symbols.") + Style.RESET_ALL)
                 continue
             try:
                 results = [l for l in lines if re.search(pattern, l, re.IGNORECASE)]
-                print(Fore.CYAN + f"  {len(results)} resultados:" + Style.RESET_ALL)
+                print(Fore.CYAN + "  " + _t("{count} results:").format(count=len(results)) + Style.RESET_ALL)
                 for r in results[:200]:
                     print(f"  {r}")
             except re.error as e:
-                print(Fore.RED + f"Expressão regular inválida." + Style.RESET_ALL)
+                print(Fore.RED + _t("Invalid regular expression.") + Style.RESET_ALL)
 
         elif command == "head":
             parts = cmd.split()
@@ -778,7 +778,7 @@ def _log_file_viewer(filename: str) -> None:
                     subprocess.run(["less"], input="\n".join(lines) + "\n",
                                    text=True, env={**os.environ, "LESSSECURE": "1"})
                 except (OSError, ValueError):
-                    print("[!] Paginação indisponível.")
+                    print("[!] " + _t("Pager unavailable."))
                     for l in lines:
                         print(l)
             else:
@@ -790,35 +790,35 @@ def _log_file_viewer(filename: str) -> None:
             print(Fore.GREEN + f"\n[ LOG: {filename} ]" + Style.RESET_ALL)
 
         elif command == "delete":
-            confirm = input("Digite 'SIM' para mover este arquivo para .raveneye_trash/: ").strip()
+            confirm = input(_t("Type 'SIM' to move this file to .raveneye_trash/: ")).strip()
             try:
                 dest = _safe_delete_log(filename, confirmation=confirm)
-                print(Fore.GREEN + f"[+] Movido para: {dest}" + Style.RESET_ALL)
+                print(Fore.GREEN + "[+] " + _t("Moved to: {path}").format(path=dest) + Style.RESET_ALL)
                 break
             except Exception as exc:
-                print(Fore.RED + f"[!] Falha ao mover arquivo ({type(exc).__name__})." + Style.RESET_ALL)
+                print(Fore.RED + "[!] " + _t("Failed to move file ({error}).").format(error=type(exc).__name__) + Style.RESET_ALL)
 
         elif command == "watch":
-            print(Fore.CYAN + "[WATCH] Ctrl+C para parar." + Style.RESET_ALL)
+            print(Fore.CYAN + "[WATCH] " + _t("Ctrl+C to stop.") + Style.RESET_ALL)
             try:
                 asyncio.run(_watch_log(filename))
             except KeyboardInterrupt:
-                print(Fore.YELLOW + "\n[WATCH] encerrado." + Style.RESET_ALL)
+                print(Fore.YELLOW + "\n[WATCH] " + _t("stopped.") + Style.RESET_ALL)
 
         elif command == "export":
             args = cmd.split(maxsplit=2)
             if len(args) == 3:
                 try:
                     dest = _export_log_category(filename, args[1], args[2])
-                    print(Fore.GREEN + f"[+] Exportado para: {dest}" + Style.RESET_ALL)
+                    print(Fore.GREEN + "[+] " + _t("Exported to: {path}").format(path=dest) + Style.RESET_ALL)
                 except Exception as exc:
-                    print(Fore.RED + f"[!] Falha na exportação ({type(exc).__name__})." + Style.RESET_ALL)
+                    print(Fore.RED + "[!] " + _t("Export failed ({error}).").format(error=type(exc).__name__) + Style.RESET_ALL)
             else:
-                _log_format_menu()
-                print("Uso rápido: export <categoria> <arquivo.csv|arquivo.jsonl|arquivo.pdf>")
+                _log_format_menu(heading=_t("Available formats:"))
+                print(_t("Quick usage: export <category> <file.csv|file.jsonl|file.pdf>"))
 
         else:
-            print("Comando não reconhecido. Use grep, head, tail, less, clear, delete, watch, export, 99 ou 00.")
+            print(_t("Unknown command. Use grep, head, tail, less, clear, delete, watch, export, 99 or 00."))
 
 
 # ==================================================================

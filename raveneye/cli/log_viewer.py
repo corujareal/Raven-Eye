@@ -314,8 +314,8 @@ EXPORT_FORMATS = {
     "3": ("pdf", ".pdf"),
 }
 
-def format_menu() -> None:
-    print("Formatos disponiveis:")
+def format_menu(*, heading: str = "Formatos disponiveis:") -> None:
+    print(heading)
     print("  1 - CSV   (.csv)")
     print("  2 - JSONL (.jsonl)")
     print("  3 - PDF   (.pdf)")

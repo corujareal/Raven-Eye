@@ -121,6 +121,19 @@ CATALOG = {
     "Exported successfully: {path}": ("Exportado com sucesso: {path}", "Exportado correctamente: {path}", "Успешно экспортировано: {path}"),
     "PDF validation: %PDF signature confirmed.": ("Validacao PDF: assinatura %PDF confirmada.", "Validación PDF: firma %PDF confirmada.", "Проверка PDF: сигнатура %PDF подтверждена."),
     "Export failed ({error}).": ("Falha na exportação ({error}).", "Error de exportación ({error}).", "Ошибка экспорта ({error})."),
+    "{count} lines | Enter a command or 'sair'": ("{count} linhas | Digite um comando ou 'sair'", "{count} líneas | Introduce un comando o 'sair'", "Строк: {count} | Введите команду или 'sair'"),
+    "Error opening file ({error}).": ("Erro ao abrir arquivo ({error}).", "Error al abrir el archivo ({error}).", "Ошибка открытия файла ({error})."),
+    "pattern": ("padrão", "patrón", "шаблон"),
+    "Export formats: CSV | JSONL | PDF": ("Exportação: CSV | JSONL | PDF", "Formatos de exportación: CSV | JSONL | PDF", "Форматы экспорта: CSV | JSONL | PDF"),
+    "Invalid pattern. Use only permitted letters, numbers and symbols.": ("Padrão inválido. Use apenas letras, números e símbolos permitidos.", "Patrón no válido. Usa solo letras, números y símbolos permitidos.", "Недопустимый шаблон. Используйте только разрешённые буквы, цифры и символы."),
+    "{count} results:": ("{count} resultados:", "{count} resultados:", "Результатов: {count}:"),
+    "Invalid regular expression.": ("Expressão regular inválida.", "Expresión regular no válida.", "Недопустимое регулярное выражение."),
+    "Pager unavailable.": ("Paginação indisponível.", "Visor de páginas no disponible.", "Программа постраничного просмотра недоступна."),
+    "Type 'SIM' to move this file to .raveneye_trash/: ": ("Digite 'SIM' para mover este arquivo para .raveneye_trash/: ", "Escribe 'SIM' para mover este archivo a .raveneye_trash/: ", "Введите 'SIM', чтобы переместить файл в .raveneye_trash/: "),
+    "Exported to: {path}": ("Exportado para: {path}", "Exportado a: {path}", "Экспортировано в: {path}"),
+    "Available formats:": ("Formatos disponiveis:", "Formatos disponibles:", "Доступные форматы:"),
+    "Quick usage: export <category> <file.csv|file.jsonl|file.pdf>": ("Uso rápido: export <categoria> <arquivo.csv|arquivo.jsonl|arquivo.pdf>", "Uso rápido: export <categoría> <archivo.csv|archivo.jsonl|archivo.pdf>", "Быстрая справка: export <категория> <файл.csv|файл.jsonl|файл.pdf>"),
+    "Unknown command. Use grep, head, tail, less, clear, delete, watch, export, 99 or 00.": ("Comando não reconhecido. Use grep, head, tail, less, clear, delete, watch, export, 99 ou 00.", "Comando no reconocido. Usa grep, head, tail, less, clear, delete, watch, export, 99 o 00.", "Неизвестная команда. Используйте grep, head, tail, less, clear, delete, watch, export, 99 или 00."),
 }
 
 
