@@ -137,3 +137,65 @@ def test_termux_smoke_json_preserves_result_and_exit_status(monkeypatch, capsys,
     assert captured.out.isascii()
     assert not captured.err
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("language", ["en", "pt", "es", "ru"])
+@pytest.mark.parametrize("ok", [True, False])
+def test_termux_shareable_json_omits_free_text(monkeypatch, capsys, tmp_path, language, ok):
+    import json
+    from copy import deepcopy
+    from raveneye_pkg import doctor
+    from scripts import termux_smoke
+
+    monkeypatch.chdir(tmp_path)
+    private = "synthetic-private-value"
+    fixture = {
+        "ok": ok,
+        "python": {"supported": True, "version": private},
+        "environment": {"termux": True, "venv": False, "executable": private},
+        "headless_rendering": {"configured": False, "available": True, "optional": True, "diagnostic": private},
+        "filesystem": {"cwd_writable": True, "database_parent_writable": False, "browser_locations": [private]},
+        "playwright_browsers": {"chromium": True, "firefox": False, "webkit": private, private: True},
+        "runtime_dependencies": {private: False},
+        "system_chromium": private,
+        "tools": {"git": private},
+        private: {"future_field": private},
+    }
+    original = deepcopy(fixture)
+    monkeypatch.setattr(doctor, "run_doctor", lambda: fixture)
+    assert termux_smoke.main(["--shareable-json", "--language", language]) == (0 if ok else 1)
+    captured = capsys.readouterr()
+    assert private not in captured.out
+    assert json.loads(captured.out) == {
+        "schema_version": 1,
+        "ok": ok,
+        "python": {"supported": True},
+        "environment": {"termux": True, "venv": False},
+        "headless_rendering": {"configured": False, "available": True, "optional": True},
+        "filesystem": {"cwd_writable": True, "database_parent_writable": False},
+        "playwright_browsers": {"chromium": True, "firefox": False, "webkit": None},
+    }
+    assert fixture == original
+    assert not captured.err
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("flag", ["-j", "--json"])
+def test_termux_shareable_json_conflicts_with_raw_json(monkeypatch, capsys, flag):
+    from raveneye_pkg import doctor
+    from scripts import termux_smoke
+
+    monkeypatch.setattr(doctor, "run_doctor", lambda: pytest.fail("unexpected runtime probe"))
+    with pytest.raises(SystemExit) as exc:
+        termux_smoke.main([flag, "--shareable-json"])
+    assert exc.value.code == 2
+    assert not capsys.readouterr().out
+
+
+def test_termux_shareable_json_marks_missing_status_unknown():
+    from scripts.termux_smoke import shareable_summary
+
+    summary = shareable_summary({"ok": False})
+    assert summary["ok"] is False
+    assert summary["python"]["supported"] is None
+    assert summary["environment"]["termux"] is None
