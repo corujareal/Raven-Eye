@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from raveneye.core.browser import chromium_runtime_smoke, system_chromium_executable
+from raveneye.core.terminal_safety import strip_terminal_controls
 from raveneye_pkg.constants import TOOL_VERSION
 from raveneye_pkg.i18n import translate
 
@@ -203,4 +204,4 @@ def render_doctor(result: dict[str, Any], *, language: object = "en") -> str:
     fs = result["filesystem"]
     lines.append(t("Current directory writable: {status}").format(status="OK" if fs["cwd_writable"] else t("NO")))
     lines.append(t("Browser cache: {paths}").format(paths=", ".join(fs["browser_locations"])))
-    return "\n".join(lines)
+    return "\n".join(strip_terminal_controls(line) for line in lines)

@@ -226,3 +226,27 @@ def test_doctor_bootstrap_rejects_invalid_language_before_checks(monkeypatch, ca
     assert not output.out
     assert "--language" in output.err
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("language", ["en", "pt", "es", "ru"])
+def test_doctor_display_preserves_layout_and_neutralizes_controls(language, doctor_cli_result):
+    from copy import deepcopy
+
+    result = doctor_cli_result
+    result["headless_rendering"].update(
+        configured=True, available=False, diagnostic="fixture\x1b\r\n\u202e mensagem"
+    )
+    result["system_chromium"] = "/fixture/\x07browser"
+    result["filesystem"]["browser_locations"] = ["/fixture/\x85cache", "/fixture/正常"]
+    original = deepcopy(result)
+    clean = deepcopy(result)
+    clean["headless_rendering"]["diagnostic"] = "fixture     mensagem"
+    clean["system_chromium"] = "/fixture/ browser"
+    clean["filesystem"]["browser_locations"][0] = "/fixture/ cache"
+    output = render_doctor(result, language=language)
+    assert output == render_doctor(clean, language=language)
+    assert len(output.split("\n")) == 12
+    assert "fixture     mensagem" in output
+    assert "/fixture/ browser" in output
+    assert "/fixture/ cache, /fixture/正常" in output
+    assert result == original
