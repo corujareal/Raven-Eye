@@ -260,3 +260,33 @@ def test_local_database_settings_open_private_fixture(monkeypatch, capsys, tmp_p
         assert database.integrity_check()
     finally:
         database.close()
+
+
+@pytest.mark.parametrize("language, titles, main_text, export_text, log_text, prompt", [
+    ("en", ("MAIN MENU", "EXPORT", "LOG VIEWER"), "1 opens the modules", "Writing requires explicit confirmation.", "after SIM confirmation", "Press Enter to continue..."),
+    ("pt", ("MENU PRINCIPAL", "EXPORTAÇÃO", "LEITOR DE LOGS"), "1 inicia os módulos", "A gravação exige confirmação explícita.", "após confirmação SIM", "Pressione Enter para continuar..."),
+    ("es", ("MENÚ PRINCIPAL", "EXPORTACIÓN", "LECTOR DE REGISTROS"), "1 abre los módulos", "La escritura requiere confirmación explícita.", "tras confirmar con SIM", "Pulsa Enter para continuar..."),
+    ("ru", ("ГЛАВНОЕ МЕНЮ", "ЭКСПОРТ", "ПРОСМОТР ЖУРНАЛОВ"), "1 открывает модули", "Запись требует явного подтверждения.", "после подтверждения SIM", "Нажмите Enter для продолжения..."),
+])
+def test_local_manuals_are_localized(monkeypatch, capsys, tmp_path, language, titles, main_text, export_text, log_text, prompt):
+    from raveneye_pkg import menus
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(menus.state, "config", {"language": language})
+    prompts = []
+    def read(message=""):
+        prompts.append(message)
+        return ""
+    monkeypatch.setattr("builtins.input", read)
+    for context, title, expected in zip(("principal", "exports", "logs"), titles, (main_text, export_text, log_text)):
+        menus.show_manual(context)
+        rendered = capsys.readouterr().out
+        assert title in rendered
+        assert expected in rendered
+        assert "00" in rendered
+        if context == "exports":
+            assert all(token in rendered for token in ("CSV", "JSONL", "PDF", "99"))
+        if context == "logs":
+            assert all(token in rendered for token in ("SIM", "delete", "watch", "export", "grep", "head", "tail", "less", "clear", "99"))
+    assert prompts == ["\n" + prompt] * 3
+    assert not list(tmp_path.iterdir())

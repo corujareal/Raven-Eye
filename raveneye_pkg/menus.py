@@ -231,10 +231,7 @@ def menu_google_hacking() -> None:
 def show_manual(context: str) -> None:
     """Exibe manual contextual interativo."""
     extra_manuals = {
-        "principal": (
-            "1 inicia os módulos; 2 abre Configurações; 3 mostra Créditos.\n"
-            "00 encerra após salvar as configurações.\n"
-        ),
+        "principal": _t("1 opens the modules; 2 opens Settings; 3 shows Credits.\n00 exits after saving settings.\n"),
         "hall": (
             "1 Crawler; 2 Crawler ofensivo; 3 Bruteforce; 4 Nmap; 5 NUKE/C4;\n"
             "6 Logs; 7 VirusTotal; 8 Google Hacking.\n"
@@ -255,10 +252,7 @@ def show_manual(context: str) -> None:
             "4 enumera caminhos; 5 enumera endpoints; 6 enumera parâmetros HTTP.\n"
             "99 abre este manual; 00 volta. Confirme autorização antes de cada operação ativa.\n"
         ),
-        "exports": (
-            "Selecione um relatório, escolha CSV, JSONL ou PDF e indique o destino.\n"
-            "A gravação exige confirmação explícita. 99 abre este manual; 00 volta.\n"
-        ),
+        "exports": _t("Select a report, choose CSV, JSONL or PDF, and enter the destination.\nWriting requires explicit confirmation. 99 opens this manual; 00 returns.\n"),
         "wordlists": (
             "Selecione uma lista verificada da categoria atual ou digite A para importar\n"
             "um arquivo UTF-8 local. O conteúdo das listas não é exibido.\n"
@@ -284,24 +278,21 @@ def show_manual(context: str) -> None:
             "Chaves inseridas são armazenadas no cofre nativo quando disponível; sem cofre, só na sessão.\n"
             "9 salva apenas configurações não secretas; 99 abre este manual; 00 volta.\n"
         ),
-        "logs": (
-            "Digite o número do arquivo para abrir; export inicia o fluxo guiado;\n"
-            "delete <arquivo> move para a lixeira RavenEye após confirmação SIM;\n"
-            "watch <arquivo> acompanha o arquivo. No leitor: grep, head, tail, less,\n"
-            "clear, delete, watch e export. 99 manual; 00 volta.\n"
-        ),
+        "logs": _t("Enter the file number to open it; export starts the guided flow;\ndelete <file> moves it to the RavenEye trash after SIM confirmation;\nwatch <file> follows the file. In the viewer: grep, head, tail, less,\nclear, delete, watch and export. 99 opens the manual; 00 returns.\n"),
     }
     if context in extra_manuals:
         manual_titles = {
-            "principal": "MENU PRINCIPAL", "hall": "SALÃO PRINCIPAL",
+            "principal": _t("MAIN MENU"), "hall": "SALÃO PRINCIPAL",
             "google_hacking": "GOOGLE HACKING", "virustotal": "VIRUSTOTAL",
-            "nmap": "NMAP", "exports": "EXPORTAÇÃO", "wordlists": "WORDLISTS",
+            "nmap": "NMAP", "exports": _t("EXPORT"), "wordlists": "WORDLISTS",
             "config": "CONFIGURAÇÕES", "api_keys": "CHAVES DE API",
-            "logs": "LEITOR DE LOGS",
+            "logs": _t("LOG VIEWER"),
         }
-        print(Fore.CYAN + f"\n[ MANUAL - {manual_titles[context]} ]" + Style.RESET_ALL)
+        localized = context in {"principal", "exports", "logs"}
+        heading = _t("Manual").upper() if localized else "MANUAL"
+        print(Fore.CYAN + f"\n[ {heading} - {manual_titles[context]} ]" + Style.RESET_ALL)
         print(extra_manuals[context])
-        input("\nPressione Enter para continuar...")
+        input("\n" + (_t("Press Enter to continue...") if localized else "Pressione Enter para continuar..."))
         return
 
     manuals: dict[str, dict | str] = {
