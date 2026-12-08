@@ -327,3 +327,65 @@ def test_terminal_dispatch_does_not_invoke_subclass_hooks(monkeypatch):
     sample = CustomString("a" * 4096)
     assert terminal_safety.strip_terminal_controls(sample) == "a" * 4096
     assert calls == [sample]
+
+
+def test_category_export_interleaves_redaction_and_serialization(tmp_path, monkeypatch):
+    from raveneye.cli import log_viewer
+
+    source = tmp_path / "source.jsonl"
+    source.write_text(
+        '{"category":"local","token":"fixture"}\n'
+        '{"category":"other"}\n'
+        '{"category":"local","n":2}\n'
+        'null\ninvalid\n', encoding="utf-8")
+    target = tmp_path / "out.jsonl"
+    events = []
+    redactor = log_viewer.redact_data
+    dumps = json.dumps
+
+    def redact_spy(obj):
+        events.append("redact")
+        return redactor(obj)
+
+    def dumps_spy(obj, *args, **kwargs):
+        events.append("serialize")
+        return dumps(obj, *args, **kwargs)
+
+    monkeypatch.setattr(log_viewer, "redact_data", redact_spy)
+    monkeypatch.setattr(log_viewer.json, "dumps", dumps_spy)
+    with pytest.warns(RuntimeWarning, match="2 registro"):
+        log_viewer.export_category(str(source), "local", str(target), "jsonl")
+    assert events == ["redact", "serialize", "redact", "serialize"]
+    assert [json.loads(line) for line in target.read_text(encoding="utf-8").splitlines()] == [
+        {"category": "local", "token": "[REDACTED]"},
+        {"category": "local", "n": 2},
+    ]
+
+
+def test_category_export_warning_as_error_preserves_destination(tmp_path):
+    import warnings
+    from raveneye.cli.log_viewer import export_category
+
+    source = tmp_path / "source.jsonl"
+    source.write_text('{"category":"local"}\nnull\n', encoding="utf-8")
+    target = tmp_path / "out.jsonl"
+    target.write_text("original", encoding="utf-8")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        with pytest.raises(RuntimeWarning):
+            export_category(str(source), "", str(target), "jsonl")
+    assert target.read_text(encoding="utf-8") == "original"
+    assert not list(tmp_path.glob(".raveneye-export-*"))
+
+
+def test_category_export_late_utf8_error_preserves_destination(tmp_path):
+    from raveneye.cli.log_viewer import export_category
+
+    source = tmp_path / "source.jsonl"
+    source.write_bytes(b'{"category":"local"}\n' * 2000 + b'\xff\n')
+    target = tmp_path / "out.jsonl"
+    target.write_text("original", encoding="utf-8")
+    with pytest.raises(UnicodeError):
+        export_category(str(source), "", str(target), "jsonl")
+    assert target.read_text(encoding="utf-8") == "original"
+    assert not list(tmp_path.glob(".raveneye-export-*"))

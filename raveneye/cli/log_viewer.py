@@ -333,24 +333,28 @@ def export_category(path: str, category: str, output: str, fmt: str | None = Non
     src = pathlib.Path(path)
     if not src.is_file():
         raise FileNotFoundError(src)
-    rows = []
     invalid = 0
-    with src.open(encoding="utf-8", errors="strict") as f:
-        for line in f:
-            if not line.strip():
-                continue
-            try:
-                obj = strict_json_loads(line)
-            except ValueError:
-                invalid += 1
-                continue
-            if not isinstance(obj, dict):
-                invalid += 1
-                continue
-            if _matches_category(obj, category):
-                rows.append(redact_data(obj))
-    if invalid:
-        warnings.warn(f"JSONL incompleto: {invalid} registro(s) inválido(s) ignorado(s).", RuntimeWarning, stacklevel=2)
+
+    def iter_rows():
+        nonlocal invalid
+        with src.open(encoding="utf-8", errors="strict") as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                try:
+                    obj = strict_json_loads(line)
+                except ValueError:
+                    invalid += 1
+                    continue
+                if not isinstance(obj, dict):
+                    invalid += 1
+                    continue
+                if _matches_category(obj, category):
+                    yield redact_data(obj)
+
+    def warn_invalid():
+        if invalid:
+            warnings.warn(f"JSONL incompleto: {invalid} registro(s) inválido(s) ignorado(s).", RuntimeWarning, stacklevel=3)
 
     requested = (fmt or pathlib.Path(output).suffix.lstrip(".")).lower()
     aliases = {"md": "markdown", "json": "jsonl", "jsonlines": "jsonl"}
@@ -366,6 +370,17 @@ def export_category(path: str, category: str, output: str, fmt: str | None = Non
         out = out.with_suffix("." + requested)
     reject_output_alias(src, out)
 
+    if requested == "jsonl":
+        with private_output(out) as staged:
+            with staged.open("w", encoding="utf-8") as stream:
+                for row in iter_rows():
+                    stream.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
+            # A warning promoted to an error must abort publication.
+            warn_invalid()
+        return out
+
+    rows = list(iter_rows())
+    warn_invalid()
     if requested == "csv":
         keys = sorted({k for r in rows for k in r}) or ["category"]
         with private_output(out) as staged:
@@ -383,11 +398,6 @@ def export_category(path: str, category: str, output: str, fmt: str | None = Non
             validate_pdf_header(staged)
         from raveneye_pkg.reports import _publish_pdf_for_easy_access
         _publish_pdf_for_easy_access(str(out))
-    else:
-        with private_output(out) as staged:
-            with staged.open("w", encoding="utf-8") as stream:
-                for row in rows:
-                    stream.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
     return out
 
 
