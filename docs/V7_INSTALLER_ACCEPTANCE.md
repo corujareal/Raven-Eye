@@ -48,7 +48,7 @@ Never share raw configuration, logs, database contents, or credential values.
 | --- | --- | --- |
 | Installer dry-run | Intended paths, no writes to sentinel or fixture data | NOT RUN |
 | Clean user installation | Successful exit, launcher present, expected version | NOT RUN |
-| Local Doctor | Exit status and sanitized report; distinguish optional from required checks | NOT RUN |
+| Local Doctor | Exit status and reviewed, minimized report; distinguish optional from required checks | NOT RUN |
 | Python-only local smoke | Successful exit; explicitly identify fallback | NOT RUN |
 | Optional Rust local smoke | Wheel builds/imports on this actual platform; native parity passes, or record unavailable | NOT RUN |
 | Reinstall with synthetic data | Before/after SHA-256 digests match for retained files and outside sentinel | NOT RUN |
@@ -68,3 +68,7 @@ or live-target features to complete this record.
 Compare the completed record against the release draft before proposing a
 release. This blank template is documentation, not evidence that any gate
 has been executed.
+
+### Reduced Doctor evidence
+
+From the reviewed source checkout, use `python scripts/termux_smoke.py --shareable-json` to obtain the minimized local status summary and record its exit code. This report omits free-form diagnostics and paths; review it before sharing and record exact platform/version details separately using redacted aliases. A null status means unknown, not PASS. A successful exit describes Doctor readiness only and does not establish native installation, vault or Rust acceptance. Do not attach raw diagnostic JSON or unreviewed logs.

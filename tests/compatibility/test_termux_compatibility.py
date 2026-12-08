@@ -199,3 +199,41 @@ def test_termux_shareable_json_marks_missing_status_unknown():
     assert summary["ok"] is False
     assert summary["python"]["supported"] is None
     assert summary["environment"]["termux"] is None
+
+
+@pytest.mark.parametrize("section,fields", [
+    ("python", ("supported",)),
+    ("environment", ("termux", "venv")),
+    ("headless_rendering", ("configured", "available", "optional")),
+    ("filesystem", ("cwd_writable", "database_parent_writable")),
+    ("playwright_browsers", ("chromium", "firefox", "webkit")),
+])
+@pytest.mark.parametrize("value", [None, "synthetic-private-value", [], 42])
+def test_termux_shareable_json_rejects_malformed_sections(section, fields, value):
+    from scripts.termux_smoke import shareable_summary
+
+    summary = shareable_summary({"ok": False, section: value})
+    assert summary[section] == dict.fromkeys(fields)
+    assert summary["ok"] is False
+
+
+@pytest.mark.parametrize("fixture", [
+    None,
+    [],
+    "synthetic-private-value",
+    {},
+    {"ok": 1},
+    {"ok": "synthetic-private-value"},
+    {"ok": None},
+])
+def test_termux_shareable_json_fails_closed_for_invalid_readiness(monkeypatch, capsys, fixture):
+    import json
+    from raveneye_pkg import doctor
+    from scripts import termux_smoke
+
+    monkeypatch.setattr(doctor, "run_doctor", lambda: fixture)
+    assert termux_smoke.main(["--shareable-json"]) == 1
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["ok"] is None
+    assert "synthetic-private-value" not in captured.out
+    assert not captured.err

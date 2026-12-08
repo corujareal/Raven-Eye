@@ -14,8 +14,13 @@ if str(PROJECT_ROOT) not in sys.path:
 
 def shareable_summary(result):
     """Project local diagnostics onto a fixed, minimal status-only schema."""
+    if type(result) is not dict:
+        result = {}
+
     def flags(section, names):
         source = result.get(section, {})
+        if type(source) is not dict:
+            source = {}
         return {
             name: source.get(name) if type(source.get(name)) is bool else None
             for name in names
@@ -49,6 +54,8 @@ def main(argv=None):
     if args.json or args.shareable_json:
         report = shareable_summary(result) if args.shareable_json else result
         print(json.dumps(report, ensure_ascii=True, indent=2, allow_nan=False))
+        if args.shareable_json:
+            return 0 if report["ok"] is True else 1
     else:
         print(render_doctor(result, language=args.language))
     return 0 if result["ok"] else 1
