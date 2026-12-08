@@ -134,6 +134,17 @@ CATALOG = {
     "Available formats:": ("Formatos disponiveis:", "Formatos disponibles:", "Доступные форматы:"),
     "Quick usage: export <category> <file.csv|file.jsonl|file.pdf>": ("Uso rápido: export <categoria> <arquivo.csv|arquivo.jsonl|arquivo.pdf>", "Uso rápido: export <categoría> <archivo.csv|archivo.jsonl|archivo.pdf>", "Быстрая справка: export <категория> <файл.csv|файл.jsonl|файл.pdf>"),
     "Unknown command. Use grep, head, tail, less, clear, delete, watch, export, 99 or 00.": ("Comando não reconhecido. Use grep, head, tail, less, clear, delete, watch, export, 99 ou 00.", "Comando no reconocido. Usa grep, head, tail, less, clear, delete, watch, export, 99 o 00.", "Неизвестная команда. Используйте grep, head, tail, less, clear, delete, watch, export, 99 или 00."),
+    "Link limit: ": ("Limite links: ", "Límite de enlaces: ", "Лимит ссылок: "),
+    "Verbosity level (0-3): ": ("Nível de verbosidade (0-3): ", "Nivel de detalle (0-3): ", "Уровень подробности (0-3): "),
+    "Log file (Enter to disable): ": ("Arquivo de log (Enter p/ desativar): ", "Archivo de registro (Enter para desactivar): ", "Файл журнала (Enter — отключить): "),
+    "Logging reconfigured.": ("Log reconfigurado.", "Registro reconfigurado.", "Журналирование перенастроено."),
+    "Logging disabled.": ("Log desativado.", "Registro desactivado.", "Журналирование отключено."),
+    "Log level (DEBUG/INFO/WARNING/ERROR): ": ("Nível do log (DEBUG/INFO/WARNING/ERROR): ", "Nivel de registro (DEBUG/INFO/WARNING/ERROR): ", "Уровень журнала (DEBUG/INFO/WARNING/ERROR): "),
+    "Invalid level.": ("Nível inválido.", "Nivel no válido.", "Недопустимый уровень."),
+    "SQLite database path (Enter = default): ": ("Caminho do banco SQLite (Enter = padrão): ", "Ruta de la base SQLite (Enter = predeterminada): ", "Путь к базе SQLite (Enter — по умолчанию): "),
+    "Database verified: {path}": ("Banco verificado: {path}", "Base de datos verificada: {path}", "База данных проверена: {path}"),
+    "Database unavailable ({error}).": ("banco indisponível ({error}).", "Base de datos no disponible ({error}).", "База данных недоступна ({error})."),
+    "[ERROR]": ("[ERRO]", "[ERROR]", "[ОШИБКА]"),
 }
 
 

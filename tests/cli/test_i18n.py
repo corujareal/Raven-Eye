@@ -196,3 +196,40 @@ def test_log_viewer_missing_file_is_localized(monkeypatch, capsys, tmp_path, lan
     monkeypatch.setattr(menus.state, "config", {"language": language})
     menus._log_file_viewer(str(tmp_path / "missing.log"))
     assert i18n.translate(language, "Error opening file ({error}).").format(error="FileNotFoundError") in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("language, log_prompt, level_prompt, disabled, invalid, db_prompt, db_error", [
+    ("en", "Log file (Enter to disable): ", "Log level (DEBUG/INFO/WARNING/ERROR): ", "Logging disabled.", "Invalid level.", "SQLite database path (Enter = default): ", "Database unavailable (OSError)."),
+    ("pt", "Arquivo de log (Enter p/ desativar): ", "Nível do log (DEBUG/INFO/WARNING/ERROR): ", "Log desativado.", "Nível inválido.", "Caminho do banco SQLite (Enter = padrão): ", "banco indisponível (OSError)."),
+    ("es", "Archivo de registro (Enter para desactivar): ", "Nivel de registro (DEBUG/INFO/WARNING/ERROR): ", "Registro desactivado.", "Nivel no válido.", "Ruta de la base SQLite (Enter = predeterminada): ", "Base de datos no disponible (OSError)."),
+    ("ru", "Файл журнала (Enter — отключить): ", "Уровень журнала (DEBUG/INFO/WARNING/ERROR): ", "Журналирование отключено.", "Недопустимый уровень.", "Путь к базе SQLite (Enter — по умолчанию): ", "База данных недоступна (OSError)."),
+])
+def test_local_settings_prompts_and_error_privacy(monkeypatch, capsys, tmp_path, language, log_prompt, level_prompt, disabled, invalid, db_prompt, db_error):
+    from raveneye_pkg import menus
+    from raveneye_pkg.constants import DEFAULT_CONFIG
+
+    monkeypatch.chdir(tmp_path)
+    config = dict(DEFAULT_CONFIG, language=language, log_file="old.log", log_level="WARNING")
+    monkeypatch.setattr(menus.state, "config", config)
+    monkeypatch.setattr(menus, "_clear_screen", lambda: None)
+    monkeypatch.setattr(menus, "_configured_subdomain_wordlist_label", lambda: "fixture")
+    calls = []
+    monkeypatch.setattr(menus, "_setup_logger", lambda path, level: calls.append((path, level)))
+    def fail(_config):
+        raise OSError("SYNTHETIC_DATABASE_ERROR_DETAIL")
+    monkeypatch.setattr(menus, "initialize_database", fail)
+    answers = iter(["18", "", "19", "invalid", "19", "INFO", "21", "", "00"])
+    prompts = []
+    def read(prompt=""):
+        prompts.append(prompt)
+        return next(answers)
+    monkeypatch.setattr("builtins.input", read)
+    menus.menu_config()
+    output = capsys.readouterr().out
+    assert log_prompt in prompts and level_prompt in prompts and db_prompt in prompts
+    assert disabled in output and invalid in output and db_error in output
+    assert "SYNTHETIC_DATABASE_ERROR_DETAIL" not in output
+    assert calls == [("", "WARNING"), ("", "INFO")]
+    assert config["log_file"] == ""
+    assert config["log_level"] == "INFO"
+    assert config["database_path"] == "data/raveneye.db"

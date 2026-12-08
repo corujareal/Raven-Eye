@@ -1022,14 +1022,14 @@ def menu_config() -> None:
                 vprint(2, f"[WARN] config op5: entrada inválida ({type(e).__name__})")
         elif op == "6":
             try:
-                v = int(input("Limite links: "))
+                v = int(input(_t("Link limit: ")))
                 if v >= 1:
                     state.config["report_link_limit"] = v
             except Exception as e:
                 vprint(2, f"[WARN] config op6: entrada inválida ({type(e).__name__})")
         elif op == "7":
             try:
-                v = int(input("Nível de verbosidade (0-3): "))
+                v = int(input(_t("Verbosity level (0-3): ")))
                 if 0 <= v <= 3:
                     state.VERBOSE_LEVEL = v
                     set_verbose(v)
@@ -1096,17 +1096,17 @@ def menu_config() -> None:
             if url:
                 state.config["searxng_url"] = url
         elif op == "23":
-            path = input("Arquivo de log (Enter p/ desativar): ").strip()
+            path = input(_t("Log file (Enter to disable): ")).strip()
             state.config["log_file"] = path
             _setup_logger(path, state.config.get("log_level", "WARNING"))
-            print("Log reconfigurado." if path else "Log desativado.")
+            print(_t("Logging reconfigured.") if path else _t("Logging disabled."))
         elif op == "24":
-            lvl = input("Nível do log (DEBUG/INFO/WARNING/ERROR): ").strip().upper()
+            lvl = input(_t("Log level (DEBUG/INFO/WARNING/ERROR): ")).strip().upper()
             if lvl in ("DEBUG", "INFO", "WARNING", "ERROR"):
                 state.config["log_level"] = lvl
                 _setup_logger(state.config.get("log_file", ""), lvl)
             else:
-                print("Nível inválido.")
+                print(_t("Invalid level."))
         elif op == "25":
             try:
                 v = int(input("Limite de requisições DNS por segundo (1-200): "))
@@ -1122,13 +1122,13 @@ def menu_config() -> None:
 # FUNÇÕES — helpers para menus de scan
 # ==================================================================
         elif op == "26":
-            dbp = input("Caminho do banco SQLite (Enter = padrão): ").strip()
+            dbp = input(_t("SQLite database path (Enter = default): ")).strip()
             state.config["database_path"] = dbp or "data/raveneye.db"
             try:
                 path = initialize_database(state.config)
-                print(Fore.GREEN + f"Banco verificado: {path}" + Style.RESET_ALL)
+                print(Fore.GREEN + _t("Database verified: {path}").format(path=path) + Style.RESET_ALL)
             except Exception as e:
-                print(Fore.RED + f"[ERRO] banco indisponível ({type(e).__name__})." + Style.RESET_ALL)
+                print(Fore.RED + _t("[ERROR]") + " " + _t("Database unavailable ({error}).").format(error=type(e).__name__) + Style.RESET_ALL)
         elif op == "27":
             try:
                 v = float(input("Scanner rate limit (0.5-50 req/s): "))
