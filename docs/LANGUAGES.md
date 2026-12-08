@@ -21,3 +21,5 @@ Invalid-input warnings for local report link limits (6) and verbosity (7) now fo
 The scope-file editing prompt (13) and unavailable-manual message now follow the selected language. Existing path handling and authorization checks are unchanged.
 
 The dependency-free native portability smoke now also checks the translation catalog in both Python and Rust backend modes. This extends catalog checks to the configured portability matrix without installing the full application dependencies.
+
+The standalone Termux smoke script accepts `python scripts/termux_smoke.py --language en|pt|es|ru` (select one code). It defaults to English, uses the same localized Doctor report, and retains exit status 0 for a complete runtime or 1 for an incomplete runtime. Help and invalid arguments do not run the diagnostic; invalid arguments exit with status 2. The redundant fixed Portuguese Termux warning was removed in favor of the actual reported headless status. Argument-parser help remains in English. This does not certify installation on a real Termux device.

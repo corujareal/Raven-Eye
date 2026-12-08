@@ -3,6 +3,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+import pytest
+
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -61,3 +63,51 @@ def test_cli_does_not_import_reportlab_at_module_import():
     import importlib
     mod = importlib.import_module("raveneye.cli.main")
     assert hasattr(mod, "main")
+
+
+@pytest.mark.parametrize("args,status", [
+    ([], "Status: INCOMPLETE"),
+    (["--language", "en"], "Status: INCOMPLETE"),
+    (["--language", "pt"], "Status: INCOMPLETO"),
+    (["--language", "es"], "Estado: INCOMPLETO"),
+    (["--language", "ru"], "Статус: НЕПОЛНЫЙ"),
+])
+def test_termux_smoke_localized_runtime_result(monkeypatch, capsys, args, status):
+    from raveneye_pkg import doctor
+    from scripts import termux_smoke
+
+    fixture = {
+        "ok": False,
+        "python": {"version": "3.13.5", "supported": True},
+        "environment": {"termux": True, "venv": False, "executable": "/fixture/python"},
+        "runtime_dependencies": {"fixture_pkg": False},
+        "playwright_browsers": {"chromium": True},
+        "required_playwright_browsers": [],
+        "optional_playwright_browsers": ["chromium"],
+        "headless_rendering": {"configured": False, "available": True, "optional": True, "diagnostic": ""},
+        "system_chromium": "/fixture/browser",
+        "filesystem": {"cwd_writable": True, "database_parent_writable": True, "browser_locations": []},
+        "tools": {"python3": None, "git": None, "nmap": None},
+    }
+    monkeypatch.setattr(doctor, "run_doctor", lambda: fixture)
+    assert termux_smoke.main(args) == 1
+    output = capsys.readouterr().out
+    assert status in output
+    assert "Termux" in output
+    assert "Termux: browser headless indisponível" not in output
+    fixture["ok"] = True
+    fixture["runtime_dependencies"]["fixture_pkg"] = True
+    assert termux_smoke.main(args) == 0
+
+
+@pytest.mark.parametrize("args,code", [(["--help"], 0), (["--language", "xx"], 2)])
+def test_termux_smoke_validates_arguments_before_runtime_probe(monkeypatch, capsys, args, code):
+    from raveneye_pkg import doctor
+    from scripts import termux_smoke
+
+    monkeypatch.setattr(doctor, "run_doctor", lambda: pytest.fail("unexpected runtime probe"))
+    with pytest.raises(SystemExit) as exc:
+        termux_smoke.main(args)
+    assert exc.value.code == code
+    captured = capsys.readouterr()
+    assert "--language" in (captured.out if code == 0 else captured.err)
