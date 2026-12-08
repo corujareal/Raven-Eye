@@ -105,3 +105,10 @@ As pendências de aceitação real de Termux, Arch/EndeavourOS, Debian, macOS, c
 - A próxima matriz de smoke acrescenta Ubuntu 24.04 ARM64 e macOS 15 Intel com Python 3.13. Resultados novos ainda não confirmados. Os testes não equivalem à aceitação integral em Android/Termux ou macOS.
 
 A versão interna continua 6.6.6. A licença, localização integral, aceite real nas plataformas e publicação estável continuam pendentes.
+
+
+## Atualização das evidências — PR #8, bd02aa4 (8 de dezembro de 2026)
+
+- [Portabilidade nativa](https://github.com/corujareal/Raven-Eye/actions/runs/48035495099): cinco jobs aprovados, incluindo Ubuntu 24.04 ARM64 (Linux aarch64, Python 3.13.18) e macOS 15 Intel (Darwin x86_64, Python 3.13.15). Ambos compilaram, instalaram e validaram o wheel nativo; fallback Python também aprovado.
+- [Regressão](https://github.com/corujareal/Raven-Eye/actions/runs/48035495245): seis jobs aprovados; 968 testes aprovados, 3 skips, 9 avisos em Python 3.12.
+- Linux ARM64 não certifica Android/Termux. Os smoke tests de macOS não certificam instalação integral. Permanecem pendentes os demais critérios de aceitação da V7.

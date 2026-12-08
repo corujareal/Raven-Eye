@@ -120,7 +120,24 @@ def check_localization():
     from collections import Counter
     from string import Formatter
 
+    import ast
+
     from raveneye_pkg import i18n
+
+    tree = ast.parse(Path(i18n.__file__).read_text(encoding="utf-8"))
+    assignments = [node.value for node in tree.body
+                   if isinstance(node, ast.Assign)
+                   and any(isinstance(target, ast.Name) and target.id == "CATALOG"
+                           for target in node.targets)]
+    if len(assignments) != 1 or not isinstance(assignments[0], ast.Dict):
+        raise SystemExit("Localization catalog must be a single dictionary literal")
+    seen = set()
+    for node in assignments[0].keys:
+        if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+            raise SystemExit("Localization catalog keys must be string literals")
+        if node.value in seen:
+            raise SystemExit(f"Duplicate localization key at line {node.lineno}")
+        seen.add(node.value)
 
     def fields(template):
         return Counter((name, spec, conversion)

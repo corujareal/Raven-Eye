@@ -581,3 +581,23 @@ def test_portable_smoke_rejects_bad_translation(monkeypatch, bad, expected):
                         (bad, "Idioma: {name}", "Язык: {name}"))
     with pytest.raises(SystemExit, match=expected):
         smoke.check_localization()
+
+
+@pytest.mark.parametrize("source", [
+    '''CATALOG = {"Hello": ("a", "b", "c"), "Hello": ("d", "e", "f")}''',
+    r'''CATALOG = {"Hello": ("a", "b", "c"), "\u0048ello": ("d", "e", "f")}''',
+])
+def test_portable_smoke_rejects_duplicate_catalog_keys(monkeypatch, tmp_path, source):
+    from scripts import check_native_backend as smoke
+
+    fixture = tmp_path / "i18n.py"
+    fixture.write_text(source, encoding="utf-8")
+    monkeypatch.setattr(i18n, "__file__", str(fixture))
+    with pytest.raises(SystemExit, match="Duplicate localization key at line 1"):
+        smoke.check_localization()
+
+
+def test_portable_smoke_accepts_current_catalog_source():
+    from scripts import check_native_backend as smoke
+
+    smoke.check_localization()
