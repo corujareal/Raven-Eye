@@ -237,3 +237,64 @@ def test_builtin_cache_atomic_failure(tmp_path, monkeypatch):
         manager.materialize_builtin("fixture")
     assert not list(manager.root.rglob("*.txt"))
     assert not list(manager.root.rglob(".raveneye-export-*"))
+
+
+def test_legacy_failed_initialization_does_not_publish_connection(tmp_path, monkeypatch):
+    legacy.close()
+    failed = tmp_path / "failed.db"
+    retry = tmp_path / "retry.db"
+    conn_list = []
+    original_connect = legacy.connect_private
+    original_schema = legacy._SCHEMA
+
+    def capture(*args, **kwargs):
+        conn = original_connect(*args, **kwargs)
+        conn_list.append(conn)
+        return conn
+
+    monkeypatch.setattr(legacy, "connect_private", capture)
+    monkeypatch.setattr(legacy, "_SCHEMA", "THIS IS NOT VALID SQL;")
+    try:
+        with pytest.raises(sqlite3.OperationalError):
+            legacy.initialize({"database_path": str(failed)})
+        assert legacy._CONN is None
+        assert legacy._CONN_PATH is None
+        assert len(conn_list) == 1
+        with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+            conn_list[0].execute("SELECT 1")
+        assert check_private_file(failed)
+
+        monkeypatch.setattr(legacy, "_SCHEMA", original_schema)
+        assert legacy.initialize({"database_path": str(retry)}) == retry
+        assert legacy.integrity_check()
+        assert check_private_file(failed)
+    finally:
+        legacy.close()
+
+
+def test_legacy_invalid_metadata_preserves_existing_file_and_allows_retry(tmp_path):
+    legacy.close()
+    original = tmp_path / "original.db"
+    conn = connect_private(original)
+    try:
+        conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        conn.execute("INSERT INTO meta VALUES ('schema_version', 'invalid')")
+        conn.commit()
+    finally:
+        conn.close()
+
+    try:
+        with pytest.raises(ValueError):
+            legacy.initialize({"database_path": str(original)})
+        assert legacy._CONN is None
+        assert legacy._CONN_PATH is None
+        assert check_private_file(original)
+        conn = connect_private(original)
+        try:
+            assert conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone() == ("invalid",)
+        finally:
+            conn.close()
+        legacy.initialize({"database_path": str(tmp_path / "retry.db")})
+        assert legacy.integrity_check()
+    finally:
+        legacy.close()

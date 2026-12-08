@@ -117,36 +117,46 @@ def initialize(config: dict[str, Any] | None = None) -> Path:
     global _CONN, _CONN_PATH
     path = _db_path(config)
     with _LOCK:
-        if _CONN is None:
+        opening = _CONN is None
+        if opening:
             checked = prepare_sqlite_path(path)
-            _CONN = connect_private(checked, timeout=10, check_same_thread=False)
-            _CONN_PATH = checked
-            _CONN.row_factory = sqlite3.Row
+            conn = connect_private(checked, timeout=10, check_same_thread=False)
         else:
             if path.absolute() != _CONN_PATH:
                 raise PermissionError("Feche o banco atual antes de selecionar outro caminho.")
             prepare_sqlite_path(path, create=False)
-        conn = _CONN
-        conn.executescript(_SCHEMA)
-        current = conn.execute(
-            "SELECT value FROM meta WHERE key='schema_version'"
-        ).fetchone()
-        if current is None:
+            conn = _CONN
+
+        try:
+            if opening:
+                conn.row_factory = sqlite3.Row
+            conn.executescript(_SCHEMA)
+            current = conn.execute(
+                "SELECT value FROM meta WHERE key='schema_version'"
+            ).fetchone()
+            if current is None:
+                conn.execute(
+                    "INSERT INTO meta(key,value) VALUES('schema_version',?)",
+                    (str(SCHEMA_VERSION),),
+                )
+            elif int(current["value"]) < SCHEMA_VERSION:
+                # Mantemos migrações incrementais aqui para futuras versões.
+                conn.execute(
+                    "UPDATE meta SET value=? WHERE key='schema_version'",
+                    (str(SCHEMA_VERSION),),
+                )
             conn.execute(
-                "INSERT INTO meta(key,value) VALUES('schema_version',?)",
-                (str(SCHEMA_VERSION),),
+                "INSERT OR REPLACE INTO meta(key,value) VALUES('last_startup',?)",
+                (str(int(time.time())),),
             )
-        elif int(current["value"]) < SCHEMA_VERSION:
-            # Mantemos migrações incrementais aqui para futuras versões.
-            conn.execute(
-                "UPDATE meta SET value=? WHERE key='schema_version'",
-                (str(SCHEMA_VERSION),),
-            )
-        conn.execute(
-            "INSERT OR REPLACE INTO meta(key,value) VALUES('last_startup',?)",
-            (str(int(time.time())),),
-        )
-        conn.commit()
+            conn.commit()
+        except BaseException:
+            if opening:
+                conn.close()
+            raise
+        if opening:
+            _CONN = conn
+            _CONN_PATH = checked
     return path
 
 
