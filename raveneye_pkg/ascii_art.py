@@ -197,10 +197,14 @@ def ascii_books_stack() -> None:
 
 def ascii_main_hall() -> None:
     """Salão Principal: banner de alta visibilidade e leitura rápida."""
-    if shutil.get_terminal_size(fallback=(80, 24)).columns < 72:
-        print(Fore.MAGENTA + "\nRAVENEYE" + Style.RESET_ALL)
-        print(Fore.WHITE + f"v{TOOL_VERSION}" + Style.RESET_ALL)
-        print(Fore.MAGENTA + translate(state.config.get("language"), "MAIN HALL") + Style.RESET_ALL)
+    width = max(1, shutil.get_terminal_size(fallback=(80, 24)).columns)
+    if width < 72:
+        print()
+        for color, label in ((Fore.MAGENTA, "RAVENEYE"),
+                             (Fore.WHITE, f"v{TOOL_VERSION}"),
+                             (Fore.MAGENTA, translate(state.config.get("language"), "MAIN HALL"))):
+            for offset in range(0, len(label), width):
+                print(color + label[offset:offset + width] + Style.RESET_ALL)
         print()
         return
     art = r"""
