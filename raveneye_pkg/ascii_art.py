@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import shutil
 
-from raveneye_pkg.terminal import Fore, Style
+from raveneye_pkg.terminal import Fore, Style, _print_art
 from raveneye_pkg import state
 from raveneye_pkg.constants import TOOL_VERSION
 
@@ -13,19 +13,6 @@ from raveneye_pkg.constants import TOOL_VERSION
 # ==================================================================
 # ASCII ARTS
 # ==================================================================
-def _print_art(color: str, art: str, compact: str, *, min_width: int = 0) -> bool:
-    """Preserve the original art when it fits; otherwise print a compact label."""
-    width = max(1, shutil.get_terminal_size(fallback=(80, 24)).columns)
-    required = max(min_width, max((len(line) for line in art.splitlines()), default=0))
-    if width >= required:
-        print(color + art + Style.RESET_ALL)
-        return True
-    lines = [line[i:i + width] for line in compact.splitlines()
-             for i in range(0, len(line), width)]
-    print(color + "\n" + "\n".join(lines) + Style.RESET_ALL)
-    return False
-
-
 def ascii_raven_eye_logo() -> None:
     """Logo principal RavenEye — olho vermelho."""
     tagline = "          See Beyond the Surface v" + TOOL_VERSION
