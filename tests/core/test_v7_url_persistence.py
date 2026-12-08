@@ -64,7 +64,8 @@ def test_unsafe_url_never_written(settings, field, url, capsys):
     assert settings.read_bytes() == original
     assert not list(settings.parent.glob(".raveneye-config-*"))
     captured = capsys.readouterr()
-    assert "Salvamento bloqueado" in captured.err
+    assert captured.err == ("[WARN] Save blocked: invalid or potentially sensitive proxy/SearXNG URL. "
+                            "Use a URL without credentials; see docs/LOCAL_DATA.md.\n")
     assert "fixture-sensitive" not in captured.err + captured.out
     assert url not in captured.err + captured.out
 
@@ -81,8 +82,11 @@ def test_legacy_url_preserved_even_if_replacement_is_safe(settings, field, capsy
     assert settings.stat().st_ino == before.st_ino
     assert settings.stat().st_mode == before.st_mode
     captured = capsys.readouterr()
-    assert "arquivo preservado" in captured.err
-    assert "salvamento bloqueado" in captured.err
+    assert captured.err == (
+        "[WARN] Invalid or potentially sensitive proxy/SearXNG URL in the old JSON; "
+        "file preserved. Remove the data manually (docs/LOCAL_DATA.md).\n"
+        "[WARN] Old configuration preserved; save blocked. See docs/LOCAL_DATA.md.\n"
+    )
     assert "fixture-sensitive" not in captured.err + captured.out
 
 
