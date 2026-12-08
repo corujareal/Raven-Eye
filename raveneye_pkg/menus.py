@@ -272,12 +272,7 @@ def show_manual(context: str) -> None:
             "31 abre o submenu de chaves e IDs de API; 32 salva.\n"
             "99 manual; 00 voltar.\n"
         ),
-        "api_keys": (
-            "Configure as credenciais e identificadores usados pelas integrações.\n"
-            "Os valores secretos não são exibidos; apenas seu estado configurado.\n"
-            "Chaves inseridas são armazenadas no cofre nativo quando disponível; sem cofre, só na sessão.\n"
-            "9 salva apenas configurações não secretas; 99 abre este manual; 00 volta.\n"
-        ),
+        "api_keys": _t("Configure the credentials and identifiers used by integrations.\nSecret values are not displayed; only their configured status is shown.\nEntered keys are stored in the native vault when available; without a vault, only in the session.\n9 saves only non-secret settings; 99 opens this manual; 00 returns.\n"),
         "logs": _t("Enter the file number to open it; export starts the guided flow;\ndelete <file> moves it to the RavenEye trash after SIM confirmation;\nwatch <file> follows the file. In the viewer: grep, head, tail, less,\nclear, delete, watch and export. 99 opens the manual; 00 returns.\n"),
     }
     if context in extra_manuals:
@@ -285,10 +280,10 @@ def show_manual(context: str) -> None:
             "principal": _t("MAIN MENU"), "hall": "SALÃO PRINCIPAL",
             "google_hacking": "GOOGLE HACKING", "virustotal": "VIRUSTOTAL",
             "nmap": "NMAP", "exports": _t("EXPORT"), "wordlists": "WORDLISTS",
-            "config": "CONFIGURAÇÕES", "api_keys": "CHAVES DE API",
+            "config": "CONFIGURAÇÕES", "api_keys": _t("API KEYS"),
             "logs": _t("LOG VIEWER"),
         }
-        localized = context in {"principal", "exports", "logs"}
+        localized = context in {"principal", "exports", "logs", "api_keys"}
         heading = _t("Manual").upper() if localized else "MANUAL"
         print(Fore.CYAN + f"\n[ {heading} - {manual_titles[context]} ]" + Style.RESET_ALL)
         print(extra_manuals[context])

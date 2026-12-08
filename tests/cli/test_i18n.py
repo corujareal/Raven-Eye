@@ -290,3 +290,45 @@ def test_local_manuals_are_localized(monkeypatch, capsys, tmp_path, language, ti
             assert all(token in rendered for token in ("SIM", "delete", "watch", "export", "grep", "head", "tail", "less", "clear", "99"))
     assert prompts == ["\n" + prompt] * 3
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("language, title, hidden, storage, save", [
+    ("en", "API KEYS", "Secret values are not displayed", "without a vault, only in the session", "9 saves only non-secret settings"),
+    ("pt", "CHAVES DE API", "Os valores secretos não são exibidos", "sem cofre, só na sessão", "9 salva apenas configurações não secretas"),
+    ("es", "CLAVES DE API", "Los valores secretos no se muestran", "sin él, solo en la sesión", "9 guarda únicamente los ajustes no secretos"),
+    ("ru", "КЛЮЧИ API", "Секретные значения не отображаются", "иначе только в текущем сеансе", "9 сохраняет только несекретные настройки"),
+])
+def test_credential_manual_preserves_privacy_guidance(monkeypatch, capsys, tmp_path, language, title, hidden, storage, save):
+    from raveneye_pkg import menus
+
+    monkeypatch.chdir(tmp_path)
+    config = {"language": language}
+    monkeypatch.setattr(menus.state, "config", config)
+    prompts = []
+    def read(message=""):
+        prompts.append(message)
+        return ""
+    monkeypatch.setattr("builtins.input", read)
+    menus.show_manual("api_keys")
+    output = capsys.readouterr().out
+    assert title in output
+    assert hidden in output
+    assert storage in output
+    assert save in output
+    assert "99" in output and "00" in output
+    assert prompts == ["\n" + i18n.translate(language, "Press Enter to continue...")]
+    assert config == {"language": language}
+    assert not list(tmp_path.iterdir())
+
+
+def test_catalog_excludes_terminal_controls_except_newlines():
+    forbidden = (
+        set(range(0x20)) - {0x0A}
+        | set(range(0x7F, 0xA0))
+        | {0x061C, 0x200E, 0x200F}
+        | set(range(0x202A, 0x202F))
+        | set(range(0x2066, 0x206A))
+    )
+    for key, row in i18n.CATALOG.items():
+        for value in (key, *row):
+            assert not any(ord(character) in forbidden for character in value), key
