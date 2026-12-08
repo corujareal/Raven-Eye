@@ -94,3 +94,65 @@ def test_main_menu_localized(monkeypatch, capsys, language, label):
         menus.menu_principal()
     assert exc.value.code == 0
     assert "00. " + label in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("language, hall, logs, report, back", [
+    ("en", "MAIN HALL", "LOG READER", "EXPORT REPORT", "BACK"),
+    ("pt", "SALÃO PRINCIPAL", "LEITURA DE LOGS", "EXPORTAR RELATÓRIO", "VOLTAR"),
+    ("es", "SALA PRINCIPAL", "LECTOR DE REGISTROS", "EXPORTAR INFORME", "VOLVER"),
+    ("ru", "ГЛАВНОЕ МЕНЮ", "ПРОСМОТР ЖУРНАЛОВ", "ЭКСПОРТ ОТЧЁТА", "НАЗАД"),
+])
+def test_local_navigation_labels_and_dispatch(monkeypatch, capsys, tmp_path, language, hall, logs, report, back):
+    from raveneye_pkg import menus
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(menus.state, "config", {"language": language, "log_file": ""})
+    monkeypatch.setattr(menus, "_clear_screen", lambda: None)
+    monkeypatch.setattr(menus, "ascii_main_hall", lambda: None)
+    monkeypatch.setattr(menus, "ascii_book", lambda: None)
+    monkeypatch.setattr(menus, "_find_report_files", lambda _: [])
+    monkeypatch.setattr(menus, "_list_exportable_reports", lambda: [])
+    choices = iter(["6", "export", "00", "00", "00"])
+    monkeypatch.setattr("builtins.input", lambda _prompt="": next(choices))
+
+    menus._menu_sala_principal()
+    rendered = capsys.readouterr().out
+    assert hall in rendered
+    assert logs in rendered
+    assert report in rendered
+    assert "00. " + back in rendered
+    assert "delete <" in rendered and "watch <" in rendered
+    assert "99 - " + i18n.translate(language, "Manual") in rendered
+
+
+@pytest.mark.parametrize("language", ["en", "pt", "es", "ru"])
+@pytest.mark.parametrize("confirmation", ["SIM", "sim", "YES", "ДА"])
+def test_export_confirmation_token_unchanged(monkeypatch, capsys, tmp_path, language, confirmation):
+    from raveneye_pkg import menus
+
+    source = tmp_path / "fixture.txt"
+    source.write_text("fixture", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(menus.state, "config", {"language": language})
+    monkeypatch.setattr(menus, "_clear_screen", lambda: None)
+    calls = []
+    def export(src, dst, fmt):
+        calls.append((src, dst, fmt))
+        return dst
+    monkeypatch.setattr(menus, "_export_report_file", export)
+    answers = iter(["1", "1", "", confirmation, ""])
+    prompts = []
+    def read(prompt=""):
+        prompts.append(prompt)
+        return next(answers)
+    monkeypatch.setattr("builtins.input", read)
+    menus._export_report_submenu(str(source))
+    rendered = capsys.readouterr().out
+    assert any("'SIM'" in prompt for prompt in prompts)
+    if confirmation == "SIM":
+        assert calls == [(str(source), "fixture_export.csv", "csv")]
+        assert i18n.translate(language, "Exported successfully: {path}").format(path="fixture_export.csv") in rendered
+    else:
+        assert calls == []
+        assert i18n.translate(language, "Export cancelled.") in rendered
+    assert source.read_text(encoding="utf-8") == "fixture"

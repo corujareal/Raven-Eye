@@ -24,6 +24,7 @@ def test_offensive_login_choice_opens_governed_bruteforce_menu(monkeypatch):
 
 
 def test_main_hall_has_stable_numbering_and_00_is_the_only_back_choice(monkeypatch, capsys):
+    monkeypatch.setattr(menus.state, "config", {"language": "pt"})
     opened = []
     answers = iter(["8", "9", "00"])
     monkeypatch.setattr(menus, "_clear_screen", lambda: None)
@@ -337,6 +338,7 @@ def test_main_menu_uses_00_as_its_only_exit_number(monkeypatch, capsys):
 
 
 def test_export_submenu_without_reports_offers_00_back_choice(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(menus.state, "config", {"language": "pt"})
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("builtins.input", lambda _prompt="": "00")
 

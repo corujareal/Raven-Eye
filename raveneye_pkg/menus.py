@@ -489,19 +489,19 @@ def _export_report_submenu(source: str | None = None) -> None:
     Mantem a operacao longe do prompt de comando para reduzir ambiguidades.
     """
     _clear_screen()
-    print(Fore.MAGENTA + "\n<===== EXPORTAR RELATÓRIO =====>" + Style.RESET_ALL)
+    print(Fore.MAGENTA + "\n<===== " + _t("EXPORT REPORT") + " =====>" + Style.RESET_ALL)
 
     reports = [source] if source else _list_exportable_reports()
     if not reports:
-        print(Fore.YELLOW + "\nNenhum arquivo de relatório encontrado." + Style.RESET_ALL)
-        print("\n  99 - Manual")
-        print("  00 - Voltar")
-        choice = input("\nEscolha: ").strip()
+        print(Fore.YELLOW + "\n" + _t("No report files found.") + Style.RESET_ALL)
+        print("\n  99 - " + _t("Manual"))
+        print("  00 - " + _t("Back"))
+        choice = input("\n" + _t("Choose: ")).strip()
         if choice == "99":
             show_manual("exports")
         return
 
-    print(Fore.WHITE + "\nSelecione o arquivo que será exportado:\n" + Style.RESET_ALL)
+    print(Fore.WHITE + "\n" + _t("Select the file to export:") + "\n" + Style.RESET_ALL)
     for idx, report in enumerate(reports, 1):
         try:
             size = Path(report).stat().st_size
@@ -509,32 +509,32 @@ def _export_report_submenu(source: str | None = None) -> None:
         except OSError:
             size_str = "?"
         print(f"  {idx} - {report} [{size_str}]")
-    print("\n  99 - Manual")
-    print("  00 - Voltar")
+    print("\n  99 - " + _t("Manual"))
+    print("  00 - " + _t("Back"))
 
-    choice = input("\nArquivo: ").strip()
+    choice = input("\n" + _t("File: ")).strip()
     if choice == "00":
         return
     if choice == "99":
         show_manual("exports")
         return
     if not choice.isdigit() or not (1 <= int(choice) <= len(reports)):
-        print(Fore.RED + "[!] Arquivo inválido." + Style.RESET_ALL)
-        input("Pressione Enter para continuar...")
+        print(Fore.RED + "[!] " + _t("Invalid file.") + Style.RESET_ALL)
+        input(_t("Press Enter to continue..."))
         return
 
     selected = Path(reports[int(choice) - 1])
     _clear_screen()
-    print(Fore.MAGENTA + "\n<===== EXPORTAR RELATÓRIO =====>" + Style.RESET_ALL)
-    print(Fore.WHITE + f"\nArquivo selecionado: {selected}" + Style.RESET_ALL)
-    print("\nSelecione o formato de exportação:\n")
+    print(Fore.MAGENTA + "\n<===== " + _t("EXPORT REPORT") + " =====>" + Style.RESET_ALL)
+    print(Fore.WHITE + "\n" + _t("Selected file: {path}").format(path=selected) + Style.RESET_ALL)
+    print("\n" + _t("Select the export format:") + "\n")
     print("  1 - CSV   (.csv)")
     print("  2 - JSONL (.jsonl)")
     print("  3 - PDF   (.pdf)")
-    print("\n  99 - Manual")
-    print("  00 - Voltar")
+    print("\n  99 - " + _t("Manual"))
+    print("  00 - " + _t("Back"))
 
-    fmt_choice = input("\nFormato: ").strip()
+    fmt_choice = input("\n" + _t("Format: ")).strip()
     formats = {"1": ("csv", ".csv"), "2": ("jsonl", ".jsonl"), "3": ("pdf", ".pdf")}
     if fmt_choice == "00":
         return
@@ -542,40 +542,40 @@ def _export_report_submenu(source: str | None = None) -> None:
         show_manual("exports")
         return
     if fmt_choice not in formats:
-        print(Fore.RED + "[!] Formato inválido." + Style.RESET_ALL)
-        input("Pressione Enter para continuar...")
+        print(Fore.RED + "[!] " + _t("Invalid format.") + Style.RESET_ALL)
+        input(_t("Press Enter to continue..."))
         return
 
     fmt, suffix = formats[fmt_choice]
     _clear_screen()
-    print(Fore.MAGENTA + "\n<===== CONFIRMAR EXPORTAÇÃO =====>" + Style.RESET_ALL)
-    print(f"\nArquivo de origem : {selected}")
-    print(f"Formato escolhido : {fmt.upper()}")
+    print(Fore.MAGENTA + "\n<===== " + _t("CONFIRM EXPORT") + " =====>" + Style.RESET_ALL)
+    print("\n" + _t("Source file : {path}").format(path=selected))
+    print(_t("Selected format : {format}").format(format=fmt.upper()))
     default_name = selected.stem + "_export" + suffix
-    output_name = input(f"Arquivo de destino [{default_name}]: ").strip() or default_name
+    output_name = input(_t("Destination file [{name}]: ").format(name=default_name)).strip() or default_name
     output = Path(output_name)
     if output.suffix.lower() != suffix:
         output = output.with_suffix(suffix)
 
-    print("\nResumo:")
-    print(f"  Origem : {selected}")
-    print(f"  Saída  : {output}")
-    confirm = input("\nDigite 'SIM' para confirmar: ").strip()
+    print("\n" + _t("Summary:"))
+    print("  " + _t("Source : {path}").format(path=selected))
+    print("  " + _t("Output : {path}").format(path=output))
+    confirm = input("\n" + _t("Type 'SIM' to confirm: ")).strip()
     if confirm != "SIM":
-        print(Fore.YELLOW + "[!] Exportação cancelada." + Style.RESET_ALL)
-        input("Pressione Enter para continuar...")
+        print(Fore.YELLOW + "[!] " + _t("Export cancelled.") + Style.RESET_ALL)
+        input(_t("Press Enter to continue..."))
         return
 
     try:
         # O exportador aceita logs JSONL. Para relatorios nao-JSONL, PDF/CSV/JSONL
         # sao derivados do conteudo textual sem executar comandos externos.
         dest = _export_report_file(str(selected), str(output), fmt)
-        print(Fore.GREEN + f"\n[+] Exportado com sucesso: {dest}" + Style.RESET_ALL)
+        print(Fore.GREEN + "\n[+] " + _t("Exported successfully: {path}").format(path=dest) + Style.RESET_ALL)
         if fmt == "pdf":
-            print(Fore.WHITE + "    Validacao PDF: assinatura %PDF confirmada." + Style.RESET_ALL)
+            print(Fore.WHITE + "    " + _t("PDF validation: %PDF signature confirmed.") + Style.RESET_ALL)
     except Exception as exc:
-        print(Fore.RED + f"\n[!] Falha na exportação ({type(exc).__name__})." + Style.RESET_ALL)
-    input("\nPressione Enter para voltar...")
+        print(Fore.RED + "\n[!] " + _t("Export failed ({error}).").format(error=type(exc).__name__) + Style.RESET_ALL)
+    input("\n" + _t("Press Enter to return..."))
 
 
 def menu_logs() -> None:
@@ -584,7 +584,7 @@ def menu_logs() -> None:
     ascii_book()
 
     while True:
-        search_dir = f"{Path.cwd()} (e reports/ recursivamente)"
+        search_dir = f"{Path.cwd()} " + _t("(and reports/ recursively)")
         txt_todos = _find_report_files("RavenEye_*.txt")
         txt_dorks = _find_report_files("RavenEye_dorks_*.txt")
         txt_nmap = _find_report_files("RavenEye_nmap_*.txt")
@@ -606,23 +606,23 @@ def menu_logs() -> None:
         txt_audit = sorted(glob.glob("raveneye_audit_log.txt"))
 
         all_categorized = [
-            ("<==== RELATÓRIO PRINCIPAL (TXT) ====>", txt_completos),
+            ("<==== " + _t("MAIN REPORT (TXT)") + " ====>", txt_completos),
             ("<==== GOOGLE HACKING — Dorks ====>", txt_dorks),
-            ("<==== NMAP — Portas e CVEs ====>", txt_nmap),
-            ("<==== CSV — Achados ====>", txt_csv),
+            ("<==== " + _t("NMAP — Ports and CVEs") + " ====>", txt_nmap),
+            ("<==== " + _t("CSV — Findings") + " ====>", txt_csv),
             ("<==== MARKDOWN ====>", txt_markdown),
             ("<==== VIRUSTOTAL (standalone) ====>", txt_vt),
-            ("<==== SUBDOMÍNIOS (força bruta DNS) ====>", txt_subs),
-            ("<==== WORDLIST — URLs crawladas ====>", txt_wordlist),
+            ("<==== " + _t("SUBDOMAINS (DNS brute force)") + " ====>", txt_subs),
+            ("<==== " + _t("WORDLIST — Crawled URLs") + " ====>", txt_wordlist),
             ("<==== ENDPOINTS ====>", txt_endpoints),
-            ("<==== EVENTOS DO SCAN — JSONL ====>", txt_events),
-            ("<==== LOG ESTRUTURADO (raveneye.log) ====>", txt_structured_log),
-            ("<==== AUDITORIA — autorizações confirmadas ====>", txt_audit),
+            ("<==== " + _t("SCAN EVENTS — JSONL") + " ====>", txt_events),
+            ("<==== " + _t("STRUCTURED LOG (raveneye.log)") + " ====>", txt_structured_log),
+            ("<==== " + _t("AUDIT — confirmed authorizations") + " ====>", txt_audit),
         ]
 
         all_files: list[str] = []
-        print(Fore.CYAN + "\n[ LEITOR DE LOGS ]" + Style.RESET_ALL)
-        print(Fore.WHITE + f"  Buscando em: {search_dir}" + Style.RESET_ALL)
+        print(Fore.CYAN + "\n[ " + _t("LOG READER") + " ]" + Style.RESET_ALL)
+        print(Fore.WHITE + "  " + _t("Searching in: {path}").format(path=search_dir) + Style.RESET_ALL)
         file_idx = 1
         for cat_name, files in all_categorized:
             print(Fore.YELLOW + f"\n{cat_name}" + Style.RESET_ALL)
@@ -637,12 +637,12 @@ def menu_logs() -> None:
                     all_files.append(f)
                     file_idx += 1
             else:
-                print(Fore.WHITE + "    (nenhum arquivo encontrado)" + Style.RESET_ALL)
+                print(Fore.WHITE + "    " + _t("(no files found)") + Style.RESET_ALL)
 
-        print(Fore.WHITE + "\n  export  - exportação guiada (arquivo -> formato -> destino)" + Style.RESET_ALL)
-        print(Fore.WHITE + "  delete <arquivo> | watch <arquivo>" + Style.RESET_ALL)
-        print(Fore.WHITE + "  99 - Manual" + Style.RESET_ALL)
-        print(Fore.WHITE + "  00 - Sair" + Style.RESET_ALL)
+        print(Fore.WHITE + "\n  export  - " + _t("guided export (file -> format -> destination)") + Style.RESET_ALL)
+        print(Fore.WHITE + "  delete <" + _t("file") + "> | watch <" + _t("file") + ">" + Style.RESET_ALL)
+        print(Fore.WHITE + "  99 - " + _t("Manual") + Style.RESET_ALL)
+        print(Fore.WHITE + "  00 - " + _t("Exit") + Style.RESET_ALL)
         choice = input("> ").strip()
 
         if choice == "00":
@@ -661,49 +661,49 @@ def menu_logs() -> None:
         argument = parts[1] if len(parts) > 1 else ""
         if command == "delete":
             if not argument.strip():
-                print("Uso: delete <arquivo>; caminhos com espaços podem ser informados entre aspas.")
+                print(_t("Usage: {command} <file>; paths with spaces may be quoted.").format(command="delete"))
                 continue
             try:
                 target_name = _parse_log_path_argument(argument)
             except ValueError:
-                print("Caminho inválido. Confira as aspas e tente novamente.")
+                print(_t("Invalid path. Check quotes and try again."))
                 continue
             target = Path(target_name)
-            print(Fore.YELLOW + f"\n[!] O arquivo sera movido para .raveneye_trash/: {target}" + Style.RESET_ALL)
-            confirm = input("Digite 'SIM' para confirmar: ").strip()
+            print(Fore.YELLOW + "\n[!] " + _t("The file will be moved to .raveneye_trash/: {path}").format(path=target) + Style.RESET_ALL)
+            confirm = input(_t("Type 'SIM' to confirm: ")).strip()
             try:
                 dest = _safe_delete_log(str(target), confirmation=confirm)
-                print(Fore.GREEN + f"[+] Movido para: {dest}" + Style.RESET_ALL)
+                print(Fore.GREEN + "[+] " + _t("Moved to: {path}").format(path=dest) + Style.RESET_ALL)
             except Exception as exc:
-                print(Fore.RED + f"[!] Falha ao mover arquivo ({type(exc).__name__})." + Style.RESET_ALL)
+                print(Fore.RED + "[!] " + _t("Failed to move file ({error}).").format(error=type(exc).__name__) + Style.RESET_ALL)
             continue
         if command == "watch":
             if not argument.strip():
-                print("Uso: watch <arquivo>; caminhos com espaços podem ser informados entre aspas.")
+                print(_t("Usage: {command} <file>; paths with spaces may be quoted.").format(command="watch"))
                 continue
             try:
                 target_name = _parse_log_path_argument(argument)
             except ValueError:
-                print("Caminho inválido. Confira as aspas e tente novamente.")
+                print(_t("Invalid path. Check quotes and try again."))
                 continue
             target = Path(target_name)
             if not target.is_file():
-                print(Fore.RED + "[!] Arquivo de log não encontrado." + Style.RESET_ALL)
+                print(Fore.RED + "[!] " + _t("Log file not found.") + Style.RESET_ALL)
                 continue
-            print(Fore.CYAN + "[WATCH] Ctrl+C para parar." + Style.RESET_ALL)
+            print(Fore.CYAN + "[WATCH] " + _t("Ctrl+C to stop.") + Style.RESET_ALL)
             try:
                 asyncio.run(_watch_log(str(target)))
             except KeyboardInterrupt:
-                print(Fore.YELLOW + "\n[WATCH] encerrado." + Style.RESET_ALL)
+                print(Fore.YELLOW + "\n[WATCH] " + _t("stopped.") + Style.RESET_ALL)
             continue
         if choice.isdigit():
             idx = int(choice) - 1
             if 0 <= idx < len(all_files):
                 _log_file_viewer(all_files[idx])
             else:
-                print(Fore.RED + f"Número fora do intervalo (1–{len(all_files)})." + Style.RESET_ALL)
+                print(Fore.RED + _t("Number out of range (1–{count}).").format(count=len(all_files)) + Style.RESET_ALL)
         else:
-            print("Digite o número do arquivo, export, 99 para o manual ou 00 para sair.")
+            print(_t("Enter the file number, export, 99 for the manual or 00 to exit."))
 
 
 def _parse_log_path_argument(raw: str) -> str:
@@ -1953,23 +1953,16 @@ def _menu_sala_principal() -> None:
     ascii_main_hall()
     while True:
         print(Fore.MAGENTA + "\n  ============================" + Style.RESET_ALL)
-        print(Fore.MAGENTA + "       SALÃO PRINCIPAL" + Style.RESET_ALL)
+        print(Fore.MAGENTA + "       " + _t("MAIN HALL") + Style.RESET_ALL)
         print(Fore.MAGENTA + "  ============================" + Style.RESET_ALL)
 
-        print(Fore.CYAN + """
-  1. WEB CRAWLER MAPEAMENTO
-  2. WEB CRAWLER OFENSIVO
-  3. FORÇA BRUTA
-  4. NMAP
-  5. NUKE
-  6. LEITURA DE LOGS
-  7. VIRUSTOTAL
-  8. GOOGLE HACKING
+        print(Fore.CYAN + ("\n  1. " + _t("WEB CRAWLER MAPPING")
+              + "\n  2. " + _t("OFFENSIVE WEB CRAWLER")
+              + "\n  3. " + _t("BRUTE FORCE")
+              + "\n  4. NMAP\n  5. NUKE\n  6. " + _t("LOG READER")
+              + "\n  7. VIRUSTOTAL\n  8. GOOGLE HACKING\n\n  00. " + _t("BACK") + "\n") + Style.RESET_ALL)
 
-  00. VOLTAR
-""" + Style.RESET_ALL)
-
-        sub = input("Escolha: ").strip()
+        sub = input(_t("Choose: ")).strip()
 
         if sub == "00":
             break
@@ -1993,7 +1986,7 @@ def _menu_sala_principal() -> None:
         elif sub == "6":
             menu_logs()
         else:
-            print("Opção inválida")
+            print(_t("Invalid option."))
 
 
 def menu_virustotal() -> None:

@@ -7,6 +7,7 @@ import shutil
 
 from raveneye_pkg.terminal import Fore, Style, _print_art
 from raveneye_pkg import state
+from raveneye_pkg.i18n import translate
 from raveneye_pkg.constants import TOOL_VERSION
 
 
@@ -175,7 +176,7 @@ def ascii_book() -> None:
     |               |
     |_______________|
     |_______________|
-    """, "LEITURA DE LOGS")
+    """, translate(state.config.get("language"), "LOG READER"))
 
 
 def ascii_books_stack() -> None:
@@ -199,7 +200,7 @@ def ascii_main_hall() -> None:
     if shutil.get_terminal_size(fallback=(80, 24)).columns < 72:
         print(Fore.MAGENTA + "\nRAVENEYE" + Style.RESET_ALL)
         print(Fore.WHITE + f"v{TOOL_VERSION}" + Style.RESET_ALL)
-        print(Fore.MAGENTA + "SALAO PRINCIPAL" + Style.RESET_ALL)
+        print(Fore.MAGENTA + translate(state.config.get("language"), "MAIN HALL") + Style.RESET_ALL)
         print()
         return
     art = r"""
@@ -223,7 +224,7 @@ def ascii_main_hall() -> None:
                      else line[1:-1].ljust(70)) + "║"
              if line.startswith("║") else line for line in lines]
     print(Fore.MAGENTA + "\n" + "\n".join(lines) + Style.RESET_ALL)
-    print(Fore.MAGENTA + "                 SALAO PRINCIPAL" + Style.RESET_ALL)
+    print(Fore.MAGENTA + "                 " + translate(state.config.get("language"), "MAIN HALL") + Style.RESET_ALL)
     print()
 
 def ascii_anarchy() -> None:

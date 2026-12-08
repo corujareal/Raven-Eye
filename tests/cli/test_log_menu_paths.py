@@ -33,7 +33,7 @@ def test_menu_logs_lists_per_scan_event_jsonl(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(menus, "_clear_screen", lambda: None)
     monkeypatch.setattr(menus, "ascii_book", lambda: None)
-    monkeypatch.setattr(menus.state, "config", {"log_file": ""})
+    monkeypatch.setattr(menus.state, "config", {"log_file": "", "language": "pt"})
     monkeypatch.setattr("builtins.input", lambda _prompt="": "00")
 
     menus.menu_logs()
