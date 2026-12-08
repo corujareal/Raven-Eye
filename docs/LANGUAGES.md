@@ -47,3 +47,36 @@ Local logging settings (18 and 19) now retain their previous preferences when op
 After explicit log disable or a failed initial log setup with no existing handler, the legacy logger uses a no-output handler to prevent implicit stderr fallback. Explicit configuration warnings and normal console output remain unchanged. Successful reconfiguration replaces this handler with the private file handler. This does not change other loggers or guarantee privacy before logger setup.
 
 The translation-reference portability guard also checks the explicit private-log setup warning in `_setup_logger`. The synthetic rejected-destination test checks its exact text in four languages and English fallback for missing/invalid preferences. No changes to file handling, diagnostic visibility, or logging policy are made by this localization change.
+
+
+## Localization acceptance inventory
+
+Source inspection at [12c2635](https://github.com/corujareal/Raven-Eye/commit/12c2635195129f170006f059305094ea2ec74980) (2026-12-08). This inventory is bounded to the listed surfaces; it is not an exhaustive extraction of every user-visible string or a linguistic review. "Covered" means an existing localization path is documented and present in source, not that every displayed message has been certified.
+
+| Surface | Source | Observed coverage | Remaining acceptance |
+| --- | --- | --- | --- |
+| Main menu and main hall | `raveneye_pkg/menus.py` | Covered | Review wording in all four languages |
+| General settings | `raveneye_pkg/menus.py` | Partial: translated display and selected prompts; some validation and editing messages remain Portuguese | Review remaining local settings messages |
+| Language selector | `raveneye_pkg/i18n.py` | Covered | Review choices, cancellation and saved preference |
+| Log viewer and guided export | `raveneye_pkg/menus.py`, `raveneye/cli/log_viewer.py` | Covered interface; existing log and report content intentionally unchanged | Review local navigation and error wording |
+| Credential settings | `raveneye_pkg/menus.py` | Covered menu; lower-level warnings may remain Portuguese | Review generic storage warnings without exposing credential values |
+| Configuration loading and saving | `raveneye_pkg/config_io.py` | Partial: corruption, invalid-type and save-failure warnings still contain Portuguese text | Preserve explicit safety warnings and avoid exposing rejected values |
+| Local Doctor | `raveneye_pkg/doctor.py` | Covered text renderer; machine-readable output unchanged | Review four languages and fallback |
+| Termux diagnostic | `scripts/termux_smoke.py` | Partial: localized report, English argument-parser help | Document independent language selection and output boundaries |
+| Local log setup | `raveneye_pkg/state.py` | Covered explicit setup-failure warning | Verify language fallback and unchanged warning visibility |
+| CLI help | `raveneye/cli/main.py` | Partial: Portuguese help strings remain | Review local maintenance help |
+| Installer, launcher, uninstaller | `installer/install.sh`, `installer/raven`, `installer/uninstall.sh` | Portuguese diagnostics remain | Review safety messages in an independent installer-language scope |
+| Context manuals | `raveneye_pkg/menus.py` | Partial: principal, export, logs, API settings and general settings covered; other contexts retain legacy text | Document remaining contexts |
+| Credits | `raveneye_pkg/credits.py` | Integrity warnings remain Portuguese | Preserve official credits and integrity enforcement |
+| Legacy module interfaces | `raveneye_pkg/menus.py` and legacy modules | Not comprehensively localized | Record limitation; no functional changes in this inventory |
+
+### Acceptance checklist
+
+- [ ] Confirm the current language and English fallback in each covered local interface.
+- [ ] Review translation quality and consistent terminology in EN/PT/ES/RU, including narrow terminal layouts.
+- [ ] Confirm explicit safety warnings remain visible and do not print secrets or rejected input.
+- [ ] Preserve numeric choices, command tokens, machine-readable keys, official credits and existing authorization requirements.
+- [ ] Record any deferred surfaces explicitly and obtain maintainer approval of the release scope.
+- [ ] Verify regression and native smoke on the exact final candidate SHA.
+
+No row above claims native installation acceptance, full language support or new functionality. Language acceptance and real platform acceptance are distinct release gates.
