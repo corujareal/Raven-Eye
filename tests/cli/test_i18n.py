@@ -492,3 +492,34 @@ def test_general_settings_inputs_preserve_bounds_and_localize(monkeypatch, capsy
     assert warnings == [(2, warning)]
     assert "synthetic-invalid" not in output and "synthetic-invalid" not in str(warnings)
     assert config == dict(DEFAULT_CONFIG, language=language, max_pages=999, delay=0.5, user_agent="default", max_depth=10)
+
+
+@pytest.mark.parametrize("language, warning", [
+    ("en", "invalid input"),
+    ("pt", "entrada inválida"),
+    ("es", "entrada no válida"),
+    ("ru", "недопустимый ввод"),
+])
+def test_local_report_and_verbosity_invalid_input_is_private(monkeypatch, capsys, language, warning):
+    from raveneye_pkg import menus
+    from raveneye_pkg.constants import DEFAULT_CONFIG
+
+    config = dict(DEFAULT_CONFIG, language=language, report_link_limit=20, verbose=1)
+    monkeypatch.setattr(menus.state, "config", config)
+    monkeypatch.setattr(menus.state, "VERBOSE_LEVEL", 1)
+    monkeypatch.setattr(menus, "_clear_screen", lambda: None)
+    monkeypatch.setattr(menus, "_configured_subdomain_wordlist_label", lambda: "fixture")
+    monkeypatch.setattr(menus, "set_verbose", lambda value: pytest.fail("invalid input must not change verbosity"))
+    messages = []
+    monkeypatch.setattr(menus, "vprint", lambda level, message: messages.append((level, message)))
+    answers = iter(["6", "SYNTHETIC_PRIVATE_INPUT", "7", "SYNTHETIC_PRIVATE_INPUT", "00"])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+    menus.menu_config()
+    assert messages == [
+        (2, f"[WARN] config op6: {warning} (ValueError)"),
+        (2, f"[WARN] config op7: {warning} (ValueError)"),
+    ]
+    assert "SYNTHETIC_PRIVATE_INPUT" not in capsys.readouterr().out
+    assert "SYNTHETIC_PRIVATE_INPUT" not in str(messages)
+    assert config == dict(DEFAULT_CONFIG, language=language, report_link_limit=20, verbose=1)
+    assert menus.state.VERBOSE_LEVEL == 1

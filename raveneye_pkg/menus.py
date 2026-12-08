@@ -1040,7 +1040,7 @@ def menu_config() -> None:
                 if v >= 1:
                     state.config["report_link_limit"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op6: entrada inválida ({type(e).__name__})")
+                vprint(2, _t("[WARN] config op{option}: invalid input ({error})").format(option="6", error=type(e).__name__))
         elif op == "7":
             try:
                 v = int(input(_t("Verbosity level (0-3): ")))
@@ -1049,7 +1049,7 @@ def menu_config() -> None:
                     set_verbose(v)
                     state.config["verbose"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op7: entrada inválida ({type(e).__name__})")
+                vprint(2, _t("[WARN] config op{option}: invalid input ({error})").format(option="7", error=type(e).__name__))
         elif op == "9":
             try:
                 v = int(input("Profundidade NUKE (5-20): "))
