@@ -448,3 +448,22 @@ def test_virustotal_missing_key_points_to_dedicated_api_submenu(monkeypatch, cap
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
     menus.menu_virustotal()
     assert "Configurações > 31 > 2" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("width", [20, 32, 40, 71, 72, 80, 120])
+def test_main_hall_banner_adapts_to_width_and_version(monkeypatch, capsys, width):
+    import os
+    from raveneye_pkg import ascii_art
+
+    monkeypatch.setattr(ascii_art.shutil, "get_terminal_size",
+                        lambda **_kwargs: os.terminal_size((width, 24)))
+    monkeypatch.setattr(ascii_art, "TOOL_VERSION", "7.0.0-test")
+    ascii_art.ascii_main_hall()
+    rendered = re.sub(r"\x1b\[[0-9;]*m", "", capsys.readouterr().out)
+    lines = rendered.splitlines()
+    assert all(len(line) <= width for line in lines)
+    assert "v7.0.0-test" in rendered
+    assert "SALAO PRINCIPAL" in rendered
+    assert ("██████╗" in rendered) == (width >= 72)
+    if width >= 72:
+        assert all(len(line) == 72 for line in lines if line.startswith(("║", "╔", "╚")))

@@ -3,6 +3,8 @@ from __future__ import annotations
 """Todas as artes ASCII exibidas nos menus."""
 
 
+import shutil
+
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
 from raveneye_pkg.constants import TOOL_VERSION
@@ -193,7 +195,13 @@ def ascii_books_stack() -> None:
 
 def ascii_main_hall() -> None:
     """Salão Principal: banner de alta visibilidade e leitura rápida."""
-    print(Fore.MAGENTA + r"""
+    if shutil.get_terminal_size(fallback=(80, 24)).columns < 72:
+        print(Fore.MAGENTA + "\nRAVENEYE" + Style.RESET_ALL)
+        print(Fore.WHITE + f"v{TOOL_VERSION}" + Style.RESET_ALL)
+        print(Fore.MAGENTA + "SALAO PRINCIPAL" + Style.RESET_ALL)
+        print()
+        return
+    art = r"""
 ╔══════════════════════════════════════════════════════════════════════╗
 ║                                                                      ║
 ║              ██████╗  █████╗ ██╗   ██╗███████╗███╗   ██╗            ║
@@ -204,11 +212,16 @@ def ascii_main_hall() -> None:
 ║              ╚═╝  ╚═╝╚═╝  ╚═╝  ╚═══╝  ╚══════╝╚═╝  ╚═══╝            ║
 ║                                                                      ║
 ║                         R A V E N E Y E                              ║
-║                           v6.6.6                                     ║
+║{version}║
 ║                     SEE BEYOND THE SURFACE                           ║
 ║                                                                      ║
 ╚══════════════════════════════════════════════════════════════════════╝
-    """ + Style.RESET_ALL)
+    """
+    lines = art.strip().splitlines()
+    lines = ["║" + (f"v{TOOL_VERSION}".center(70) if line == "║{version}║"
+                     else line[1:-1].ljust(70)) + "║"
+             if line.startswith("║") else line for line in lines]
+    print(Fore.MAGENTA + "\n" + "\n".join(lines) + Style.RESET_ALL)
     print(Fore.MAGENTA + "                 SALAO PRINCIPAL" + Style.RESET_ALL)
     print()
 
