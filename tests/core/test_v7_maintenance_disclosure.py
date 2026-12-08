@@ -105,9 +105,15 @@ def test_migration_traceback_omits_raw_sqlite_error(tmp_path):
     assert MARKER not in shown and "SQLite migration failed" in shown
 
 
-def test_maintenance_config_error_and_url_display(monkeypatch, capsys):
+@pytest.mark.parametrize("language, warning", [
+    ("en", "[WARN] config op1: invalid input (ValueError)"),
+    ("pt", "[WARN] config op1: entrada inválida (ValueError)"),
+    ("es", "[WARN] config op1: entrada no válida (ValueError)"),
+    ("ru", "[WARN] config op1: недопустимый ввод (ValueError)"),
+])
+def test_maintenance_config_error_and_url_display(monkeypatch, capsys, caplog, language, warning):
     from raveneye_pkg.constants import DEFAULT_CONFIG
-    config = dict(DEFAULT_CONFIG, proxy="http://user:" + MARKER + "@fixture.test",
+    config = dict(DEFAULT_CONFIG, language=language, proxy="http://user:" + MARKER + "@fixture.test",
                   searxng_url="http://fixture.test/?token=" + MARKER)
     monkeypatch.setattr(state, "config", config)
     monkeypatch.setattr(menus, "_clear_screen", lambda: None)
@@ -117,4 +123,8 @@ def test_maintenance_config_error_and_url_display(monkeypatch, capsys):
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
     menus.menu_config()
     shown = capsys.readouterr().out
-    assert MARKER not in shown and SAFE in shown and "entrada inválida" in shown
+    assert MARKER not in shown and SAFE in shown
+    assert warning in shown
+    assert MARKER not in caplog.text
+    assert warning in caplog.text
+    assert config["max_pages"] == DEFAULT_CONFIG["max_pages"]
