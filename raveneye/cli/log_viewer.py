@@ -3,6 +3,7 @@ import asyncio, pathlib, shutil, time, json, csv
 import os
 import stat
 from raveneye.core.terminal_safety import strip_terminal_controls
+from raveneye.core.spreadsheet_safety import spreadsheet_cell as _spreadsheet_cell
 from raveneye.core.json_safety import loads as strict_json_loads
 from raveneye.core.private_output import private_output, reject_output_alias, validate_pdf_header
 import warnings
@@ -297,16 +298,6 @@ def safe_delete(path: str, trash: str = '.raveneye_trash', confirmation: str = '
     dst = trash_dir / f'{stamp}_{uuid4().hex}_{src.name}'
     shutil.move(str(src), str(dst))
     return dst
-
-def _spreadsheet_cell(value):
-    """Prevent formula interpretation of untrusted text in CSV viewers."""
-    if isinstance(value, str):
-        stripped = value.lstrip()
-        if (value.startswith(("\t", "\r", "\n")) or
-                stripped.startswith(("=", "+", "-", "@"))):
-            return "'" + value
-    return value
-
 
 EXPORT_FORMATS = {
     "1": ("csv", ".csv"),
