@@ -1137,12 +1137,15 @@ def menu_config() -> None:
 # ==================================================================
         elif op == "26":
             dbp = input(_t("SQLite database path (Enter = default): ")).strip()
-            state.config["database_path"] = dbp or "data/raveneye.db"
+            candidate = dbp or "data/raveneye.db"
             try:
-                path = initialize_database(state.config)
-                print(Fore.GREEN + _t("Database verified: {path}").format(path=path) + Style.RESET_ALL)
+                path = initialize_database(dict(state.config, database_path=candidate))
             except Exception as e:
                 print(Fore.RED + _t("[ERROR]") + " " + _t("Database unavailable ({error}).").format(error=type(e).__name__) + Style.RESET_ALL)
+                print(_t("Previous database setting retained."))
+            else:
+                state.config["database_path"] = candidate
+                print(Fore.GREEN + _t("Database verified: {path}").format(path=path) + Style.RESET_ALL)
         elif op == "27":
             try:
                 v = float(input("Scanner rate limit (0.5-50 req/s): "))

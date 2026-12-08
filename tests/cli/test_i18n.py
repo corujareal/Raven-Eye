@@ -235,13 +235,15 @@ def test_local_settings_prompts_and_error_privacy(monkeypatch, capsys, tmp_path,
     from raveneye_pkg.constants import DEFAULT_CONFIG
 
     monkeypatch.chdir(tmp_path)
-    config = dict(DEFAULT_CONFIG, language=language, log_file="old.log", log_level="WARNING")
+    config = dict(DEFAULT_CONFIG, language=language, log_file="old.log", log_level="WARNING", database_path="previous.db")
     monkeypatch.setattr(menus.state, "config", config)
     monkeypatch.setattr(menus, "_clear_screen", lambda: None)
     monkeypatch.setattr(menus, "_configured_subdomain_wordlist_label", lambda: "fixture")
     calls = []
     monkeypatch.setattr(menus, "_setup_logger", lambda path, level: calls.append((path, level)))
-    def fail(_config):
+    def fail(candidate):
+        assert candidate["database_path"] == "data/raveneye.db"
+        assert config["database_path"] == "previous.db"
         raise OSError("SYNTHETIC_DATABASE_ERROR_DETAIL")
     monkeypatch.setattr(menus, "initialize_database", fail)
     answers = iter(["18", "", "19", "invalid", "19", "INFO", "21", "", "00"])
@@ -258,7 +260,8 @@ def test_local_settings_prompts_and_error_privacy(monkeypatch, capsys, tmp_path,
     assert calls == [("", "WARNING"), ("", "INFO")]
     assert config["log_file"] == ""
     assert config["log_level"] == "INFO"
-    assert config["database_path"] == "data/raveneye.db"
+    assert config["database_path"] == "previous.db"
+    assert i18n.translate(language, "Previous database setting retained.") in output
 
 
 def test_local_database_settings_open_private_fixture(monkeypatch, capsys, tmp_path):
@@ -653,3 +656,33 @@ def test_translation_reference_guard_rejects_missing_function():
 
     with pytest.raises(SystemExit, match="Localization function missing or ambiguous"):
         check_translation_references("pass", "fixture", "_t", 0, {})
+
+
+@pytest.mark.parametrize("language", ["en", "pt", "es", "ru"])
+def test_local_database_settings_retain_open_database_on_rejected_switch(monkeypatch, capsys, tmp_path, language):
+    from raveneye_pkg import database, menus
+    from raveneye_pkg.constants import DEFAULT_CONFIG
+
+    monkeypatch.chdir(tmp_path)
+    original = tmp_path / "private" / "original.db"
+    rejected = tmp_path / "other" / "rejected.db"
+    config = dict(DEFAULT_CONFIG, language=language, database_path=str(original))
+    monkeypatch.setattr(menus.state, "config", config)
+    monkeypatch.setattr(menus, "_clear_screen", lambda: None)
+    monkeypatch.setattr(menus, "_configured_subdomain_wordlist_label", lambda: "fixture")
+    monkeypatch.setattr(database, "_CONN", None)
+    monkeypatch.setattr(database, "_CONN_PATH", None)
+    try:
+        database.initialize(config)
+        answers = iter(["21", str(rejected), "00"])
+        monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
+        menus.menu_config()
+        output = capsys.readouterr().out
+        assert i18n.translate(language, "Previous database setting retained.") in output
+        assert i18n.translate(language, "Database unavailable ({error}).").format(error="PermissionError") in output
+        assert config["database_path"] == str(original)
+        assert str(rejected) not in output
+        assert not rejected.parent.exists()
+        assert database.integrity_check()
+    finally:
+        database.close()

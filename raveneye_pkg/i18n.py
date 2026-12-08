@@ -143,6 +143,7 @@ CATALOG = {
     "Invalid level.": ("Nível inválido.", "Nivel no válido.", "Недопустимый уровень."),
     "SQLite database path (Enter = default): ": ("Caminho do banco SQLite (Enter = padrão): ", "Ruta de la base SQLite (Enter = predeterminada): ", "Путь к базе SQLite (Enter — по умолчанию): "),
     "Database verified: {path}": ("Banco verificado: {path}", "Base de datos verificada: {path}", "База данных проверена: {path}"),
+    "Previous database setting retained.": ("Configuração anterior do banco mantida.", "Se conserva la configuración anterior de la base de datos.", "Предыдущая настройка базы данных сохранена."),
     "Database unavailable ({error}).": ("banco indisponível ({error}).", "Base de datos no disponible ({error}).", "База данных недоступна ({error})."),
     "[ERROR]": ("[ERRO]", "[ERROR]", "[ОШИБКА]"),
     "MAIN MENU": ("MENU PRINCIPAL", "MENÚ PRINCIPAL", "ГЛАВНОЕ МЕНЮ"),
