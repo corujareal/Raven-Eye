@@ -4,6 +4,9 @@ on:
     paths:
       - 'native/**'
       - 'raveneye/core/terminal_safety.py'
+      - 'raveneye/core/json_safety.py'
+      - 'raveneye/core/private_output.py'
+      - 'raveneye/core/spreadsheet_safety.py'
       - 'raveneye/__init__.py'
       - 'raveneye/core/__init__.py'
       - 'scripts/check_native_backend.py'
@@ -12,6 +15,9 @@ on:
     paths:
       - 'native/**'
       - 'raveneye/core/terminal_safety.py'
+      - 'raveneye/core/json_safety.py'
+      - 'raveneye/core/private_output.py'
+      - 'raveneye/core/spreadsheet_safety.py'
       - 'raveneye/__init__.py'
       - 'raveneye/core/__init__.py'
       - 'scripts/check_native_backend.py'

@@ -117,3 +117,22 @@ fallback). It checks identical output before timing, alternates order, and
 records five samples for each of three synthetic workloads. File I/O, report
 parsing and redaction are not included. No credentials or network targets are
 used. Shared runner timings are informational, not release gates.
+
+### Serialization result and production decision
+
+At commit 3493cc8, [security regression CI](https://github.com/corujareal/Raven-Eye/actions/runs/47965500729) reported Python-guard / Rust-adapter time ratios:
+
+| Workload | Python 3.11 | Python 3.12 | Python 3.13 |
+| --- | ---: | ---: | ---: |
+| Short cells | 1.176 | 1.231 | 0.996 |
+| Mixed cells | 1.301 | 1.395 | 1.022 |
+| Long prefixes | 1.026 | 1.062 | 1.043 |
+
+The candidate passed parity checks but does not provide a compelling,
+consistent serialization improvement across the supported interpreters.
+The production Python CSV guard remains unchanged; the native predicate
+is experimental. Do not equate these synthetic timings with end-to-end
+report export or use them to justify mandatory Rust installation.
+Revisit only with representative workloads, actual exported-report timing,
+and native/fallback equivalence on target platforms. No new dependency
+or deployment requirement is introduced.

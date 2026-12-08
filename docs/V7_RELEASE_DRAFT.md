@@ -60,3 +60,28 @@ Rascunho documental apenas. Não é lançamento, convite a testadores, autoriza�
 ### Installer usability correction
 
 A maintainer-reported normal run on EndeavourOS produced uninventoried Python caches and blocked uninstall. The installer/launcher now suppress implicit bytecode generation and accept only conventional cache artifacts associated with inventoried source files; unknown data remains blocked. The source packaging step excludes local runtime directories under installer/, reports inaccessible source paths clearly, and refuses invocation through sudo. No change to network functionality; a DNS failure still requires recovery of the local network. CI at `fe6cf7d` passed all six regression jobs and both audit workflows. The synthetic installer fixtures cover cache removal, refusal of unknown files and links, and preservation of old source/vendor data on pip failure. Native Termux, a real vault lifecycle and actual privileged removal remain unverified. These are limitations of platform acceptance, not evidence of a regression in the Linux CI.
+
+## Atualização das evidências — PR #8, 3493cc8 (8 de dezembro de 2026)
+
+Esta seção complementa a referência histórica acima; não substitui os
+critérios de aceitação da versão final. A [PR #8](https://github.com/corujareal/Raven-Eye/pull/8)
+permanece em rascunho. A versão interna continua 6.6.6.
+
+| Plataforma | Evidência disponível | Aceitação integral |
+| --- | --- | --- |
+| Ubuntu, Python 3.11–3.13 | [Seis jobs de regressão aprovados](https://github.com/corujareal/Raven-Eye/actions/runs/47965500729); suíte completa 3.12: 906 aprovados, 3 skips, 9 avisos | Instalação real, cofre e remoção privilegiada pendentes |
+| Ubuntu, Python 3.14 | [Smoke nativo e fallback aprovados](https://github.com/corujareal/Raven-Eye/actions/runs/47965500683) | Suíte completa e instalação pendentes |
+| macOS, Python 3.13–3.14 | Mesmo smoke nativo e fallback aprovado; ARM64 confirmado na execução anterior | Suíte completa, instalador e cofre pendentes |
+| Debian 13 | Smoke Python isolado em revisão anterior; sem compilação Rust local | Aceitação integral pendente |
+| Arch/EndeavourOS | Relato histórico do mantenedor descrito acima | Aceitação da revisão atual pendente |
+| Termux Android | Fixtures Linux não equivalem a execução Android/Bionic | Aceitação nativa pendente |
+
+[A auditoria de dependências](https://github.com/corujareal/Raven-Eye/actions/runs/47965500747)
+e [a auditoria de histórico de segredos](https://github.com/corujareal/Raven-Eye/actions/runs/47965500815)
+também foram aprovadas nesse SHA; não substituem uma auditoria integral.
+O seletor EN/PT/ES/RU está implementado, mas a localização integral ainda
+não foi concluída (ver [LANGUAGES.md](LANGUAGES.md)). A proteção CSV
+compartilhada permanece Python; o candidato Rust tem equivalência validada,
+mas ganhos de serialização inconsistentes entre versões de Python
+(ver [native/README.md](../native/README.md)). A versão estável, a escolha
+da licença e a aceitação real das plataformas continuam pendentes.
