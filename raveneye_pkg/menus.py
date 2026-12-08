@@ -424,7 +424,7 @@ def show_manual(context: str) -> None:
     }
 
     if context not in ctx_map:
-        print(Fore.CYAN + "\nManual não disponível para este contexto." + Style.RESET_ALL)
+        print(Fore.CYAN + "\n" + _t("Manual unavailable for this context.") + Style.RESET_ALL)
         return
 
     title, content = ctx_map[context]
@@ -1086,7 +1086,7 @@ def menu_config() -> None:
             if mode in ("scan", "interativo"):
                 state.config["google_hacking_mode"] = mode
         elif op == "14":
-            sf = input("Arquivo de escopo (um domínio por linha; Enter para remover): ").strip()
+            sf = input(_t("Scope file (one domain per line; Enter to remove): ")).strip()
             state.config["scope_file"] = sf
         elif op == "15":
             v = input("Ativar JS Render Playwright? (s/N): ").strip().lower()

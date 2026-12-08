@@ -85,3 +85,13 @@ compartilhada permanece Python; o candidato Rust tem equivalência validada,
 mas ganhos de serialização inconsistentes entre versões de Python
 (ver [native/README.md](../native/README.md)). A versão estável, a escolha
 da licença e a aceitação real das plataformas continuam pendentes.
+
+
+## Atualização das evidências — PR #8, 8567dd2 (8 de dezembro de 2026)
+
+- [Regressão](https://github.com/corujareal/Raven-Eye/actions/runs/47971224742): seis jobs aprovados, Python 3.11–3.13 em Ubuntu. Suíte completa Python 3.12: 946 aprovados, 3 skips, 9 avisos.
+- [Portabilidade nativa](https://github.com/corujareal/Raven-Eye/actions/runs/47971224749): três jobs aprovados, Ubuntu Python 3.14 e macOS Python 3.13–3.14; não equivale à validação integral da aplicação.
+- [Dependências](https://github.com/corujareal/Raven-Eye/actions/runs/47971224740) e [histórico de segredos](https://github.com/corujareal/Raven-Eye/actions/runs/47971224869): aprovados nesse SHA.
+- Catálogo EN/PT/ES/RU: 190 chaves nesse SHA; testes de renderização e preservação de campos aprovados. A tradução integral ainda é pendente.
+
+As pendências de aceitação real de Termux, Arch/EndeavourOS, Debian, macOS, cofre, instalação/desinstalação e escolha de licença descritas acima continuam abertas. Esta atualização não autoriza merge nem publicação de versão estável.

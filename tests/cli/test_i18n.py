@@ -523,3 +523,47 @@ def test_local_report_and_verbosity_invalid_input_is_private(monkeypatch, capsys
     assert "SYNTHETIC_PRIVATE_INPUT" not in str(messages)
     assert config == dict(DEFAULT_CONFIG, language=language, report_link_limit=20, verbose=1)
     assert menus.state.VERBOSE_LEVEL == 1
+
+
+@pytest.mark.parametrize("language,prompt", [
+    ("en", "Scope file (one domain per line; Enter to remove): "),
+    ("pt", "Arquivo de escopo (um domínio por linha; Enter para remover): "),
+    ("es", "Archivo de alcance (un dominio por línea; Enter para eliminar): "),
+    ("ru", "Файл области проверки (один домен на строку; Enter — удалить): "),
+])
+def test_scope_file_prompt_is_localized_without_changing_path_handling(monkeypatch, language, prompt):
+    from raveneye_pkg import menus
+    from raveneye_pkg.constants import DEFAULT_CONFIG
+
+    config = dict(DEFAULT_CONFIG, language=language, scope_file="old.txt")
+    monkeypatch.setattr(menus.state, "config", config)
+    monkeypatch.setattr(menus, "_clear_screen", lambda: None)
+    monkeypatch.setattr(menus, "_configured_subdomain_wordlist_label", lambda: "fixture")
+    prompts = []
+    def read(message=""):
+        if message != "> ":
+            prompts.append(message)
+        return next(answers)
+    monkeypatch.setattr("builtins.input", read)
+    answers = iter(["13", "  local-fixture.txt  ", "00"])
+    menus.menu_config()
+    assert config == dict(DEFAULT_CONFIG, language=language, scope_file="local-fixture.txt")
+    answers = iter(["13", "   ", "00"])
+    menus.menu_config()
+    assert config == dict(DEFAULT_CONFIG, language=language, scope_file="")
+    assert prompts == [prompt, prompt]
+
+
+@pytest.mark.parametrize("language,message", [
+    ("en", "Manual unavailable for this context."),
+    ("pt", "Manual não disponível para este contexto."),
+    ("es", "Manual no disponible para este contexto."),
+    ("ru", "Руководство недоступно для этого раздела."),
+])
+def test_missing_manual_is_localized_without_waiting_for_input(monkeypatch, capsys, language, message):
+    from raveneye_pkg import menus
+
+    monkeypatch.setattr(menus.state, "config", {"language": language})
+    monkeypatch.setattr("builtins.input", lambda prompt="": pytest.fail("unknown manual must return without input"))
+    menus.show_manual("synthetic-unknown-context")
+    assert message in capsys.readouterr().out

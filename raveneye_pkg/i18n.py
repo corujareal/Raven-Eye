@@ -194,6 +194,8 @@ CATALOG = {
     "Depth (0-10): ": ("Profundidade (0-10): ", "Profundidad (0-10): ", "Глубина (0-10): "),
     "Value outside the allowed range.": ("Valor fora do intervalo permitido.", "Valor fuera del intervalo permitido.", "Значение вне допустимого диапазона."),
     "[WARN] config op{option}: invalid input ({error})": ("[WARN] config op{option}: entrada inválida ({error})", "[WARN] config op{option}: entrada no válida ({error})", "[WARN] config op{option}: недопустимый ввод ({error})"),
+    "Scope file (one domain per line; Enter to remove): ": ("Arquivo de escopo (um domínio por linha; Enter para remover): ", "Archivo de alcance (un dominio por línea; Enter para eliminar): ", "Файл области проверки (один домен на строку; Enter — удалить): "),
+    "Manual unavailable for this context.": ("Manual não disponível para este contexto.", "Manual no disponible para este contexto.", "Руководство недоступно для этого раздела."),
 }
 
 

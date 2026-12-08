@@ -17,3 +17,5 @@ General settings options 1–4 now localize editing prompts and their existing v
 The offline translation regression suite checks placeholder names, multiplicity, conversions and format specifications against English, and renders every catalog entry in each language with synthetic values. Intentional manual line breaks are allowed; terminal control and bidi formatting characters covered by the existing terminal-safety policy are not. These checks do not certify translation quality or coverage of untranslated screens.
 
 Invalid-input warnings for local report link limits (6) and verbosity (7) now follow the selected language. Only the exception class is reported; rejected values do not change configuration.
+
+The scope-file editing prompt (13) and unavailable-manual message now follow the selected language. Existing path handling and authorization checks are unchanged.
