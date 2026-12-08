@@ -297,3 +297,27 @@ def test_database_parent_writability_requires_search_and_write(tmp_path, monkeyp
     monkeypatch.setattr(doctor_module.os, "access", denied)
     assert not doctor_module._database_parent_writable(tmp_path / "new" / "nested")
     assert calls == [(tmp_path, os.W_OK | os.X_OK)]
+
+
+@pytest.mark.parametrize("isolated,activated", [
+    (True, True),
+    (True, False),
+    (False, True),
+    (False, False),
+])
+def test_doctor_venv_tracks_interpreter_not_environment_variable(monkeypatch, tmp_path, isolated, activated):
+    monkeypatch.setattr(doctor_module, "_available", lambda name: True)
+    monkeypatch.setattr(doctor_module, "_browser_inventory", lambda: {})
+    monkeypatch.setattr(doctor_module, "chromium_runtime_smoke", lambda: (False, "fixture"))
+    monkeypatch.setattr(doctor_module, "system_chromium_executable", lambda: None)
+    base = str(tmp_path / "base")
+    virtual = str(tmp_path / "venv")
+    monkeypatch.setattr(doctor_module.sys, "base_prefix", base)
+    monkeypatch.setattr(doctor_module.sys, "prefix", virtual if isolated else base)
+    if activated:
+        monkeypatch.setenv("VIRTUAL_ENV", virtual)
+    else:
+        monkeypatch.delenv("VIRTUAL_ENV", raising=False)
+    result = run_doctor({"database_path": str(tmp_path / "fixture.db")})
+    assert result["environment"]["venv"] is isolated
+    assert not list(tmp_path.iterdir())

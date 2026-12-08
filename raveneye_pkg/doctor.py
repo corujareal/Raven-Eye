@@ -168,7 +168,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         },
         "environment": {
             "termux": bool(os.environ.get("TERMUX_VERSION") or "com.termux" in os.environ.get("PREFIX", "")),
-            "venv": bool(os.environ.get("VIRTUAL_ENV")),
+            "venv": sys.prefix != sys.base_prefix,
             "executable": sys.executable,
         },
         "runtime_dependencies": dependencies,

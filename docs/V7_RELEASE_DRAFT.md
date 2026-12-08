@@ -112,3 +112,10 @@ A versão interna continua 6.6.6. A licença, localização integral, aceite rea
 - [Portabilidade nativa](https://github.com/corujareal/Raven-Eye/actions/runs/48035495099): cinco jobs aprovados, incluindo Ubuntu 24.04 ARM64 (Linux aarch64, Python 3.13.18) e macOS 15 Intel (Darwin x86_64, Python 3.13.15). Ambos compilaram, instalaram e validaram o wheel nativo; fallback Python também aprovado.
 - [Regressão](https://github.com/corujareal/Raven-Eye/actions/runs/48035495245): seis jobs aprovados; 968 testes aprovados, 3 skips, 9 avisos em Python 3.12.
 - Linux ARM64 não certifica Android/Termux. Os smoke tests de macOS não certificam instalação integral. Permanecem pendentes os demais critérios de aceitação da V7.
+
+
+## Atualização das evidências — PR #8, cb07f17 (8 de dezembro de 2026)
+
+- [Regressão](https://github.com/corujareal/Raven-Eye/actions/runs/48038436105): seis jobs aprovados, suíte completa Python 3.12: 990 aprovados, 3 skips, 9 avisos. A falha intermediária de quatro asserções de layout do Doctor em `63d154e` foi corrigida sem remover as verificações de sanitização.
+- [Histórico de segredos](https://github.com/corujareal/Raven-Eye/actions/runs/48038436031): aprovado. Portabilidade e dependências desse SHA ainda não confirmadas no momento do registro.
+- O diagnóstico de diretório pai SQLite é somente leitura e não garante inicialização do banco. A aceitação real das plataformas, licença e localização integral continuam pendentes.
