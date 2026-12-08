@@ -136,3 +136,5 @@ report export or use them to justify mandatory Rust installation.
 Revisit only with representative workloads, actual exported-report timing,
 and native/fallback equivalence on target platforms. No new dependency
 or deployment requirement is introduced.
+
+Both portability smoke modes now render the EN/PT/ES/RU catalog, compare placeholder multiplicity and formatting, and reject terminal control characters covered by the existing sanitization policy. The workflow also runs on changes to the catalog or its package initialization. This is a local rendering check, not full CLI localization or platform installation acceptance.

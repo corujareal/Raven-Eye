@@ -19,3 +19,5 @@ The offline translation regression suite checks placeholder names, multiplicity,
 Invalid-input warnings for local report link limits (6) and verbosity (7) now follow the selected language. Only the exception class is reported; rejected values do not change configuration.
 
 The scope-file editing prompt (13) and unavailable-manual message now follow the selected language. Existing path handling and authorization checks are unchanged.
+
+The dependency-free native portability smoke now also checks the translation catalog in both Python and Rust backend modes. This extends catalog checks to the configured portability matrix without installing the full application dependencies.

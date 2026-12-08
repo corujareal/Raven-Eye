@@ -567,3 +567,17 @@ def test_missing_manual_is_localized_without_waiting_for_input(monkeypatch, caps
     monkeypatch.setattr("builtins.input", lambda prompt="": pytest.fail("unknown manual must return without input"))
     menus.show_manual("synthetic-unknown-context")
     assert message in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("bad,expected", [
+    ("Missing dynamic value", "Localization placeholder mismatch"),
+    ("\x1b{name}", "Localization terminal control"),
+    ("{name}{name}", "Localization placeholder mismatch"),
+])
+def test_portable_smoke_rejects_bad_translation(monkeypatch, bad, expected):
+    from scripts import check_native_backend as smoke
+
+    monkeypatch.setitem(i18n.CATALOG, "Current language: {name}",
+                        (bad, "Idioma: {name}", "Язык: {name}"))
+    with pytest.raises(SystemExit, match=expected):
+        smoke.check_localization()

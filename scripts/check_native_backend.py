@@ -116,6 +116,34 @@ def check_spreadsheet_policy(native_enabled):
     print("PASS: CSV formula policy" + (" and native scalar parity" if candidate else ""))
 
 
+def check_localization():
+    from collections import Counter
+    from string import Formatter
+
+    from raveneye_pkg import i18n
+
+    def fields(template):
+        return Counter((name, spec, conversion)
+                       for _, name, spec, conversion in Formatter().parse(template)
+                       if name is not None)
+
+    for key, row in i18n.CATALOG.items():
+        if len(row) != 3:
+            raise SystemExit("Localization row length mismatch")
+        expected = fields(key)
+        for language in ("en", "pt", "es", "ru"):
+            template = i18n.translate(language, key)
+            if fields(template) != expected:
+                raise SystemExit(f"Localization placeholder mismatch ({language})")
+            rendered = template.format(**{name: "FIXTURE" for name, _, _ in expected})
+            if not rendered.strip():
+                raise SystemExit(f"Localization empty text ({language})")
+            if any(terminal_safety.strip_terminal_controls(line) != line
+                   for line in rendered.split("\n")):
+                raise SystemExit(f"Localization terminal control ({language})")
+    print("PASS: localization catalog and terminal display")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("backend", choices=("python", "rust"))
@@ -146,6 +174,7 @@ def main():
     check_adaptive_dispatch(native)
     check_local_data()
     check_spreadsheet_policy(native is not None)
+    check_localization()
     print(f"PASS: {args.backend}; {platform.system()} {platform.machine()}; Python {sys.version.split()[0]}")
 
 

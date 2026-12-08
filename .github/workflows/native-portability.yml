@@ -9,6 +9,9 @@ on:
       - 'raveneye/core/spreadsheet_safety.py'
       - 'raveneye/__init__.py'
       - 'raveneye/core/__init__.py'
+      - 'raveneye_pkg/i18n.py'
+      - 'raveneye_pkg/constants.py'
+      - 'raveneye_pkg/__init__.py'
       - 'scripts/check_native_backend.py'
       - '.github/workflows/native-portability.yml'
   pull_request:
@@ -20,6 +23,9 @@ on:
       - 'raveneye/core/spreadsheet_safety.py'
       - 'raveneye/__init__.py'
       - 'raveneye/core/__init__.py'
+      - 'raveneye_pkg/i18n.py'
+      - 'raveneye_pkg/constants.py'
+      - 'raveneye_pkg/__init__.py'
       - 'scripts/check_native_backend.py'
       - '.github/workflows/native-portability.yml'
   workflow_dispatch:
