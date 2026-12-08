@@ -21,6 +21,9 @@ def _python_strip(text: str) -> str:
 def strip_terminal_controls(text: str) -> str:
     """Replace control and bidi formatting characters, preserving printable text."""
     if _native_strip is not None:
+        # Large ASCII strings favor CPython translation in the local benchmarks.
+        if type(text) is str and len(text) >= 4096 and text.isascii():
+            return _python_strip(text)
         try:
             return _native_strip(text)
         except UnicodeError:

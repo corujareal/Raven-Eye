@@ -43,3 +43,14 @@ metadata as JSON. GitHub Actions records the output after building the
 native wheel. Timing is informational rather than a fixed pass/fail
 threshold because shared CI runners vary. No whole-program, crawler or
 network performance inference is justified by this microbenchmark.
+
+## Adaptive dispatch
+
+The public wrapper routes exact Python strings containing only ASCII and at
+least 4096 characters to the Python reference, even if the native wheel is
+installed. Shorter inputs and Unicode retain native-first dispatch, including
+the existing surrogate fallback. This threshold is provisional: the Linux CI
+baseline at commit 35929df showed the Python reference faster for 4 Ki and
+256 Ki clean ASCII and 4 Ki dirty ASCII across Python 3.11–3.13. It is not a
+universal hardware or interpreter crossover measurement. Both paths use the
+same sanitization policy. Direct native parity checks still exercise Rust.

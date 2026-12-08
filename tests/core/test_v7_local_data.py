@@ -283,3 +283,47 @@ def test_benchmark_original_cases_retained():
     assert len(cases["mixed_4k"][0]) == 4096
     assert len(cases["mixed_256k"][0]) == 262144
     assert len(cases) == len(workloads())
+
+
+@pytest.mark.parametrize("sample, use_native", [
+    ("a" * 4095, True),
+    ("a" * 4096, False),
+    ("a\x00\x1b\x7f" * 1024, False),
+    ("a" * 4095 + "é", True),
+    ("a" * 4095 + "\ud800", True),
+    ("a" * 262144, False),
+    ("", True),
+], ids=["short-ascii", "threshold", "ascii-controls", "unicode",
+        "surrogate", "long-ascii", "empty"])
+def test_terminal_backend_selection(monkeypatch, sample, use_native):
+    calls = []
+
+    def native(text):
+        calls.append(text)
+        if "\ud800" in text:
+            raise UnicodeError("synthetic native conversion failure")
+        return terminal_safety._python_strip(text)
+
+    monkeypatch.setattr(terminal_safety, "_native_strip", native)
+    assert terminal_safety.strip_terminal_controls(sample) == terminal_safety._python_strip(sample)
+    assert calls == ([sample] if use_native else [])
+
+
+def test_terminal_dispatch_does_not_invoke_subclass_hooks(monkeypatch):
+    class CustomString(str):
+        def __len__(self):
+            raise AssertionError("unexpected length override")
+
+        def isascii(self):
+            raise AssertionError("unexpected ASCII override")
+
+    calls = []
+
+    def native(text):
+        calls.append(text)
+        return terminal_safety._python_strip(text)
+
+    monkeypatch.setattr(terminal_safety, "_native_strip", native)
+    sample = CustomString("a" * 4096)
+    assert terminal_safety.strip_terminal_controls(sample) == "a" * 4096
+    assert calls == [sample]
