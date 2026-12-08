@@ -11,6 +11,7 @@ import statistics
 import timeit
 
 from raveneye.core import terminal_safety
+from scripts.benchmark_csv import measure_csv_serialization
 
 
 def _repeat_to_length(sample, length):
@@ -105,12 +106,13 @@ def measure_spreadsheet_candidate():
 
 def main():
     result = {
-        "scope": "terminal sanitization and experimental CSV predicate; synthetic local text",
+        "scope": "terminal sanitization and experimental CSV predicate and serialization; synthetic local text",
         "python": platform.python_version(),
         "platform": platform.platform(),
         "machine": platform.machine(),
         "results": {name: measure(text, number) for name, text, number in workloads()},
         "spreadsheet_candidate": measure_spreadsheet_candidate(),
+        "csv_serialization_candidate": measure_csv_serialization(),
     }
     print(json.dumps(result, ensure_ascii=True, indent=2))
 

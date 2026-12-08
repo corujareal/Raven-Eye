@@ -74,9 +74,9 @@ applicable. Native mode additionally checks actual backend dispatch around the
 and temporary; no credentials, targets or third-party Python packages are used
 by the check. A successful smoke check is not full installation acceptance.
 
-Baseline commit dcdaeaa: native portability CI passed on Ubuntu/Python 3.14 and
-macOS/Python 3.13 and 3.14 (run 47956539774). The expanded check is pending
-integrated CI. Its Python-only mode was exercised in an isolated copy of the
+Native portability CI at c21a9f8 passed on Ubuntu/Python 3.14 and
+macOS/Python 3.13 and 3.14 (run 47964879381), including the expanded CSV
+policy and Unicode scalar parity checks. Its Python-only mode was exercised in an isolated copy of the
 relevant modules on Debian 13, x86_64, CPython 3.13.5, including optimized mode;
 no full application install or native Rust build was performed there. Arch,
 Termux and other distributions need separate native acceptance. Record OS,
@@ -95,3 +95,25 @@ change to production dispatch is made before parity and timing evidence.
 The predicate accepts Rust UTF-8 strings; Python-only surrogate handling remains
 in the Python guard. These are local synthetic checks, not a guarantee of how
 all spreadsheet applications interpret CSV files.
+
+### CSV predicate baseline and serialization benchmark
+
+Linux CI at commit c21a9f8 (run 47964879326) recorded the following
+Python-reference time / Rust-candidate time ratios. Values above 1 favor Rust.
+
+| Workload | Python 3.11 | Python 3.12 | Python 3.13 |
+| --- | ---: | ---: | ---: |
+| Short plain | 2.566 | 2.923 | 1.557 |
+| Short formula | 2.399 | 2.733 | 1.444 |
+| Unicode prefix | 1.507 | 1.115 | 2.379 |
+| ASCII prefix | 0.524 | 0.650 | 0.673 |
+| Long plain | 2.394 | 2.705 | 1.478 |
+
+These are direct predicate measurements, not CSV-export speedups. Keep the
+Python production guard until measurements justify a dispatch change.
+The benchmark now additionally measures in-memory CSV serialization with the
+Python guard and a candidate Rust adapter (including type checks and Unicode
+fallback). It checks identical output before timing, alternates order, and
+records five samples for each of three synthetic workloads. File I/O, report
+parsing and redaction are not included. No credentials or network targets are
+used. Shared runner timings are informational, not release gates.
