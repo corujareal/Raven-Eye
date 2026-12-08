@@ -20,6 +20,7 @@ import requests
 from raveneye.core.logger import PrivateRotatingFileHandler, redact
 
 
+from raveneye_pkg.i18n import translate
 from raveneye_pkg.terminal import init, Fore, Style
 init(autoreset=True)
 
@@ -125,7 +126,7 @@ def _setup_logger(log_file: str, level_name: str = "WARNING") -> bool:
                 handler.close()
             if not logger.handlers:
                 logger.addHandler(logging.NullHandler())
-            print("[WARN] Não foi possível abrir o log privado.", file=sys.stderr)
+            print("[WARN] " + translate(config.get("language"), "Could not open the private log."), file=sys.stderr)
             return False
     for previous in list(logger.handlers):
         logger.removeHandler(previous)

@@ -170,14 +170,23 @@ def test_disabled_private_log_does_not_fall_back_to_stderr(tmp_path, monkeypatch
         state._setup_logger("")
 
 
-def test_failed_initial_private_log_has_no_implicit_stderr_output(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("settings,expected", [
+    ({"language": "en"}, "Could not open the private log."),
+    ({"language": "pt"}, "Não foi possível abrir o log privado."),
+    ({"language": "es"}, "No se pudo abrir el registro privado."),
+    ({"language": "ru"}, "Не удалось открыть приватный журнал."),
+    ({"language": "invalid"}, "Could not open the private log."),
+    ({}, "Could not open the private log."),
+])
+def test_failed_initial_private_log_has_no_implicit_stderr_output(tmp_path, monkeypatch, capsys, settings, expected):
     logger = logging.Logger("fixture")
     monkeypatch.setattr(state, "logger", logger)
+    monkeypatch.setattr(state, "config", settings)
     path = tmp_path / "rejected"
     path.mkdir()
     try:
         assert state._setup_logger(str(path), "INFO") is False
-        assert "Não foi possível abrir o log privado." in capsys.readouterr().err
+        assert capsys.readouterr().err == "[WARN] " + expected + "\n"
         logger.error("synthetic-rejected-marker")
         assert "synthetic-rejected-marker" not in capsys.readouterr().err
         assert not logger.propagate
