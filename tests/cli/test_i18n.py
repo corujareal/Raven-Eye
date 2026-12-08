@@ -601,3 +601,18 @@ def test_portable_smoke_accepts_current_catalog_source():
     from scripts import check_native_backend as smoke
 
     smoke.check_localization()
+
+
+@pytest.mark.parametrize("row,expected", [
+    ("abc", "Localization row must be a tuple"),
+    (["a", "b", "c"], "Localization row must be a tuple"),
+    (("a", "b"), "Localization row must be a tuple"),
+    (("a", None, "c"), "Localization row contains invalid"),
+    (("a", "   ", "c"), "Localization row contains invalid"),
+])
+def test_portable_smoke_rejects_malformed_translation_rows(monkeypatch, row, expected):
+    from scripts import check_native_backend as smoke
+
+    monkeypatch.setitem(i18n.CATALOG, "Language", row)
+    with pytest.raises(SystemExit, match=expected):
+        smoke.check_localization()

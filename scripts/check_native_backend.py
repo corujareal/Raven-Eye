@@ -145,8 +145,10 @@ def check_localization():
                        if name is not None)
 
     for key, row in i18n.CATALOG.items():
-        if len(row) != 3:
-            raise SystemExit("Localization row length mismatch")
+        if not isinstance(row, tuple) or len(row) != 3:
+            raise SystemExit("Localization row must be a tuple of three translations")
+        if any(not isinstance(value, str) or not value.strip() for value in row):
+            raise SystemExit("Localization row contains invalid or empty translation")
         expected = fields(key)
         for language in ("en", "pt", "es", "ru"):
             template = i18n.translate(language, key)
