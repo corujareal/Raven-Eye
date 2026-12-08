@@ -233,3 +233,30 @@ def test_local_settings_prompts_and_error_privacy(monkeypatch, capsys, tmp_path,
     assert config["log_file"] == ""
     assert config["log_level"] == "INFO"
     assert config["database_path"] == "data/raveneye.db"
+
+
+def test_local_database_settings_open_private_fixture(monkeypatch, capsys, tmp_path):
+    from raveneye_pkg import database, menus
+    from raveneye_pkg.constants import DEFAULT_CONFIG
+    from raveneye.core.retention import check_private_file
+
+    monkeypatch.chdir(tmp_path)
+    config = dict(DEFAULT_CONFIG, language="en")
+    monkeypatch.setattr(menus.state, "config", config)
+    monkeypatch.setattr(menus, "_clear_screen", lambda: None)
+    monkeypatch.setattr(menus, "_configured_subdomain_wordlist_label", lambda: "fixture")
+    # Keep any connection owned by another test separate from this fixture.
+    monkeypatch.setattr(database, "_CONN", None)
+    monkeypatch.setattr(database, "_CONN_PATH", None)
+    path = tmp_path / "private" / "fixture.db"
+    answers = iter(["21", str(path), "00"])
+    monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
+    try:
+        menus.menu_config()
+        rendered = capsys.readouterr().out
+        assert "Database verified: " + str(path) in rendered
+        assert config["database_path"] == str(path)
+        assert check_private_file(path)
+        assert database.integrity_check()
+    finally:
+        database.close()

@@ -24,6 +24,7 @@ from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
 from raveneye_pkg.i18n import LANGUAGE_NAMES, choose_language, normalize_language, translate
 from raveneye_pkg.state import vprint, set_verbose, _setup_logger, _sleep
+from raveneye_pkg.database import initialize as initialize_database
 from raveneye_pkg.constants import (
     CONFIG_FILE, EXTRA_PASSWORDS, TOOL_VERSION, USER_AGENTS,
 )
