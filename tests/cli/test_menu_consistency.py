@@ -151,6 +151,7 @@ def test_bruteforce_manual_lists_choices_in_numeric_order(monkeypatch, capsys):
 
 
 def test_every_menu_manual_context_has_a_rendered_entry(monkeypatch, capsys):
+    monkeypatch.setattr(menus.state, "config", {"language": "pt"})
     monkeypatch.setattr("builtins.input", lambda _prompt="": "")
     contexts = (
         "principal", "hall", "google_hacking", "virustotal", "nmap", "exports",

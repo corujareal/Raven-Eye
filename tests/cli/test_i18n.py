@@ -332,3 +332,34 @@ def test_catalog_excludes_terminal_controls_except_newlines():
     for key, row in i18n.CATALOG.items():
         for value in (key, *row):
             assert not any(ord(character) in forbidden for character in value), key
+
+
+@pytest.mark.parametrize("language, title, save_label, language_label, help_text", [
+    ("en", "SETTINGS", "Save settings", "Language", "Choose 33 to change the language. Use 32 to save the preference."),
+    ("pt", "CONFIGURAÇÕES", "Salvar configurações", "Idioma", "Escolha 33 para alterar o idioma. Use 32 para salvar a preferência."),
+    ("es", "CONFIGURACIÓN", "Guardar configuración", "Idioma", "Elige 33 para cambiar el idioma. Usa 32 para guardar la preferencia."),
+    ("ru", "НАСТРОЙКИ", "Сохранить настройки", "Язык", "Выберите 33, чтобы изменить язык. Нажмите 32 для сохранения настройки."),
+])
+def test_settings_manual_matches_menu_numbering(monkeypatch, capsys, tmp_path, language, title, save_label, language_label, help_text):
+    from raveneye_pkg import menus
+
+    monkeypatch.chdir(tmp_path)
+    config = {"language": language, "proxy": "SYNTHETIC_PRIVATE_VALUE"}
+    monkeypatch.setattr(menus.state, "config", config)
+    prompts = []
+    def read(message=""):
+        prompts.append(message)
+        return ""
+    monkeypatch.setattr("builtins.input", read)
+    menus.show_manual("config")
+    output = capsys.readouterr().out
+    assert title in output
+    assert all(any(line.startswith(f"{number} - ") for line in output.splitlines()) for number in range(1, 34))
+    assert f"32 - {save_label}" in output
+    assert f"33 - {language_label}" in output
+    assert help_text in output
+    assert "99 - " in output and "00 - " in output
+    assert "SYNTHETIC_PRIVATE_VALUE" not in output
+    assert prompts == ["\n" + i18n.translate(language, "Press Enter to continue...")]
+    assert config == {"language": language, "proxy": "SYNTHETIC_PRIVATE_VALUE"}
+    assert not list(tmp_path.iterdir())

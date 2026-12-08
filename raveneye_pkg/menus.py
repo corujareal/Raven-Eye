@@ -258,20 +258,47 @@ def show_manual(context: str) -> None:
             "um arquivo UTF-8 local. O conteúdo das listas não é exibido.\n"
             "99 abre este manual; 00 cancela.\n"
         ),
-        "config": (
-            "1 máximo de páginas; 2 intervalo entre requisições; 3 agente do usuário;\n"
-            "4 profundidade; 5 limite de tentativas de autenticação; 6 limite do relatório;\n"
-            "7 verbosidade; 8 profundidade NUKE; 9 workers do crawler; 10 proxy;\n"
-            "11 ano inicial do Wayback; 12 modo Google Hacking; 13 arquivo de escopo;\n"
-            "14 renderização JS; 15 variação de cabeçalhos; 16 dorks personalizados;\n"
-            "17 provedor de busca automática; 18 arquivo de log; 19 nível do log;\n"
-            "20 limite DNS; 21 banco local; 22 taxa do scanner; 23 workers do scanner;\n"
-            "24 cache do scanner; 25 múltiplos alvos; 26 URL SearXNG;\n"
-            "27 tentativas por conta; 28 intervalo de autenticação;\n"
-            "29 captura dinâmica SPA/XHR; 30 wordlist padrão de subdomínios;\n"
-            "31 abre o submenu de chaves e IDs de API; 32 salva.\n"
-            "99 manual; 00 voltar.\n"
-        ),
+        "config": "\n".join((
+            "1 - " + _t("Maximum pages"),
+            "2 - " + _t("Request interval"),
+            "3 - " + "User-Agent",
+            "4 - " + _t("Crawler depth"),
+            "5 - " + _t("Authentication attempts"),
+            "6 - " + _t("TXT link limit"),
+            "7 - " + _t("Verbosity (0-3)"),
+            "8 - " + _t("NUKE depth"),
+            "9 - " + _t("Crawler workers"),
+            "10 - " + "Proxy",
+            "11 - " + _t("Wayback start year"),
+            "12 - " + "Google Hacking",
+            "13 - " + _t("Scope file"),
+            "14 - " + _t("JS rendering"),
+            "15 - " + _t("Variable headers"),
+            "16 - " + _t("Custom queries file"),
+            "17 - " + _t("Automatic search"),
+            "18 - " + _t("Log file"),
+            "19 - " + _t("Log level"),
+            "20 - " + _t("DNS limit"),
+            "21 - " + _t("Local database"),
+            "22 - " + _t("Scanner rate limit"),
+            "23 - " + _t("Scanner workers"),
+            "24 - " + _t("Scanner cache"),
+            "25 - " + _t("Multiple targets"),
+            "26 - " + _t("SearXNG Docker URL"),
+            "27 - " + _t("Attempts per account"),
+            "28 - " + _t("Authentication interval"),
+            "29 - " + _t("Dynamic SPA/XHR capture"),
+            "30 - " + _t("Subdomain wordlist"),
+            "31 - " + _t("Configure API keys and IDs"),
+            "32 - " + _t("Save settings"),
+            "33 - " + _t("Language"),
+            "99 - " + _t("Manual"),
+            "00 - " + _t("Back"),
+            "",
+            _t("Choose 33 to change the language. Use 32 to save the preference."),
+            _t("Some legacy screens and prompts may remain in Portuguese."),
+            "",
+        )),
         "api_keys": _t("Configure the credentials and identifiers used by integrations.\nSecret values are not displayed; only their configured status is shown.\nEntered keys are stored in the native vault when available; without a vault, only in the session.\n9 saves only non-secret settings; 99 opens this manual; 00 returns.\n"),
         "logs": _t("Enter the file number to open it; export starts the guided flow;\ndelete <file> moves it to the RavenEye trash after SIM confirmation;\nwatch <file> follows the file. In the viewer: grep, head, tail, less,\nclear, delete, watch and export. 99 opens the manual; 00 returns.\n"),
     }
@@ -280,10 +307,10 @@ def show_manual(context: str) -> None:
             "principal": _t("MAIN MENU"), "hall": "SALÃO PRINCIPAL",
             "google_hacking": "GOOGLE HACKING", "virustotal": "VIRUSTOTAL",
             "nmap": "NMAP", "exports": _t("EXPORT"), "wordlists": "WORDLISTS",
-            "config": "CONFIGURAÇÕES", "api_keys": _t("API KEYS"),
+            "config": _t("SETTINGS"), "api_keys": _t("API KEYS"),
             "logs": _t("LOG VIEWER"),
         }
-        localized = context in {"principal", "exports", "logs", "api_keys"}
+        localized = context in {"principal", "exports", "logs", "api_keys", "config"}
         heading = _t("Manual").upper() if localized else "MANUAL"
         print(Fore.CYAN + f"\n[ {heading} - {manual_titles[context]} ]" + Style.RESET_ALL)
         print(extra_manuals[context])
