@@ -1,4 +1,5 @@
 import pytest
+from collections import Counter
 from string import Formatter
 
 from raveneye_pkg import i18n
@@ -15,13 +16,38 @@ def test_translation(language, expected):
     assert i18n.translate(language, 'Unlisted English text') == 'Unlisted English text'
 
 
+def _format_fields(template):
+    return Counter(
+        (name, spec, conversion)
+        for _, name, spec, conversion in Formatter().parse(template)
+        if name is not None
+    )
+
+
 def test_catalog_placeholders():
     for key, row in i18n.CATALOG.items():
-        assert len(row) == 3
-        fields = {name for _, name, _, _ in Formatter().parse(key) if name is not None}
+        assert len(row) == 3, key
+        fields = _format_fields(key)
         for value in row:
-            assert value.strip()
-            assert {name for _, name, _, _ in Formatter().parse(value) if name is not None} == fields
+            assert value.strip(), key
+            assert _format_fields(value) == fields, key
+
+
+@pytest.mark.parametrize("language", ["en", "pt", "es", "ru"])
+def test_catalog_renders_without_terminal_controls(language):
+    from raveneye.core.terminal_safety import strip_terminal_controls
+
+    for key in i18n.CATALOG:
+        template = i18n.translate(language, key)
+        names = {name for _, name, _, _ in Formatter().parse(key) if name is not None}
+        values = {name: "FIXTURE_" + name.upper() + "_END" for name in names}
+        rendered = template.format(**values)
+        assert rendered.strip(), (language, key)
+        for name, marker in values.items():
+            assert rendered.count(marker) == key.format(**values).count(marker), (language, key, name)
+        # Intentional newlines in manuals are allowed; terminal controls are not.
+        for line in rendered.split("\n"):
+            assert strip_terminal_controls(line) == line, (language, key)
 
 
 @pytest.mark.parametrize('choice, expected', [('1', 'en'), ('2', 'pt'), ('3', 'es'), ('4', 'ru')])
