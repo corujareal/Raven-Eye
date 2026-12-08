@@ -41,7 +41,8 @@ def private_output(destination: Path):
     temporary = Path(name)
     try:
         yield temporary
-        if temporary.is_symlink() or not temporary.is_file():
+        info = temporary.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
             raise OSError("Arquivo temporário de exportação inválido.")
         if os.name == "posix":
             temporary.chmod(0o600)

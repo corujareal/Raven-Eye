@@ -215,3 +215,41 @@ def test_streaming_jsonl_late_error_preserves_destination(tmp_path):
         export_report_file(str(source), str(target), "jsonl")
     assert target.read_text(encoding="utf-8") == "original"
     assert not list(tmp_path.glob(".raveneye-export-*"))
+
+
+def test_private_output_rejects_linked_staging_file(tmp_path):
+    import os
+    import stat
+    from raveneye.core.private_output import private_output
+
+    if os.name != "posix":
+        pytest.skip("POSIX link and mode semantics")
+    original = tmp_path / "unrelated.txt"
+    original.write_text("unrelated", encoding="utf-8")
+    original.chmod(0o644)
+    destination = tmp_path / "existing.txt"
+    destination.write_text("previous", encoding="utf-8")
+    with pytest.raises(OSError, match="temporário"):
+        with private_output(destination) as staged:
+            staged.unlink()
+            os.link(original, staged)
+    assert original.read_text(encoding="utf-8") == "unrelated"
+    assert stat.S_IMODE(original.stat().st_mode) == 0o644
+    assert destination.read_text(encoding="utf-8") == "previous"
+    assert original.stat().st_nlink == 1
+    assert not list(tmp_path.glob(".raveneye-export-*"))
+
+
+def test_private_output_publishes_regular_staging_file(tmp_path):
+    import os
+    import stat
+    from raveneye.core.private_output import private_output
+
+    destination = tmp_path / "existing.txt"
+    destination.write_text("previous", encoding="utf-8")
+    with private_output(destination) as staged:
+        staged.write_text("replacement", encoding="utf-8")
+    assert destination.read_text(encoding="utf-8") == "replacement"
+    if os.name == "posix":
+        assert stat.S_IMODE(destination.stat().st_mode) == 0o600
+    assert not list(tmp_path.glob(".raveneye-export-*"))
