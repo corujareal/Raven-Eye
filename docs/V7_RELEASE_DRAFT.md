@@ -95,3 +95,13 @@ da licença e a aceitação real das plataformas continuam pendentes.
 - Catálogo EN/PT/ES/RU: 190 chaves nesse SHA; testes de renderização e preservação de campos aprovados. A tradução integral ainda é pendente.
 
 As pendências de aceitação real de Termux, Arch/EndeavourOS, Debian, macOS, cofre, instalação/desinstalação e escolha de licença descritas acima continuam abertas. Esta atualização não autoriza merge nem publicação de versão estável.
+
+
+## Atualização das evidências — PR #8, 371c12b (8 de dezembro de 2026)
+
+- [Regressão](https://github.com/corujareal/Raven-Eye/actions/runs/47976400576): seis jobs aprovados, suíte completa Python 3.12: 968 aprovados, 3 skips, 9 avisos.
+- [Portabilidade](https://github.com/corujareal/Raven-Eye/actions/runs/47976400570), [dependências](https://github.com/corujareal/Raven-Eye/actions/runs/47976400656) e [histórico de segredos](https://github.com/corujareal/Raven-Eye/actions/runs/47976400553): aprovados nesse SHA.
+- Doctor e smoke do Termux possuem seleção de idioma; o Doctor neutraliza controles de terminal na saída textual. JSON permanece independente do idioma e preserva o resultado estruturado.
+- A próxima matriz de smoke acrescenta Ubuntu 24.04 ARM64 e macOS 15 Intel com Python 3.13. Resultados novos ainda não confirmados. Os testes não equivalem à aceitação integral em Android/Termux ou macOS.
+
+A versão interna continua 6.6.6. A licença, localização integral, aceite real nas plataformas e publicação estável continuam pendentes.

@@ -138,3 +138,9 @@ and native/fallback equivalence on target platforms. No new dependency
 or deployment requirement is introduced.
 
 Both portability smoke modes now render the EN/PT/ES/RU catalog, compare placeholder multiplicity and formatting, and reject terminal control characters covered by the existing sanitization policy. The workflow also runs on changes to the catalog or its package initialization. This is a local rendering check, not full CLI localization or platform installation acceptance.
+
+### Expanded architecture matrix
+
+The portability workflow additionally schedules Ubuntu 24.04 ARM64 and macOS 15 Intel with Python 3.13. These jobs retain the same pinned actions, lockfile-based offline wheel build after dependency fetch, and Python/native parity checks. Results must be recorded only after CI succeeds. Linux ARM64 is not Android/Termux acceptance: the operating system, C library, packaging and runtime differ. macOS Intel native smoke does not certify the full installer or application.
+
+Runner labels: [GitHub-hosted runners reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
