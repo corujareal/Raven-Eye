@@ -245,7 +245,7 @@ def test_doctor_display_preserves_layout_and_neutralizes_controls(language, doct
     clean["filesystem"]["browser_locations"][0] = "/fixture/ cache"
     output = render_doctor(result, language=language)
     assert output == render_doctor(clean, language=language)
-    assert len(output.split("\n")) == 12
+    assert len(output.split("\n")) == 13
     assert "fixture     mensagem" in output
     assert "/fixture/ browser" in output
     assert "/fixture/ cache, /fixture/正常" in output
@@ -268,3 +268,32 @@ def test_doctor_renders_database_parent_writability(language, label, no, writabl
     rendered = render_doctor(result, language=language)
     assert f"{label}: {'OK' if writable else no}" in rendered.splitlines()
     assert result == original
+
+
+@pytest.mark.parametrize("relative,expected", [
+    ("existing", True),
+    ("new/deep/nested", True),
+    ("file", False),
+    ("file/nested", False),
+    ("dangling/nested", False),
+])
+def test_database_parent_writability_is_read_only(tmp_path, relative, expected):
+    (tmp_path / "existing").mkdir()
+    (tmp_path / "file").write_text("unchanged", encoding="utf-8")
+    (tmp_path / "dangling").symlink_to(tmp_path / "missing-target")
+    before = sorted(path.name for path in tmp_path.iterdir())
+    assert doctor_module._database_parent_writable(tmp_path / relative) is expected
+    assert sorted(path.name for path in tmp_path.iterdir()) == before
+    assert (tmp_path / "file").read_text(encoding="utf-8") == "unchanged"
+    assert not (tmp_path / "missing-target").exists()
+
+
+def test_database_parent_writability_requires_search_and_write(tmp_path, monkeypatch):
+    calls = []
+    def denied(path, mode):
+        calls.append((path, mode))
+        return False
+
+    monkeypatch.setattr(doctor_module.os, "access", denied)
+    assert not doctor_module._database_parent_writable(tmp_path / "new" / "nested")
+    assert calls == [(tmp_path, os.W_OK | os.X_OK)]

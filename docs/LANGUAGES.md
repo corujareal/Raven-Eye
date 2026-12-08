@@ -28,4 +28,4 @@ The portability smoke additionally parses the source catalog before validating i
 
 The portability smoke explicitly requires each translation row to be a tuple of three nonblank strings. Malformed containers, missing values and whitespace-only translations fail with a diagnostic before formatting. This is a catalog integrity check, not a translation-quality assessment.
 
-Doctor text output also displays the existing database-parent writability check in all four languages. This is a diagnostic hint, not a guarantee of database access or successful initialization. JSON fields, filesystem probing and overall readiness criteria are unchanged.
+Doctor text output also displays the existing database-parent writability check in all four languages. This is a diagnostic hint, not a guarantee of database access or successful initialization. The JSON field names and overall readiness criteria are unchanged. The read-only probe checks write and search permissions on the nearest existing directory, rejects non-directory ancestors and dangling symlinks, and never creates directories. It remains a diagnostic hint rather than a guarantee of successful database initialization.

@@ -5,6 +5,7 @@ import importlib.util
 import os
 import platform
 import shutil
+import stat
 import sys
 from pathlib import Path
 from typing import Any
@@ -124,6 +125,30 @@ def _browser_inventory() -> dict[str, bool]:
     return inventory
 
 
+def _database_parent_writable(parent: Path) -> bool:
+    """Read-only hint based on the nearest existing directory."""
+    candidate = parent
+    while True:
+        try:
+            mode = candidate.stat().st_mode
+            return stat.S_ISDIR(mode) and os.access(candidate, os.W_OK | os.X_OK)
+        except FileNotFoundError:
+            # A dangling symlink is not a creatable missing directory.
+            try:
+                candidate.lstat()
+            except FileNotFoundError:
+                pass
+            except (OSError, ValueError):
+                return False
+            else:
+                return False
+            if candidate.parent == candidate:
+                return False
+            candidate = candidate.parent
+        except (OSError, ValueError):
+            return False
+
+
 def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
     cfg = config or {}
     db = Path(str(cfg.get("database_path", "data/raveneye.db"))).expanduser()
@@ -159,7 +184,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         "system_chromium": system_chromium_executable(),
         "filesystem": {
             "cwd_writable": os.access(Path.cwd(), os.W_OK),
-            "database_parent_writable": os.access(db.parent if db.parent.exists() else db.parent.parent, os.W_OK),
+            "database_parent_writable": _database_parent_writable(db.parent),
             "browser_locations": [str(path) for path in _browser_locations()],
         },
         "tools": {"python3": shutil.which("python3"), "git": shutil.which("git"), "nmap": shutil.which("nmap")},
