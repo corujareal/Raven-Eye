@@ -171,6 +171,23 @@ CATALOG = {
     "Current directory writable: {status}": ("Diretório atual gravável: {status}", "Directorio actual escribible: {status}", "Текущий каталог доступен для записи: {status}"),
     "NO": ("NÃO", "NO", "НЕТ"),
     "Browser cache: {paths}": ("Cache de browsers: {paths}", "Caché de navegadores: {paths}", "Кэш браузеров: {paths}"),
+    "configured": ("configurada", "configurada", "настроено"),
+    "empty": ("vazia", "vacía", "не задано"),
+    "Censys organization": ("Organização Censys", "Organización Censys", "Организация Censys"),
+    "Non-secret settings saved to {path}.": ("Configurações não secretas salvas em {path}.", "Ajustes no secretos guardados en {path}.", "Несекретные настройки сохранены в {path}."),
+    "New {provider} key (Enter to remove): ": ("Nova chave {provider} (Enter para remover): ", "Nueva clave de {provider} (Enter para eliminar): ", "Новый ключ {provider} (Enter — удалить): "),
+    "Censys Personal Access Token (Enter to remove): ": ("Personal Access Token Censys (Enter para remover): ", "Token de acceso personal de Censys (Enter para eliminar): ", "Персональный токен доступа Censys (Enter — удалить): "),
+    "Secret input unavailable; no changes made.": ("Entrada secreta indisponível; nenhuma alteração feita.", "Entrada secreta no disponible; no se realizaron cambios.", "Скрытый ввод недоступен; изменения не внесены."),
+    "Key saved in the system vault.": ("Chave salva no cofre do sistema.", "Clave guardada en el almacén seguro del sistema.", "Ключ сохранён в системном хранилище."),
+    "Vault unavailable: key active only in this session.": ("Cofre indisponível: chave somente nesta sessão.", "Almacén seguro no disponible: clave activa solo en esta sesión.", "Хранилище недоступно: ключ действует только в текущем сеансе."),
+    "Vault failed; persistence not confirmed. Key active in this session.": ("Cofre falhou; persistência não confirmada. Chave ativa nesta sessão.", "Error del almacén seguro; persistencia no confirmada. Clave activa en esta sesión.", "Ошибка хранилища; сохранение не подтверждено. Ключ действует в текущем сеансе."),
+    "Key removed from the session and vault.": ("Chave removida da sessão e do cofre.", "Clave eliminada de la sesión y del almacén seguro.", "Ключ удалён из сеанса и хранилища."),
+    "Key removed from the session; vault deletion not confirmed.": ("Chave removida da sessão; exclusão no cofre não confirmada.", "Clave eliminada de la sesión; eliminación del almacén seguro no confirmada.", "Ключ удалён из сеанса; удаление из хранилища не подтверждено."),
+    "Environment variables, when set, still take priority.": ("Variáveis de ambiente, quando definidas, continuam tendo prioridade.", "Las variables de entorno, cuando están definidas, siguen teniendo prioridad.", "Заданные переменные окружения по-прежнему имеют приоритет."),
+    "Google CSE ID (Search Engine ID, Enter to remove): ": ("Google CSE ID (Search Engine ID, Enter para remover): ", "Google CSE ID (ID del buscador, Enter para eliminar): ", "Google CSE ID (ID поисковой системы, Enter — удалить): "),
+    "Google CSE ID updated. Use 9 to save.": ("Google CSE ID atualizado. Use 9 para salvar.", "Google CSE ID actualizado. Usa 9 para guardar.", "Google CSE ID обновлён. Нажмите 9 для сохранения."),
+    "Optional Censys Organization ID (Enter to remove): ": ("Organization ID Censys opcional (Enter para remover): ", "ID de organización de Censys opcional (Enter para eliminar): ", "Необязательный ID организации Censys (Enter — удалить): "),
+    "Censys organization updated. Use 9 to save.": ("Organização Censys atualizada. Use 9 para salvar.", "Organización Censys actualizada. Usa 9 para guardar.", "Организация Censys обновлена. Нажмите 9 для сохранения."),
 }
 
 

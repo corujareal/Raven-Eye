@@ -363,3 +363,73 @@ def test_settings_manual_matches_menu_numbering(monkeypatch, capsys, tmp_path, l
     assert prompts == ["\n" + i18n.translate(language, "Press Enter to continue...")]
     assert config == {"language": language, "proxy": "SYNTHETIC_PRIVATE_VALUE"}
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("language,title,warning", [
+    ("en", "API KEYS", "Secret input unavailable; no changes made."),
+    ("pt", "CHAVES DE API", "Entrada secreta indisponível; nenhuma alteração feita."),
+    ("es", "CLAVES DE API", "Entrada secreta no disponible; no se realizaron cambios."),
+    ("ru", "КЛЮЧИ API", "Скрытый ввод недоступен; изменения не внесены."),
+])
+def test_credential_menu_rejects_echo_fallback(monkeypatch, capsys, language, title, warning):
+    import warnings
+    from raveneye_pkg import menus
+
+    monkeypatch.setattr(menus.state, "config", {"language": language})
+    monkeypatch.setattr(menus, "get_api_key", lambda name: "SYNTHETIC_OLD_SECRET")
+    monkeypatch.setattr(menus, "get_google_cse_id", lambda: "SYNTHETIC_ID")
+    def fail(prompt):
+        warnings.warn("synthetic echo fallback", menus.GetPassWarning)
+        pytest.fail("must not proceed after warning")
+    monkeypatch.setattr(menus, "getpass", fail)
+    monkeypatch.setattr(menus, "set_api_key", lambda *args: pytest.fail("must not write"))
+    answers = iter(["1", "00"])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+    menus.menu_api_keys()
+    output = capsys.readouterr().out
+    assert title in output and warning in output
+    assert "SYNTHETIC_OLD_SECRET" not in output and "SYNTHETIC_ID" not in output
+
+
+@pytest.mark.parametrize("language,prompt,not_saved,cleared,env", [
+    ("en", "New Shodan key (Enter to remove): ", "persistence not confirmed", "vault deletion not confirmed", "still take priority"),
+    ("pt", "Nova chave Shodan (Enter para remover): ", "persistência não confirmada", "exclusão no cofre não confirmada", "continuam tendo prioridade"),
+    ("es", "Nueva clave de Shodan (Enter para eliminar): ", "persistencia no confirmada", "eliminación del almacén seguro no confirmada", "siguen teniendo prioridad"),
+    ("ru", "Новый ключ Shodan (Enter — удалить): ", "сохранение не подтверждено", "удаление из хранилища не подтверждено", "имеют приоритет"),
+])
+def test_credential_menu_preserves_vault_status_and_hidden_values(monkeypatch, capsys, language, prompt, not_saved, cleared, env):
+    from raveneye_pkg import menus
+
+    config = {"language": language}
+    monkeypatch.setattr(menus.state, "config", config)
+    monkeypatch.setattr(menus, "get_api_key", lambda name: "SYNTHETIC_OLD_SECRET")
+    monkeypatch.setattr(menus, "get_google_cse_id", lambda: "SYNTHETIC_ID")
+    answers = iter(["1"] * 5 + ["00"])
+    keys = iter(["SYNTHETIC_NEW_SECRET"] * 3 + ["", ""])
+    statuses = iter(["vault", "session_only", "vault_unconfirmed", "cleared", "clear_unconfirmed"])
+    prompts = []
+    writes = []
+    def read_secret(message):
+        prompts.append(message)
+        return next(keys)
+    def write_secret(provider, key):
+        writes.append((provider, key))
+        return next(statuses)
+    monkeypatch.setattr("builtins.input", lambda message="": next(answers))
+    monkeypatch.setattr(menus, "getpass", read_secret)
+    monkeypatch.setattr(menus, "set_api_key", write_secret)
+    menus.menu_api_keys()
+    output = capsys.readouterr().out
+    assert prompts == [prompt] * 5
+    assert writes == [("shodan", "SYNTHETIC_NEW_SECRET")] * 3 + [("shodan", "")] * 2
+    for message in (
+        "Key saved in the system vault.",
+        "Vault unavailable: key active only in this session.",
+        "Vault failed; persistence not confirmed. Key active in this session.",
+        "Key removed from the session and vault.",
+        "Key removed from the session; vault deletion not confirmed.",
+    ):
+        assert i18n.translate(language, message) in output
+    assert not_saved in output and cleared in output and env in output
+    assert all(value not in output for value in ("SYNTHETIC_NEW_SECRET", "SYNTHETIC_OLD_SECRET", "SYNTHETIC_ID"))
+    assert config == {"language": language}

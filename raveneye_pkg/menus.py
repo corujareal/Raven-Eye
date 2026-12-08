@@ -841,18 +841,18 @@ def _log_file_viewer(filename: str) -> None:
 def menu_api_keys() -> None:
     """Configure API integration keys in a dedicated submenu."""
     while True:
-        print(Fore.CYAN + "\n[ CHAVES DE API ]" + Style.RESET_ALL)
-        print(f"  1 - Shodan:                 {'configurada' if get_api_key('shodan') else 'vazia'}")
-        print(f"  2 - VirusTotal:             {'configurada' if get_api_key('virustotal') else 'vazia'}")
-        print(f"  3 - Google CSE API:         {'configurada' if get_api_key('google_cse') else 'vazia'}")
-        print(f"  4 - Google CSE ID:          {'configurado' if get_google_cse_id() else 'vazio'}")
-        print(f"  5 - Censys:                 {'configurada' if get_api_key('censys') else 'vazia'}")
-        print(f"  6 - Netlas:                 {'configurada' if get_api_key('netlas') else 'vazia'}")
-        print(f"  7 - LeakIX:                 {'configurada' if get_api_key('leakix') else 'vazia'}")
-        print(f"  8 - Organização Censys:     {'configurada' if state.config.get('censys_organization_id') or os.environ.get('CENSYS_ORGANIZATION_ID') else 'vazia'}")
-        print("\n  9  - Salvar configurações")
-        print("  99 - Manual")
-        print("  00 - Voltar")
+        print(Fore.CYAN + "\n[ " + _t("API KEYS") + " ]" + Style.RESET_ALL)
+        print(f"  1 - Shodan:                 {_t('configured') if get_api_key('shodan') else _t('empty')}")
+        print(f"  2 - VirusTotal:             {_t('configured') if get_api_key('virustotal') else _t('empty')}")
+        print(f"  3 - Google CSE API:         {_t('configured') if get_api_key('google_cse') else _t('empty')}")
+        print(f"  4 - Google CSE ID:          {_t('configured') if get_google_cse_id() else _t('empty')}")
+        print(f"  5 - Censys:                 {_t('configured') if get_api_key('censys') else _t('empty')}")
+        print(f"  6 - Netlas:                 {_t('configured') if get_api_key('netlas') else _t('empty')}")
+        print(f"  7 - LeakIX:                 {_t('configured') if get_api_key('leakix') else _t('empty')}")
+        print(f"  8 - {_t('Censys organization')}:     {_t('configured') if state.config.get('censys_organization_id') or os.environ.get('CENSYS_ORGANIZATION_ID') else _t('empty')}")
+        print("\n  9  - " + _t("Save settings"))
+        print("  99 - " + _t("Manual"))
+        print("  00 - " + _t("Back"))
 
         op = input("> ").strip()
         if op == "00":
@@ -862,18 +862,18 @@ def menu_api_keys() -> None:
             continue
         if op == "9":
             if save_config(state.config):
-                print(Fore.GREEN + f"Configurações não secretas salvas em {CONFIG_FILE}." + Style.RESET_ALL)
+                print(Fore.GREEN + _t("Non-secret settings saved to {path}.").format(path=CONFIG_FILE) + Style.RESET_ALL)
             else:
-                print("Configuração não salva; confira o aviso anterior.")
+                print(_t("Settings not saved; check the previous warning."))
             continue
 
         providers = {
-            "1": ("shodan", "Nova chave Shodan (Enter para remover): "),
-            "2": ("virustotal", "Nova chave VirusTotal (Enter para remover): "),
-            "3": ("google_cse", "Nova chave Google Custom Search API (Enter para remover): "),
-            "5": ("censys", "Personal Access Token Censys (Enter para remover): "),
-            "6": ("netlas", "Nova chave Netlas (Enter para remover): "),
-            "7": ("leakix", "Nova chave LeakIX (Enter para remover): "),
+            "1": ("shodan", _t("New {provider} key (Enter to remove): ").format(provider="Shodan")),
+            "2": ("virustotal", _t("New {provider} key (Enter to remove): ").format(provider="VirusTotal")),
+            "3": ("google_cse", _t("New {provider} key (Enter to remove): ").format(provider="Google Custom Search API")),
+            "5": ("censys", _t("Censys Personal Access Token (Enter to remove): ")),
+            "6": ("netlas", _t("New {provider} key (Enter to remove): ").format(provider="Netlas")),
+            "7": ("leakix", _t("New {provider} key (Enter to remove): ").format(provider="LeakIX")),
         }
         if op in providers:
             provider, prompt = providers[op]
@@ -882,30 +882,30 @@ def menu_api_keys() -> None:
                     warnings.simplefilter("error", GetPassWarning)
                     key = getpass(prompt).strip()
             except (GetPassWarning, EOFError):
-                print("Entrada secreta indisponível; nenhuma alteração feita.")
+                print(_t("Secret input unavailable; no changes made."))
                 continue
             status = set_api_key(provider, key)
             messages = {
-                "vault": "Chave salva no cofre do sistema.",
-                "session_only": "Cofre indisponível: chave somente nesta sessão.",
-                "vault_unconfirmed": "Cofre falhou; persistência não confirmada. Chave ativa nesta sessão.",
-                "cleared": "Chave removida da sessão e do cofre.",
-                "clear_unconfirmed": "Chave removida da sessão; exclusão no cofre não confirmada.",
+                "vault": _t("Key saved in the system vault."),
+                "session_only": _t("Vault unavailable: key active only in this session."),
+                "vault_unconfirmed": _t("Vault failed; persistence not confirmed. Key active in this session."),
+                "cleared": _t("Key removed from the session and vault."),
+                "clear_unconfirmed": _t("Key removed from the session; vault deletion not confirmed."),
             }
             print(messages[status])
-            print("Variáveis de ambiente, quando definidas, continuam tendo prioridade.")
+            print(_t("Environment variables, when set, still take priority."))
         elif op == "4":
             state.config["google_cse_id"] = input(
-                "Google CSE ID (Search Engine ID, Enter para remover): "
+                _t("Google CSE ID (Search Engine ID, Enter to remove): ")
             ).strip()
-            print(Fore.GREEN + "Google CSE ID atualizado. Use 9 para salvar." + Style.RESET_ALL)
+            print(Fore.GREEN + _t("Google CSE ID updated. Use 9 to save.") + Style.RESET_ALL)
         elif op == "8":
             state.config["censys_organization_id"] = input(
-                "Organization ID Censys opcional (Enter para remover): "
+                _t("Optional Censys Organization ID (Enter to remove): ")
             ).strip()
-            print(Fore.GREEN + "Organização Censys atualizada. Use 9 para salvar." + Style.RESET_ALL)
+            print(Fore.GREEN + _t("Censys organization updated. Use 9 to save.") + Style.RESET_ALL)
         else:
-            print("Opção inválida.")
+            print(_t("Invalid option."))
 
 
 def menu_config() -> None:
