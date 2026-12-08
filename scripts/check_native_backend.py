@@ -1,9 +1,88 @@
-"""Dependency-free smoke check for the optional local terminal backend."""
+"""Dependency-free smoke check for local data and the optional terminal backend."""
 import argparse
+import os
 import platform
+import stat
 import sys
+import tempfile
+from pathlib import Path
 
-from raveneye.core import terminal_safety
+from raveneye.core import json_safety, terminal_safety
+from raveneye.core.private_output import private_output
+
+
+def check_local_data():
+    if json_safety.loads('{"message":"Olá","number":1.25}') != {"message": "Olá", "number": 1.25}:
+        raise SystemExit("Valid JSON fixture mismatch")
+    for raw in ('{"x":1,"x":2}', '{"x":NaN}', '{"x":Infinity}', '{"x":1e999}'):
+        try:
+            json_safety.loads(raw)
+        except ValueError:
+            pass
+        else:
+            raise SystemExit("Ambiguous or non-finite JSON accepted")
+
+    with tempfile.TemporaryDirectory(prefix="raveneye-smoke-") as directory:
+        root = Path(directory)
+        target = root / "report.jsonl"
+        target.write_bytes(b"original\n")
+        try:
+            with private_output(target) as staged:
+                staged.write_bytes(b"partial\n")
+                raise RuntimeError("synthetic failure")
+        except RuntimeError as error:
+            if str(error) != "synthetic failure":
+                raise
+        if target.read_bytes() != b"original\n" or list(root.glob(".raveneye-export-*")):
+            raise SystemExit("Atomic output rollback mismatch")
+
+        with private_output(target) as staged:
+            staged.write_bytes(b'{"local":true}\n')
+            if target.read_bytes() != b"original\n":
+                raise SystemExit("Output published before commit")
+        if target.read_bytes() != b'{"local":true}\n' or list(root.glob(".raveneye-export-*")):
+            raise SystemExit("Atomic output publication mismatch")
+        if os.name == "posix":
+            if stat.S_IMODE(target.stat().st_mode) != 0o600:
+                raise SystemExit("Private output permissions mismatch")
+            for name, create_alias in (("symlink", os.symlink), ("hardlink", os.link)):
+                alias = root / name
+                create_alias(target, alias)
+                try:
+                    try:
+                        with private_output(alias):
+                            raise SystemExit(f"Unsafe {name} destination accepted")
+                    except ValueError:
+                        pass
+                    if target.read_bytes() != b'{"local":true}\n':
+                        raise SystemExit(f"Target modified through {name}")
+                finally:
+                    alias.unlink()
+    print("PASS: strict JSON and atomic local output")
+
+
+def check_adaptive_dispatch(native):
+    if native is None:
+        return
+    calls = []
+
+    def observed(sample):
+        calls.append(True)
+        return native(sample)
+
+    terminal_safety._native_strip = observed
+    try:
+        for sample, expected_native in (("x" * 4095, True), ("x" * 4096, False),
+                                        ("a\x1b" * 2048, False), ("é" * 4096, True),
+                                        ("x\ud800", True)):
+            calls.clear()
+            if terminal_safety.strip_terminal_controls(sample) != terminal_safety._python_strip(sample):
+                raise SystemExit("Adaptive dispatch output mismatch")
+            if calls != ([True] if expected_native else []):
+                raise SystemExit("Adaptive dispatch selection mismatch")
+    finally:
+        terminal_safety._native_strip = native
+    print("PASS: adaptive dispatch and surrogate fallback")
 
 
 def main():
@@ -33,6 +112,8 @@ def main():
             raise SystemExit(f"Wrapper parity mismatch in chunk {start}")
         if native is not None and native(sample) != expected:
             raise SystemExit(f"Native parity mismatch in chunk {start}")
+    check_adaptive_dispatch(native)
+    check_local_data()
     print(f"PASS: {args.backend}; {platform.system()} {platform.machine()}; Python {sys.version.split()[0]}")
 
 

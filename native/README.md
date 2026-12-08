@@ -54,3 +54,29 @@ baseline at commit 35929df showed the Python reference faster for 4 Ki and
 256 Ki clean ASCII and 4 Ki dirty ASCII across Python 3.11–3.13. It is not a
 universal hardware or interpreter crossover measurement. Both paths use the
 same sanitization policy. Direct native parity checks still exercise Rust.
+
+## Portable local-data smoke check
+
+From the repository root, in an isolated Python environment without the native
+wheel, run:
+
+    python -m scripts.check_native_backend python
+
+After building and installing the optional wheel as described above, run:
+
+    python -m scripts.check_native_backend rust
+
+Both modes validate strict JSON parsing, atomic output publication and rollback,
+cleanup of temporary files, and POSIX file permissions and link rejection where
+applicable. Native mode additionally checks actual backend dispatch around the
+4096-character threshold and Unicode surrogate fallback. All fixtures are local
+and temporary; no credentials, targets or third-party Python packages are used
+by the check. A successful smoke check is not full installation acceptance.
+
+Baseline commit dcdaeaa: native portability CI passed on Ubuntu/Python 3.14 and
+macOS/Python 3.13 and 3.14 (run 47956539774). The expanded check is pending
+integrated CI. Its Python-only mode was exercised in an isolated copy of the
+relevant modules on Debian 13, x86_64, CPython 3.13.5, including optimized mode;
+no full application install or native Rust build was performed there. Arch,
+Termux and other distributions need separate native acceptance. Record OS,
+architecture, Python version, commit and result when running these checks.
