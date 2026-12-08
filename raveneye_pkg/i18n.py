@@ -137,6 +137,7 @@ CATALOG = {
     "Link limit: ": ("Limite links: ", "Límite de enlaces: ", "Лимит ссылок: "),
     "Verbosity level (0-3): ": ("Nível de verbosidade (0-3): ", "Nivel de detalle (0-3): ", "Уровень подробности (0-3): "),
     "Log file (Enter to disable): ": ("Arquivo de log (Enter p/ desativar): ", "Archivo de registro (Enter para desactivar): ", "Файл журнала (Enter — отключить): "),
+    "Previous logging setting retained.": ("Configuração anterior do log mantida.", "Se conserva la configuración anterior del registro.", "Предыдущая настройка журналирования сохранена."),
     "Logging reconfigured.": ("Log reconfigurado.", "Registro reconfigurado.", "Журналирование перенастроено."),
     "Logging disabled.": ("Log desativado.", "Registro desactivado.", "Журналирование отключено."),
     "Log level (DEBUG/INFO/WARNING/ERROR): ": ("Nível do log (DEBUG/INFO/WARNING/ERROR): ", "Nivel de registro (DEBUG/INFO/WARNING/ERROR): ", "Уровень журнала (DEBUG/INFO/WARNING/ERROR): "),

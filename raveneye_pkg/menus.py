@@ -1111,14 +1111,18 @@ def menu_config() -> None:
                 state.config["searxng_url"] = url
         elif op == "23":
             path = input(_t("Log file (Enter to disable): ")).strip()
-            state.config["log_file"] = path
-            _setup_logger(path, state.config.get("log_level", "WARNING"))
-            print(_t("Logging reconfigured.") if path else _t("Logging disabled."))
+            if _setup_logger(path, state.config.get("log_level", "WARNING")):
+                state.config["log_file"] = path
+                print(_t("Logging reconfigured.") if path else _t("Logging disabled."))
+            else:
+                print(_t("Previous logging setting retained."))
         elif op == "24":
             lvl = input(_t("Log level (DEBUG/INFO/WARNING/ERROR): ")).strip().upper()
             if lvl in ("DEBUG", "INFO", "WARNING", "ERROR"):
-                state.config["log_level"] = lvl
-                _setup_logger(state.config.get("log_file", ""), lvl)
+                if _setup_logger(state.config.get("log_file", ""), lvl):
+                    state.config["log_level"] = lvl
+                else:
+                    print(_t("Previous logging setting retained."))
             else:
                 print(_t("Invalid level."))
         elif op == "25":

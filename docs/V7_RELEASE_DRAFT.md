@@ -143,3 +143,7 @@ A localização ganhou verificações de integridade do catálogo e de referênc
 - Revisão final do candidato exato e autorização explícita para merge/tag/release.
 
 Nenhum desses portões é fechado apenas pelo número de testes. A versão interna continua 6.6.6; PR #8 permanece rascunho e a beta V7 não foi publicada.
+
+### Subsequent automated baseline — 559978b
+
+All four workflows passed at [559978b](https://github.com/corujareal/Raven-Eye/commit/559978b0aa1b526c1907f9073ae1e9c3fdb478cf): [regression](https://github.com/corujareal/Raven-Eye/actions/runs/48067485949) (6/6; Python 3.12 full offline suite: 1,063 passed, 3 skipped, 9 warnings), [native portability](https://github.com/corujareal/Raven-Eye/actions/runs/48067485932) (5/5), [dependencies](https://github.com/corujareal/Raven-Eye/actions/runs/48067485981) and [secret history](https://github.com/corujareal/Raven-Eye/actions/runs/48067485923). COR-17 candidate evaluation is complete: the Python CSV guard remains the production default, Rust CSV predicate experimental, per the serialization measurements documented in native/README.md. Actual platform acceptance, full localization, license and release authorization remain open. These results apply to the stated historical SHA, not subsequent edits.

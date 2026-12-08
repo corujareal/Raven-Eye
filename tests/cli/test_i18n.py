@@ -240,7 +240,7 @@ def test_local_settings_prompts_and_error_privacy(monkeypatch, capsys, tmp_path,
     monkeypatch.setattr(menus, "_clear_screen", lambda: None)
     monkeypatch.setattr(menus, "_configured_subdomain_wordlist_label", lambda: "fixture")
     calls = []
-    monkeypatch.setattr(menus, "_setup_logger", lambda path, level: calls.append((path, level)))
+    monkeypatch.setattr(menus, "_setup_logger", lambda path, level: calls.append((path, level)) or True)
     def fail(candidate):
         assert candidate["database_path"] == "data/raveneye.db"
         assert config["database_path"] == "previous.db"
@@ -686,3 +686,29 @@ def test_local_database_settings_retain_open_database_on_rejected_switch(monkeyp
         assert database.integrity_check()
     finally:
         database.close()
+
+
+@pytest.mark.parametrize("language", ["en", "pt", "es", "ru"])
+def test_local_logging_preferences_retained_after_failure(monkeypatch, capsys, language):
+    from raveneye_pkg import menus
+    from raveneye_pkg.constants import DEFAULT_CONFIG
+
+    config = dict(DEFAULT_CONFIG, language=language, log_file="old.log", log_level="WARNING")
+    monkeypatch.setattr(menus.state, "config", config)
+    monkeypatch.setattr(menus, "_clear_screen", lambda: None)
+    monkeypatch.setattr(menus, "_configured_subdomain_wordlist_label", lambda: "fixture")
+    calls = []
+    def reject(path, level):
+        calls.append((path, level))
+        return False
+    monkeypatch.setattr(menus, "_setup_logger", reject)
+    answers = iter(["18", "synthetic-rejected.log", "19", "INFO", "00"])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+    menus.menu_config()
+    output = capsys.readouterr().out
+    assert calls == [("synthetic-rejected.log", "WARNING"), ("old.log", "INFO")]
+    assert config["log_file"] == "old.log"
+    assert config["log_level"] == "WARNING"
+    assert output.count(i18n.translate(language, "Previous logging setting retained.")) == 2
+    assert i18n.translate(language, "Logging reconfigured.") not in output
+    assert "synthetic-rejected.log" not in output

@@ -123,3 +123,26 @@ def test_structured_message_and_metadata_are_not_persisted_raw(tmp_path):
         assert "synthetic-" not in text and "safe" in text
     finally:
         handler.close()
+
+
+def test_failed_private_log_switch_retains_previous_handler(tmp_path, monkeypatch, capsys):
+    logger = logging.Logger("fixture")
+    monkeypatch.setattr(state, "logger", logger)
+    first = tmp_path / "first.log"
+    original = tmp_path / "original.txt"
+    original.write_text("untouched", encoding="utf-8")
+    rejected = tmp_path / "synthetic-rejected.log"
+    rejected.symlink_to(original)
+    try:
+        assert state._setup_logger(str(first), "INFO") is True
+        previous = logger.handlers[0]
+        assert state._setup_logger(str(rejected), "DEBUG") is False
+        assert logger.handlers == [previous]
+        assert previous.stream is not None
+        assert logger.level == logging.INFO
+        logger.info("retained marker")
+        assert "retained marker" in first.read_text(encoding="utf-8")
+        assert original.read_text(encoding="utf-8") == "untouched"
+        assert str(rejected) not in capsys.readouterr().err
+    finally:
+        assert state._setup_logger("") is True
