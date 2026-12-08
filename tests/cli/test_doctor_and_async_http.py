@@ -143,3 +143,86 @@ def test_doctor_python_support_matches_package_metadata(monkeypatch, version, su
     monkeypatch.setattr(doctor_module.platform, "python_version", lambda: ".".join(map(str, version)))
     monkeypatch.setattr(doctor_module.sys, "version_info", version)
     assert run_doctor()["python"]["supported"] is supported
+
+
+@pytest.fixture
+def doctor_cli_result(monkeypatch, tmp_path):
+    """Fixed local inventory; exercise the real bootstrap parser and renderer."""
+    import sys
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("VIRTUAL_ENV", sys.prefix)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    result = {
+        "ok": False,
+        "python": {"version": "3.13.5", "supported": True},
+        "environment": {"termux": False, "venv": True, "executable": "/fixture/python"},
+        "runtime_dependencies": {"fixture_pkg": False},
+        "playwright_browsers": {"chromium": False, "firefox": False, "webkit": False},
+        "required_playwright_browsers": [],
+        "optional_playwright_browsers": ["chromium"],
+        "headless_rendering": {"configured": False, "available": False, "optional": True, "diagnostic": "fixture"},
+        "system_chromium": None,
+        "filesystem": {"cwd_writable": True, "database_parent_writable": True, "browser_locations": ["/fixture/cache"]},
+        "tools": {"python3": None, "git": None, "nmap": None},
+    }
+    monkeypatch.setattr(doctor_module, "run_doctor", lambda: result)
+    return result
+
+
+@pytest.mark.parametrize("args, expected", [
+    ([], "Status: INCOMPLETE"),
+    (["--language", "en"], "Status: INCOMPLETE"),
+    (["--language", "pt"], "Status: INCOMPLETO"),
+    (["--language", "es"], "Estado: INCOMPLETO"),
+    (["--language", "ru"], "Статус: НЕПОЛНЫЙ"),
+])
+def test_doctor_bootstrap_language(monkeypatch, capsys, tmp_path, doctor_cli_result, args, expected):
+    import runpy
+    import sys
+
+    launcher = Path(__file__).resolve().parents[2] / "RavenEye.py"
+    monkeypatch.setattr(sys, "argv", [str(launcher), "doctor", *args])
+    with pytest.raises(SystemExit) as exc:
+        runpy.run_path(str(launcher), run_name="__main__")
+    assert exc.value.code == 1
+    output = capsys.readouterr()
+    assert expected in output.out
+    assert "fixture_pkg" in output.out
+    assert "/fixture/cache" in output.out
+    assert not output.err
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("flag", ["-j", "--json"])
+def test_doctor_bootstrap_json_is_language_independent(monkeypatch, capsys, tmp_path, doctor_cli_result, flag):
+    import json
+    import runpy
+    import sys
+
+    launcher = Path(__file__).resolve().parents[2] / "RavenEye.py"
+    monkeypatch.setattr(sys, "argv", [str(launcher), "doctor", flag, "--language", "ru"])
+    with pytest.raises(SystemExit) as exc:
+        runpy.run_path(str(launcher), run_name="__main__")
+    assert exc.value.code == 1
+    output = capsys.readouterr()
+    assert json.loads(output.out) == doctor_cli_result
+    assert not output.err
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("args", [["--language", "invalid"], ["--language"]])
+def test_doctor_bootstrap_rejects_invalid_language_before_checks(monkeypatch, capsys, tmp_path, doctor_cli_result, args):
+    import runpy
+    import sys
+
+    launcher = Path(__file__).resolve().parents[2] / "RavenEye.py"
+    monkeypatch.setattr(doctor_module, "run_doctor", lambda: pytest.fail("invalid arguments must not run diagnostics"))
+    monkeypatch.setattr(sys, "argv", [str(launcher), "doctor", *args])
+    with pytest.raises(SystemExit) as exc:
+        runpy.run_path(str(launcher), run_name="__main__")
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert not output.out
+    assert "--language" in output.err
+    assert not list(tmp_path.iterdir())
