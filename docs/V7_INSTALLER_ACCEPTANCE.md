@@ -88,7 +88,7 @@ platform. All rows remain NOT RUN until executed.
 | SQLite data preservation | Synthetic metadata remains readable; integrity check on the successful retry | NOT RUN |
 | Rejected log destination | Previously configured private handler and preference retained; synthetic subsequent log entry reaches the original file | NOT RUN |
 | Rejected log level reconfiguration | Previous level retained; no false success message | NOT RUN |
-| Explicit log disable | Previous file handler closed; no further writes to that file | NOT RUN |
+| Explicit log disable | Previous file handler closed; no further writes to that file and no implicit stderr fallback for a synthetic logger record | NOT RUN |
 
 Do not attach raw logs, database contents or paths. Use synthetic markers,
 sanitized status and redacted aliases. Record the Python and SQLite versions

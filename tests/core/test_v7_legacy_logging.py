@@ -146,3 +146,41 @@ def test_failed_private_log_switch_retains_previous_handler(tmp_path, monkeypatc
         assert str(rejected) not in capsys.readouterr().err
     finally:
         assert state._setup_logger("") is True
+
+
+def test_disabled_private_log_does_not_fall_back_to_stderr(tmp_path, monkeypatch, capsys):
+    logger = logging.Logger("fixture")
+    monkeypatch.setattr(state, "logger", logger)
+    path = tmp_path / "private.log"
+    try:
+        assert state._setup_logger(str(path), "INFO") is True
+        old = logger.handlers[0]
+        logger.warning("before disable")
+        assert state._setup_logger("") is True
+        assert old.stream is None
+        before = path.read_bytes()
+        logger.warning("synthetic-disabled-marker")
+        assert path.read_bytes() == before
+        assert "synthetic-disabled-marker" not in capsys.readouterr().err
+        assert not logger.propagate
+        assert state._setup_logger(str(path), "INFO") is True
+        logger.info("after enable")
+        assert "after enable" in path.read_text()
+    finally:
+        state._setup_logger("")
+
+
+def test_failed_initial_private_log_has_no_implicit_stderr_output(tmp_path, monkeypatch, capsys):
+    logger = logging.Logger("fixture")
+    monkeypatch.setattr(state, "logger", logger)
+    path = tmp_path / "rejected"
+    path.mkdir()
+    try:
+        assert state._setup_logger(str(path), "INFO") is False
+        assert "Não foi possível abrir o log privado." in capsys.readouterr().err
+        logger.error("synthetic-rejected-marker")
+        assert "synthetic-rejected-marker" not in capsys.readouterr().err
+        assert not logger.propagate
+        assert not list(path.iterdir())
+    finally:
+        state._setup_logger("")

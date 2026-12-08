@@ -123,6 +123,8 @@ def _setup_logger(log_file: str, level_name: str = "WARNING") -> bool:
         except (OSError, ValueError, TypeError):
             if handler is not None:
                 handler.close()
+            if not logger.handlers:
+                logger.addHandler(logging.NullHandler())
             print("[WARN] Não foi possível abrir o log privado.", file=sys.stderr)
             return False
     for previous in list(logger.handlers):
@@ -131,6 +133,8 @@ def _setup_logger(log_file: str, level_name: str = "WARNING") -> bool:
     if handler is not None:
         logger.setLevel(level)
         logger.addHandler(handler)
+    else:
+        logger.addHandler(logging.NullHandler())
     return True
 
 
