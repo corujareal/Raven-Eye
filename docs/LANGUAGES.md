@@ -7,3 +7,5 @@ Localization covers the main menu, general settings display, language selector, 
 Command tokens (`delete`, `watch`, `export`) and the exact `SIM` confirmation token are intentionally unchanged in every language. Only the surrounding instructions are translated. Report formats and contents are not changed by the language preference.
 
 The viewer's existing `sair` and `00` exit commands are unchanged. Displayed log records and redaction rules are independent of language.
+
+Doctor text output supports all four languages. Use `raven doctor --language pt` (or `en`, `es`, `ru`). The bootstrap diagnostic deliberately defaults to English without loading saved settings or credentials, so it remains usable on incomplete installations. JSON keys and values are not translated; Python support status now matches the declared 3.11–3.14 range. Raw dependency names, paths and underlying diagnostics remain unchanged. Other CLI help, installer and Termux-specific messages may still be in Portuguese.

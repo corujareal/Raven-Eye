@@ -74,12 +74,17 @@ for _sp in _venv_site_packages():
 _BOOT_CMD = next((x for x in sys.argv[1:] if x in {"crawler","scanner","scan","nuke","full","full-scan","bruteforce","offensive","report","database","logs","doctor"}), None)
 if __name__ == "__main__" and _BOOT_CMD == "doctor" and not any(x in sys.argv[1:] for x in ("-h", "--help")):
     from raveneye_pkg.doctor import run_doctor, render_doctor
+    from raveneye_pkg.i18n import LANGUAGE_NAMES
+    doctor_parser = argparse.ArgumentParser(prog="raven doctor", add_help=False, allow_abbrev=False)
+    doctor_parser.add_argument("--language", choices=tuple(LANGUAGE_NAMES), default="en")
+    doctor_parser.add_argument("-j", "--json", action="store_true")
+    doctor_args, _ = doctor_parser.parse_known_args(sys.argv[1:])
     result = run_doctor()
-    if "--json" in sys.argv[1:]:
+    if doctor_args.json:
         import json as _json
         print(_json.dumps(result, ensure_ascii=False, indent=2))
     else:
-        print(render_doctor(result))
+        print(render_doctor(result, language=doctor_args.language))
     raise SystemExit(0 if result.get("ok") else 1)
 
 # Keep help usable on a fresh install before optional/runtime dependencies exist.
@@ -131,7 +136,7 @@ Uso: raven report [--version] [--format FORMAT] [--output PATH]
     elif _cmd == "doctor":
         print("""RavenEye v6.6.6 — doctor
 
-Uso: raven doctor [--json]
+Uso: raven doctor [--json] [--language {en,pt,es,ru}]
 
 Executa somente verificações locais: Python, venv/Termux, dependências do runtime completo, permissões e browsers Playwright.
 Nenhuma requisição de rede é realizada.
@@ -312,6 +317,7 @@ def _build_argparser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("doctor", help="Autodiagnóstico local: Python, dependências do runtime, banco e browsers")
     p.add_argument("-j", "--json", action="store_true", help="Emite resultado estruturado em JSON")
+    p.add_argument("--language", choices=("en", "pt", "es", "ru"), help="Diagnostic language / idioma do diagnóstico")
 
     # Compatibilidade 100% com a CLI antiga: estes argumentos continuam válidos sem subcomando.
     parser.add_argument("--url", "-u", dest="legacy_url")
@@ -381,7 +387,7 @@ def _run_command(args) -> bool:
             import json
             print(json.dumps(result, ensure_ascii=False, indent=2))
         else:
-            print(render_doctor(result))
+            print(render_doctor(result, language=args.language or state.config.get("language")))
         return True
     if command == "report":
         formats = "TXT, JSON, HTML, CSV, Markdown, PDF"

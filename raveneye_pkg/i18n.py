@@ -155,6 +155,22 @@ CATALOG = {
     "Configure the credentials and identifiers used by integrations.\nSecret values are not displayed; only their configured status is shown.\nEntered keys are stored in the native vault when available; without a vault, only in the session.\n9 saves only non-secret settings; 99 opens this manual; 00 returns.\n": ("Configure as credenciais e identificadores usados pelas integrações.\nOs valores secretos não são exibidos; apenas seu estado configurado.\nChaves inseridas são armazenadas no cofre nativo quando disponível; sem cofre, só na sessão.\n9 salva apenas configurações não secretas; 99 abre este manual; 00 volta.\n", "Configura las credenciales e identificadores utilizados por las integraciones.\nLos valores secretos no se muestran; solo se indica si están configurados.\nLas claves introducidas se guardan en el almacén seguro nativo cuando está disponible; sin él, solo en la sesión.\n9 guarda únicamente los ajustes no secretos; 99 abre este manual; 00 vuelve.\n", "Настройте учётные данные и идентификаторы для интеграций.\nСекретные значения не отображаются; показывается только статус настройки.\nВведённые ключи хранятся в системном защищённом хранилище, если оно доступно; иначе только в текущем сеансе.\n9 сохраняет только несекретные настройки; 99 открывает справку; 00 возвращает назад.\n"),
     "Choose 33 to change the language. Use 32 to save the preference.": ("Escolha 33 para alterar o idioma. Use 32 para salvar a preferência.", "Elige 33 para cambiar el idioma. Usa 32 para guardar la preferencia.", "Выберите 33, чтобы изменить язык. Нажмите 32 для сохранения настройки."),
     "Some legacy screens and prompts may remain in Portuguese.": ("Algumas telas e perguntas antigas podem permanecer em português.", "Algunas pantallas y preguntas antiguas pueden seguir en portugués.", "Некоторые старые экраны и подсказки могут оставаться на португальском."),
+    "Status: {status}": ("Status: {status}", "Estado: {status}", "Статус: {status}"),
+    "INCOMPLETE": ("INCOMPLETO", "INCOMPLETO", "НЕПОЛНЫЙ"),
+    "incompatible": ("incompatível", "incompatible", "несовместим"),
+    "Environment: {platform} | {mode}": ("Ambiente: {platform} | {mode}", "Entorno: {platform} | {mode}", "Среда: {platform} | {mode}"),
+    "system": ("sistema", "sistema", "система"),
+    "Runtime dependencies: OK": ("Dependências runtime: OK", "Dependencias de ejecución: OK", "Зависимости среды выполнения: OK"),
+    "Missing dependencies: {names}": ("Dependências ausentes: {names}", "Dependencias ausentes: {names}", "Отсутствующие зависимости: {names}"),
+    "MISSING": ("AUSENTE", "AUSENTE", "ОТСУТСТВУЕТ"),
+    "System Chromium: {path}": ("Chromium do sistema: {path}", "Chromium del sistema: {path}", "Системный Chromium: {path}"),
+    "Chromium headless: executable found": ("Chromium headless: executável encontrado", "Chromium headless: ejecutable encontrado", "Chromium headless: исполняемый файл найден"),
+    "Chromium headless: NOT STARTED, but required by configuration": ("Chromium headless: NÃO INICIADO, mas exigido pela configuração", "Chromium headless: NO INICIADO, pero requerido por la configuración", "Chromium headless: НЕ ЗАПУЩЕН, но требуется настройками"),
+    "Headless diagnostic: {diagnostic}": ("Diagnóstico headless: {diagnostic}", "Diagnóstico headless: {diagnostic}", "Диагностика headless: {diagnostic}"),
+    "Chromium headless: optional and unavailable; static crawler remains available": ("Chromium headless: opcional e indisponível; crawler estático permanece disponível", "Chromium headless: opcional y no disponible; el rastreador estático sigue disponible", "Chromium headless: необязателен и недоступен; статический краулер остаётся доступным"),
+    "Current directory writable: {status}": ("Diretório atual gravável: {status}", "Directorio actual escribible: {status}", "Текущий каталог доступен для записи: {status}"),
+    "NO": ("NÃO", "NO", "НЕТ"),
+    "Browser cache: {paths}": ("Cache de browsers: {paths}", "Caché de navegadores: {paths}", "Кэш браузеров: {paths}"),
 }
 
 

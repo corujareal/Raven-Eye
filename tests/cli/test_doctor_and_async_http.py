@@ -49,7 +49,7 @@ def test_doctor_treats_headless_browser_as_optional_unless_configured(monkeypatc
         "optional": True,
         "diagnostic": "fixture launch failed",
     }
-    assert "crawler estático permanece disponível" in render_doctor(result)
+    assert "crawler estático permanece disponível" in render_doctor(result, language="pt")
 
     configured = run_doctor({
         "database_path": str(tmp_path / "raveneye.db"),
@@ -102,3 +102,44 @@ def test_async_http_accepts_real_subdomain_without_suffix_collision():
         scope = client.scope_host
         in_scope = p.hostname == scope or p.hostname.endswith("." + scope)
         assert in_scope is expected
+
+
+@pytest.mark.parametrize("language, status, missing, required, diagnostic", [
+    ("en", "Status: INCOMPLETE", "Missing dependencies: fixture_pkg", "required by configuration", "Headless diagnostic: "),
+    ("pt", "Status: INCOMPLETO", "Dependências ausentes: fixture_pkg", "exigido pela configuração", "Diagnóstico headless: "),
+    ("es", "Estado: INCOMPLETO", "Dependencias ausentes: fixture_pkg", "requerido por la configuración", "Diagnóstico headless: "),
+    ("ru", "Статус: НЕПОЛНЫЙ", "Отсутствующие зависимости: fixture_pkg", "требуется настройками", "Диагностика headless: "),
+])
+def test_doctor_render_localizes_without_mutating_result(language, status, missing, required, diagnostic):
+    from copy import deepcopy
+
+    result = {
+        "ok": False, "python": {"version": "3.10.0", "supported": False},
+        "environment": {"termux": True, "venv": False, "executable": "/fixture/python"},
+        "runtime_dependencies": {"fixture_pkg": False},
+        "playwright_browsers": {"chromium": False},
+        "required_playwright_browsers": [], "optional_playwright_browsers": ["chromium"],
+        "headless_rendering": {"configured": True, "available": False, "optional": True, "diagnostic": "fixture failure {raw}"},
+        "system_chromium": "/fixture/browser",
+        "filesystem": {"cwd_writable": False, "database_parent_writable": False, "browser_locations": ["/fixture/cache"]},
+        "tools": {"python3": None, "git": None, "nmap": None},
+    }
+    original = deepcopy(result)
+    output = render_doctor(result, language=language)
+    assert status in output and missing in output and required in output
+    assert diagnostic + "fixture failure {raw}" in output
+    assert all(value in output for value in ("3.10.0", "Termux", "/fixture/browser", "/fixture/cache"))
+    assert result == original
+    assert render_doctor(result) == render_doctor(result, language="en")
+    assert render_doctor(result, language="invalid") == render_doctor(result, language="en")
+
+
+@pytest.mark.parametrize("version, supported", [((3, 10, 0), False), ((3, 11, 0), True), ((3, 14, 0), True), ((3, 15, 0), False)])
+def test_doctor_python_support_matches_package_metadata(monkeypatch, version, supported):
+    monkeypatch.setattr(doctor_module, "_available", lambda name: True)
+    monkeypatch.setattr(doctor_module, "_browser_inventory", lambda: {})
+    monkeypatch.setattr(doctor_module, "chromium_runtime_smoke", lambda: (False, "fixture"))
+    monkeypatch.setattr(doctor_module, "system_chromium_executable", lambda: None)
+    monkeypatch.setattr(doctor_module.platform, "python_version", lambda: ".".join(map(str, version)))
+    monkeypatch.setattr(doctor_module.sys, "version_info", version)
+    assert run_doctor()["python"]["supported"] is supported

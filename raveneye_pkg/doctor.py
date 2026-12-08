@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any
 
 from raveneye.core.browser import chromium_runtime_smoke, system_chromium_executable
+from raveneye_pkg.constants import TOOL_VERSION
+from raveneye_pkg.i18n import translate
 
 
 # Import names are mapped explicitly to distribution names because PyPI and
@@ -136,7 +138,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
     checks: dict[str, Any] = {
         "python": {
             "version": platform.python_version(),
-            "supported": (3, 10) <= sys.version_info[:2] < (3, 15),
+            "supported": (3, 11) <= sys.version_info[:2] < (3, 15),
         },
         "environment": {
             "termux": bool(os.environ.get("TERMUX_VERSION") or "com.termux" in os.environ.get("PREFIX", "")),
@@ -171,29 +173,34 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
     return checks
 
 
-def render_doctor(result: dict[str, Any]) -> str:
-    lines = ["RavenEye v6.6.6 — Doctor", "=" * 32]
-    lines.append(f"Status: {'OK' if result.get('ok') else 'INCOMPLETO'}")
-    lines.append(f"Python: {result['python']['version']} ({'OK' if result['python']['supported'] else 'incompatível'})")
-    env = result['environment']
-    lines.append(f"Ambiente: {'Termux' if env['termux'] else 'Unix'} | {'venv' if env['venv'] else 'sistema'}")
-    missing = [name for name, available in result['runtime_dependencies'].items() if not available]
-    lines.append("Dependências runtime: OK" if not missing else "Dependências ausentes: " + ", ".join(missing))
-    browsers = result['playwright_browsers']
-    browser_summary = ", ".join(f"{name}={'OK' if present else 'AUSENTE'}" for name, present in browsers.items())
+def render_doctor(result: dict[str, Any], *, language: object = "en") -> str:
+    def t(key):
+        return translate(language, key)
+
+    lines = [f"RavenEye v{TOOL_VERSION} — Doctor", "=" * 32]
+    lines.append(t("Status: {status}").format(status="OK" if result.get("ok") else t("INCOMPLETE")))
+    python = result["python"]
+    lines.append(f"Python: {python['version']} ({'OK' if python['supported'] else t('incompatible')})")
+    env = result["environment"]
+    lines.append(t("Environment: {platform} | {mode}").format(
+        platform="Termux" if env["termux"] else "Unix", mode="venv" if env["venv"] else t("system")))
+    missing = [name for name, available in result["runtime_dependencies"].items() if not available]
+    lines.append(t("Runtime dependencies: OK") if not missing else t("Missing dependencies: {names}").format(names=", ".join(missing)))
+    browsers = result["playwright_browsers"]
+    browser_summary = ", ".join(f"{name}={'OK' if present else t('MISSING')}" for name, present in browsers.items())
     lines.append("Playwright: " + browser_summary)
     if result.get("system_chromium"):
-        lines.append(f"Chromium do sistema: {result['system_chromium']}")
+        lines.append(t("System Chromium: {path}").format(path=result["system_chromium"]))
     headless = result.get("headless_rendering", {})
     if headless.get("available"):
-        lines.append("Chromium headless: executável encontrado")
+        lines.append(t("Chromium headless: executable found"))
     elif headless.get("configured"):
-        lines.append("Chromium headless: NÃO INICIADO, mas exigido pela configuração")
+        lines.append(t("Chromium headless: NOT STARTED, but required by configuration"))
         if headless.get("diagnostic"):
-            lines.append(f"Diagnóstico headless: {headless['diagnostic']}")
+            lines.append(t("Headless diagnostic: {diagnostic}").format(diagnostic=headless["diagnostic"]))
     else:
-        lines.append("Chromium headless: opcional e indisponível; crawler estático permanece disponível")
-    fs = result['filesystem']
-    lines.append(f"Diretório atual gravável: {'OK' if fs['cwd_writable'] else 'NÃO'}")
-    lines.append("Cache de browsers: " + ", ".join(fs["browser_locations"]))
+        lines.append(t("Chromium headless: optional and unavailable; static crawler remains available"))
+    fs = result["filesystem"]
+    lines.append(t("Current directory writable: {status}").format(status="OK" if fs["cwd_writable"] else t("NO")))
+    lines.append(t("Browser cache: {paths}").format(paths=", ".join(fs["browser_locations"])))
     return "\n".join(lines)
