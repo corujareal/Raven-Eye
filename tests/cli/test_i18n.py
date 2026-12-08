@@ -616,3 +616,40 @@ def test_portable_smoke_rejects_malformed_translation_rows(monkeypatch, row, exp
     monkeypatch.setitem(i18n.CATALOG, "Language", row)
     with pytest.raises(SystemExit, match=expected):
         smoke.check_localization()
+
+
+@pytest.mark.parametrize("expression", ['_t("Back")', '_t("Back" if ready else "Manual")'])
+def test_translation_reference_guard_accepts_literal_keys(expression):
+    from scripts.check_native_backend import check_translation_references
+
+    source = "def fixture():\n    return " + expression
+    check_translation_references(source, "fixture", "_t", 0, {"Back": (), "Manual": ()})
+
+
+@pytest.mark.parametrize("expression,expected", [
+    ('_t("Unknown")', "Missing localization catalog entry"),
+    ('_t("Back" if ready else "Unknown")', "Missing localization catalog entry"),
+    ('_t(key)', "Localization key must be explicit"),
+    ('_t()', "Localization key missing"),
+    ('"Back"', "No translation calls"),
+])
+def test_translation_reference_guard_rejects_unchecked_keys(expression, expected):
+    from scripts.check_native_backend import check_translation_references
+
+    source = "def fixture():\n    return " + expression
+    with pytest.raises(SystemExit, match=expected):
+        check_translation_references(source, "fixture", "_t", 0, {"Back": ()})
+
+
+def test_translation_reference_guard_accepts_language_argument():
+    from scripts.check_native_backend import check_translation_references
+
+    source = 'def fixture():\n    return translate(language, "Back")'
+    check_translation_references(source, "fixture", "translate", 1, {"Back": ()})
+
+
+def test_translation_reference_guard_rejects_missing_function():
+    from scripts.check_native_backend import check_translation_references
+
+    with pytest.raises(SystemExit, match="Localization function missing or ambiguous"):
+        check_translation_references("pass", "fixture", "_t", 0, {})

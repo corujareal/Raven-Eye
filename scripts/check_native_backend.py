@@ -116,6 +116,36 @@ def check_spreadsheet_policy(native_enabled):
     print("PASS: CSV formula policy" + (" and native scalar parity" if candidate else ""))
 
 
+def check_translation_references(source, function_name, helper, key_index, catalog):
+    """Check explicit translation calls in a selected local UI function."""
+    import ast
+
+    tree = ast.parse(source)
+    functions = [node for node in tree.body
+                 if isinstance(node, ast.FunctionDef) and node.name == function_name]
+    if len(functions) != 1:
+        raise SystemExit(f"Localization function missing or ambiguous: {function_name}")
+
+    def literal_keys(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return (node.value,)
+        if isinstance(node, ast.IfExp):
+            return literal_keys(node.body) + literal_keys(node.orelse)
+        raise SystemExit(f"Localization key must be explicit in {function_name}:{node.lineno}")
+
+    calls = [node for node in ast.walk(functions[0])
+             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+             and node.func.id == helper]
+    if not calls:
+        raise SystemExit(f"No translation calls in {function_name}")
+    for call in calls:
+        if len(call.args) <= key_index:
+            raise SystemExit(f"Localization key missing in {function_name}:{call.lineno}")
+        for key in literal_keys(call.args[key_index]):
+            if key not in catalog:
+                raise SystemExit(f"Missing localization catalog entry in {function_name}:{call.lineno}")
+
+
 def check_localization():
     from collections import Counter
     from string import Formatter
@@ -160,6 +190,15 @@ def check_localization():
             if any(terminal_safety.strip_terminal_controls(line) != line
                    for line in rendered.split("\n")):
                 raise SystemExit(f"Localization terminal control ({language})")
+    root = Path(__file__).resolve().parents[1]
+    for filename, function_name, helper, key_index in (
+        ("raveneye_pkg/menus.py", "menu_config", "_t", 0),
+        ("raveneye_pkg/menus.py", "menu_api_keys", "_t", 0),
+        ("raveneye_pkg/doctor.py", "render_doctor", "t", 0),
+        ("raveneye_pkg/i18n.py", "choose_language", "translate", 1),
+    ):
+        source = (root / filename).read_text(encoding="utf-8")
+        check_translation_references(source, function_name, helper, key_index, i18n.CATALOG)
     print("PASS: localization catalog and terminal display")
 
 
