@@ -72,3 +72,10 @@ has been executed.
 ### Reduced Doctor evidence
 
 From the reviewed source checkout, use `python scripts/termux_smoke.py --shareable-json` to obtain the minimized local status summary and record its exit code. This report omits free-form diagnostics and paths; review it before sharing and record exact platform/version details separately using redacted aliases. A null status means unknown, not PASS. A successful exit describes Doctor readiness only and does not establish native installation, vault or Rust acceptance. Do not attach raw diagnostic JSON or unreviewed logs.
+
+
+### Automated baseline reference
+
+On 2026-12-08, commit [91f98fd](https://github.com/corujareal/Raven-Eye/commit/91f98fd69d906e27e68465674d128530d2880e70) passed all four CI workflows, including [six regression jobs](https://github.com/corujareal/Raven-Eye/actions/runs/48042090751) and [five native portability jobs](https://github.com/corujareal/Raven-Eye/actions/runs/48042090768). The full Python 3.12 suite recorded 1,057 passed, 3 skipped and 9 warnings. Linux aarch64 and macOS x86_64 logs explicitly confirm both Python and Rust smoke modes.
+
+This is a historical automated baseline only. It does not fill any native acceptance row above. Each native record must refer to the actual candidate SHA and environment tested; a later code change requires reassessing affected gates. Keep required gates open until the corresponding sanitized evidence is recorded. See [V7_RELEASE_DRAFT.md](V7_RELEASE_DRAFT.md) for release decisions.

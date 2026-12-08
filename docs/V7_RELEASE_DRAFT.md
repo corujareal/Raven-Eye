@@ -119,3 +119,27 @@ A versão interna continua 6.6.6. A licença, localização integral, aceite rea
 - [Regressão](https://github.com/corujareal/Raven-Eye/actions/runs/48038436105): seis jobs aprovados, suíte completa Python 3.12: 990 aprovados, 3 skips, 9 avisos. A falha intermediária de quatro asserções de layout do Doctor em `63d154e` foi corrigida sem remover as verificações de sanitização.
 - [Histórico de segredos](https://github.com/corujareal/Raven-Eye/actions/runs/48038436031): aprovado. Portabilidade e dependências desse SHA ainda não confirmadas no momento do registro.
 - O diagnóstico de diretório pai SQLite é somente leitura e não garante inicialização do banco. A aceitação real das plataformas, licença e localização integral continuam pendentes.
+
+
+## Atualização das evidências — PR #8, 91f98fd (8 de dezembro de 2026)
+
+Esta é a referência automatizada mais recente integralmente aprovada no momento desta atualização. O SHA testado é [91f98fd69d906e27e68465674d128530d2880e70](https://github.com/corujareal/Raven-Eye/commit/91f98fd69d906e27e68465674d128530d2880e70), não o commit documental que registra estes resultados.
+
+| Verificação | Evidência |
+| --- | --- |
+| Regressão Ubuntu, Python 3.11–3.13 | [6/6 jobs aprovados](https://github.com/corujareal/Raven-Eye/actions/runs/48042090751); [suíte completa Python 3.12](https://github.com/corujareal/Raven-Eye/actions/runs/48042090751/job/147393742706): 1.057 aprovados, 3 skips, 9 avisos |
+| Portabilidade nativa | [5/5 jobs aprovados](https://github.com/corujareal/Raven-Eye/actions/runs/48042090768): Ubuntu Python 3.14, Ubuntu ARM64 Python 3.13, macOS Python 3.13–3.14 e macOS Intel Python 3.13; smoke Python e Rust, não instalação integral |
+| Auditoria de dependências | [Aprovada](https://github.com/corujareal/Raven-Eye/actions/runs/48042090887) |
+| Auditoria de histórico de segredos | [Aprovada](https://github.com/corujareal/Raven-Eye/actions/runs/48042090722) |
+
+A localização ganhou verificações de integridade do catálogo e de referências explícitas nas interfaces selecionadas. O diagnóstico local ganhou saída JSON completa e a opção reduzida `--shareable-json` no smoke do Termux; esta última utiliza um esquema fixo, sem caminhos e strings livres. A localização integral ainda não foi concluída; o backend CSV padrão continua Python. Consulte [LANGUAGES.md](LANGUAGES.md) e [V7_INSTALLER_ACCEPTANCE.md](V7_INSTALLER_ACCEPTANCE.md).
+
+### Portões de lançamento ainda abertos
+
+- Aceitação real por plataforma anunciada, vinculada ao SHA candidato: instalação, preservação de dados sintéticos, recusa segura, remoção limpa e rollback; cofre e wrapper quando aplicáveis.
+- Escopo final da localização e documentação explícita de telas não traduzidas.
+- Decisão documentada sobre a adoção do candidato Rust para CSV; não confundir equivalência com benefício de desempenho.
+- Escolha explícita de licença pelo mantenedor e verificação dos termos de distribuição.
+- Revisão final do candidato exato e autorização explícita para merge/tag/release.
+
+Nenhum desses portões é fechado apenas pelo número de testes. A versão interna continua 6.6.6; PR #8 permanece rascunho e a beta V7 não foi publicada.
