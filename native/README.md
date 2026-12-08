@@ -1,6 +1,7 @@
 # Optional Rust backend (v7 groundwork)
 
-This is an experimental, local-only PyO3 extension for terminal text sanitization.
+This is an experimental, local-only PyO3 extension for terminal text sanitization
+and CSV formula-risk classification.
 The existing Python implementation remains the default fallback. No network
 operation, scanner or crawler is implemented by the native extension.
 
@@ -80,3 +81,17 @@ relevant modules on Debian 13, x86_64, CPython 3.13.5, including optimized mode;
 no full application install or native Rust build was performed there. Arch,
 Termux and other distributions need separate native acceptance. Record OS,
 architecture, Python version, commit and result when running these checks.
+
+## Experimental CSV predicate
+
+The optional wheel exposes `spreadsheet_formula_risk(text)` as a candidate
+for local CSV protection. It matches the existing Python policy, including
+Python-specific whitespace U+001C–U+001F. The production CSV exporters still
+use the shared Python guard; the Rust predicate is not automatically dispatched.
+The portability smoke check compares all Unicode scalar prefixes and literal
+fixtures. The existing terminal benchmark records five additional candidate
+workloads independently of the terminal results. No acceleration claim or
+change to production dispatch is made before parity and timing evidence.
+The predicate accepts Rust UTF-8 strings; Python-only surrogate handling remains
+in the Python guard. These are local synthetic checks, not a guarantee of how
+all spreadsheet applications interpret CSV files.

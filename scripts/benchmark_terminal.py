@@ -66,13 +66,51 @@ def measure(text, number, repeats=5):
     }
 
 
+def measure_spreadsheet_candidate():
+    from raveneye.core.spreadsheet_safety import formula_risk
+    from raveneye_native import spreadsheet_formula_risk
+
+    cases = (
+        ("short_plain", "ordinary local value", 5000),
+        ("short_formula", "=1+1", 5000),
+        ("unicode_prefix", "\u2003" * 4096 + "=", 200),
+        ("ascii_prefix", " " * 4096 + "=", 200),
+        ("long_plain", "é" * 4096, 200),
+    )
+    results = {}
+    for name, sample, number in cases:
+        if spreadsheet_formula_risk(sample) != formula_risk(sample):
+            raise RuntimeError("CSV candidate mismatch; refusing to benchmark.")
+        timings = {"python": [], "rust": []}
+        functions = {"python": formula_risk, "rust": spreadsheet_formula_risk}
+        for repeat in range(5):
+            order = ("python", "rust") if repeat % 2 == 0 else ("rust", "python")
+            for backend in order:
+                fn = functions[backend]
+                elapsed = timeit.timeit(lambda: fn(sample), number=number)
+                timings[backend].append(elapsed / number)
+        p = statistics.median(timings["python"])
+        r = statistics.median(timings["rust"])
+        results[name] = {
+            "characters": len(sample),
+            "python_median_us": round(p * 1e6, 3),
+            "rust_median_us": round(r * 1e6, 3),
+            "speedup": round(p / r, 3),
+            "python_samples_us": [round(t * 1e6, 3) for t in timings["python"]],
+            "rust_samples_us": [round(t * 1e6, 3) for t in timings["rust"]],
+            "iterations_per_sample": number,
+        }
+    return results
+
+
 def main():
     result = {
-        "scope": "terminal sanitization only; synthetic local text",
+        "scope": "terminal sanitization and experimental CSV predicate; synthetic local text",
         "python": platform.python_version(),
         "platform": platform.platform(),
         "machine": platform.machine(),
         "results": {name: measure(text, number) for name, text, number in workloads()},
+        "spreadsheet_candidate": measure_spreadsheet_candidate(),
     }
     print(json.dumps(result, ensure_ascii=True, indent=2))
 

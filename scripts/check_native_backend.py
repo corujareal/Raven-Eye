@@ -85,6 +85,37 @@ def check_adaptive_dispatch(native):
     print("PASS: adaptive dispatch and surrogate fallback")
 
 
+def check_spreadsheet_policy(native_enabled):
+    from raveneye.core.spreadsheet_safety import formula_risk, spreadsheet_cell
+
+    candidate = None
+    if native_enabled:
+        from raveneye_native import spreadsheet_formula_risk as candidate
+
+    fixtures = (
+        ("", False), ("ordinary", False), ("  text", False),
+        ("=1+1", True), (" +1", True), ("\u00a0-1", True),
+        ("\x1c@value", True), ("\tplain", True), ("\rplain", True),
+        ("\nplain", True), ("\u200b=1", False), ("'=1", False),
+        ("\u2003" * 4096 + "=", True), (" " * 4096, False),
+    )
+    for sample, expected in fixtures:
+        if formula_risk(sample) != expected:
+            raise SystemExit("Python CSV policy fixture mismatch")
+        if candidate is not None and candidate(sample) != expected:
+            raise SystemExit("Native CSV policy fixture mismatch")
+    if spreadsheet_cell("\ud800") != "\ud800" or spreadsheet_cell(-2) != -2:
+        raise SystemExit("Python CSV guard changed non-formula data")
+    if candidate is not None:
+        for cp in range(0x110000):
+            if 0xD800 <= cp <= 0xDFFF:
+                continue
+            sample = chr(cp) + "="
+            if candidate(sample) != formula_risk(sample):
+                raise SystemExit(f"Native CSV policy mismatch at U+{cp:04X}")
+    print("PASS: CSV formula policy" + (" and native scalar parity" if candidate else ""))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("backend", choices=("python", "rust"))
@@ -114,6 +145,7 @@ def main():
             raise SystemExit(f"Native parity mismatch in chunk {start}")
     check_adaptive_dispatch(native)
     check_local_data()
+    check_spreadsheet_policy(native is not None)
     print(f"PASS: {args.backend}; {platform.system()} {platform.machine()}; Python {sys.version.split()[0]}")
 
 
