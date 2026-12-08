@@ -253,3 +253,33 @@ def test_private_output_publishes_regular_staging_file(tmp_path):
     if os.name == "posix":
         assert stat.S_IMODE(destination.stat().st_mode) == 0o600
     assert not list(tmp_path.glob(".raveneye-export-*"))
+
+
+@pytest.mark.parametrize("name, size, ascii_only, unchanged", [
+    ("ascii_clean_4k", 4096, True, True),
+    ("ascii_clean_256k", 262144, True, True),
+    ("ascii_dirty_4k", 4096, True, False),
+    ("unicode_clean_4k", 4096, False, True),
+    ("controls_dense_4k", 4096, False, False),
+])
+def test_benchmark_workload_coverage(name, size, ascii_only, unchanged):
+    from scripts.benchmark_terminal import workloads
+
+    cases = {key: (sample, n) for key, sample, n in workloads()}
+    assert name in cases
+    sample, n = cases[name]
+    assert len(sample) == size and n > 0
+    assert sample.isascii() == ascii_only
+    assert (terminal_safety._python_strip(sample) == sample) == unchanged
+    if name == "controls_dense_4k":
+        assert terminal_safety._python_strip(sample) == " " * size
+
+
+def test_benchmark_original_cases_retained():
+    from scripts.benchmark_terminal import workloads
+
+    cases = {key: (sample, n) for key, sample, n in workloads()}
+    assert len(cases["short_ascii"][0]) == 46
+    assert len(cases["mixed_4k"][0]) == 4096
+    assert len(cases["mixed_256k"][0]) == 262144
+    assert len(cases) == len(workloads())

@@ -13,6 +13,10 @@ import timeit
 from raveneye.core import terminal_safety
 
 
+def _repeat_to_length(sample, length):
+    return (sample * (length // len(sample) + 1))[:length]
+
+
 def workloads():
     samples = {
         "short_ascii": "RavenEye local fixture: completed successfully",
@@ -23,6 +27,11 @@ def workloads():
         ("short_ascii", samples["short_ascii"], 5000),
         ("mixed_4k", (samples["mixed_unicode"] * (4096 // len(samples["mixed_unicode"]) + 1))[:4096], 200),
         ("mixed_256k", (samples["long_mixed"] * (262144 // len(samples["long_mixed"]) + 1))[:262144], 4),
+        ("ascii_clean_4k", _repeat_to_length(samples["short_ascii"], 4096), 200),
+        ("ascii_clean_256k", _repeat_to_length(samples["short_ascii"], 262144), 4),
+        ("ascii_dirty_4k", _repeat_to_length("local\tlog\x1b[0m\x7f\n", 4096), 200),
+        ("unicode_clean_4k", _repeat_to_length("Relatório • 日本語 • 🦉 ", 4096), 200),
+        ("controls_dense_4k", _repeat_to_length("\x00\x1b\x7f\x85\u061c\u202e\u2069", 4096), 200),
     ]
 
 

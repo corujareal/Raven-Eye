@@ -35,8 +35,9 @@ After installing a release-mode wheel, run from the repository root:
     python -m scripts.benchmark_terminal
 
 The script compares the Python reference and the public hybrid wrapper on
-synthetic short ASCII, 4 Ki-character mixed Unicode and 256 Ki-character
-mixed Unicode workloads. It checks equality first, alternates measurement
+eight synthetic workloads: the original short ASCII and mixed Unicode
+(4 Ki and 256 Ki characters), plus clean ASCII (4 Ki and 256 Ki), dirty ASCII
+(4 Ki), clean Unicode (4 Ki), and dense control characters (4 Ki). It checks equality first, alternates measurement
 order, and reports five raw samples plus medians, speedup and environment
 metadata as JSON. GitHub Actions records the output after building the
 native wheel. Timing is informational rather than a fixed pass/fail
