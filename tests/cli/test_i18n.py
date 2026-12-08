@@ -777,3 +777,48 @@ def test_invalid_local_setting_type_warning_is_localized(tmp_path, monkeypatch, 
     assert result["log_level"] == DEFAULT_CONFIG["log_level"]
     assert result["language"] == i18n.normalize_language(language)
     assert path.read_text(encoding="utf-8") == raw
+
+
+@pytest.mark.parametrize("language", ["en", "pt", "es", "ru", "invalid", None])
+def test_local_config_preservation_warnings_are_localized(tmp_path, monkeypatch, capsys, language):
+    import json
+    from raveneye_pkg import config_io
+
+    path = tmp_path / "config.json"
+    cfg = {"fixture": "synthetic-private-marker"}
+    if language is not None:
+        cfg["language"] = language
+    raw = json.dumps(cfg)
+    path.write_text(raw, encoding="utf-8")
+    monkeypatch.setattr(config_io, "CONFIG_FILE", str(path))
+    # Exercise warning paths with synthetic predicates, not real credentials.
+    monkeypatch.setattr(config_io, "_has_legacy_keys", lambda _: True)
+    monkeypatch.setattr(config_io, "_unsafe_url_settings", lambda _: True)
+    config_io.load_config()
+    expected = [
+        "Invalid or potentially sensitive proxy/SearXNG URL in the old JSON; file preserved. Remove the data manually (docs/LOCAL_DATA.md).",
+        "Configuration contains legacy credentials; file preserved. See docs/LOCAL_DATA.md for manual migration.",
+    ]
+    output = capsys.readouterr().err
+    assert output == "".join("[WARN] " + i18n.translate(language, key) + "\n" for key in expected)
+    assert "synthetic-private-marker" not in output
+    assert config_io.save_config(cfg) is False
+    output = capsys.readouterr().err
+    assert output == "[WARN] " + i18n.translate(language, "Old configuration preserved; save blocked. See docs/LOCAL_DATA.md.") + "\n"
+    assert "synthetic-private-marker" not in output
+    assert path.read_text(encoding="utf-8") == raw
+    assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.parametrize("language", ["en", "pt", "es", "ru", "invalid", None])
+def test_local_config_rejected_save_warning_is_localized(tmp_path, monkeypatch, capsys, language):
+    from raveneye_pkg import config_io
+
+    path = tmp_path / "config.json"
+    monkeypatch.setattr(config_io, "CONFIG_FILE", str(path))
+    monkeypatch.setattr(config_io, "_unsafe_url_settings", lambda _: True)
+    assert config_io.save_config({"language": language, "fixture": "synthetic-private-marker"}) is False
+    output = capsys.readouterr().err
+    assert output == "[WARN] " + i18n.translate(language, "Save blocked: invalid or potentially sensitive proxy/SearXNG URL. Use a URL without credentials; see docs/LOCAL_DATA.md.") + "\n"
+    assert "synthetic-private-marker" not in output
+    assert not list(tmp_path.iterdir())

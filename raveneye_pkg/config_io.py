@@ -242,11 +242,11 @@ def load_config() -> dict:
                 loaded = strict_json_loads(f.read())
             if not isinstance(loaded, dict):
                 raise ValueError("Config must contain a JSON object")
-            if _unsafe_url_settings(loaded):
-                print("[WARN] URL de proxy/SearXNG inválida ou potencialmente sensível no JSON antigo; arquivo preservado. Remova os dados manualmente (docs/LOCAL_DATA.md).", file=sys.stderr)
-            if _has_legacy_keys(loaded):
-                print("[WARN] Configuração contém credenciais antigas; arquivo preservado. Veja docs/LOCAL_DATA.md para migração manual.", file=sys.stderr)
             diagnostic_language = normalize_language(loaded.get("language"))
+            if _unsafe_url_settings(loaded):
+                print("[WARN] " + translate(diagnostic_language, "Invalid or potentially sensitive proxy/SearXNG URL in the old JSON; file preserved. Remove the data manually (docs/LOCAL_DATA.md)."), file=sys.stderr)
+            if _has_legacy_keys(loaded):
+                print("[WARN] " + translate(diagnostic_language, "Configuration contains legacy credentials; file preserved. See docs/LOCAL_DATA.md for manual migration."), file=sys.stderr)
             for key, value in loaded.items():
                 if key in _SECRET_FIELDS:
                     continue
@@ -297,10 +297,10 @@ def save_config(cfg: dict) -> bool:
                 raise OSError("Refusing unsafe configuration")
             existing = strict_json_loads(destination.read_text(encoding="utf-8"))
             if not isinstance(existing, dict) or _has_legacy_keys(existing) or _unsafe_url_settings(existing):
-                print("[WARN] Configuração antiga preservada; salvamento bloqueado. Veja docs/LOCAL_DATA.md.", file=sys.stderr)
+                print("[WARN] " + translate(out.get("language"), "Old configuration preserved; save blocked. See docs/LOCAL_DATA.md."), file=sys.stderr)
                 return False
         if _unsafe_url_settings(out):
-            print("[WARN] Salvamento bloqueado: URL de proxy/SearXNG inválida ou potencialmente sensível. Use uma URL sem credenciais; veja docs/LOCAL_DATA.md.", file=sys.stderr)
+            print("[WARN] " + translate(out.get("language"), "Save blocked: invalid or potentially sensitive proxy/SearXNG URL. Use a URL without credentials; see docs/LOCAL_DATA.md."), file=sys.stderr)
             return False
         fd, temp_name = tempfile.mkstemp(prefix=".raveneye-config-", dir=destination.parent)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
