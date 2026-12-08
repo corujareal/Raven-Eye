@@ -712,3 +712,38 @@ def test_local_logging_preferences_retained_after_failure(monkeypatch, capsys, l
     assert output.count(i18n.translate(language, "Previous logging setting retained.")) == 2
     assert i18n.translate(language, "Logging reconfigured.") not in output
     assert "synthetic-rejected.log" not in output
+
+
+@pytest.mark.parametrize("raw", ["{broken", "[]"])
+def test_invalid_local_config_warning_uses_default_language(tmp_path, monkeypatch, capsys, raw):
+    from raveneye_pkg import config_io
+
+    path = tmp_path / "config.json"
+    path.write_text(raw, encoding="utf-8")
+    monkeypatch.setattr(config_io, "CONFIG_FILE", str(path))
+    result = config_io.load_config()
+    assert result["language"] == "en"
+    assert capsys.readouterr().err == "[WARN] Invalid configuration; using defaults.\n"
+    assert path.read_text(encoding="utf-8") == raw
+
+
+@pytest.mark.parametrize("language, expected", [
+    ("en", "Could not save the configuration."),
+    ("pt", "Não foi possível salvar a configuração."),
+    ("es", "No se pudo guardar la configuración."),
+    ("ru", "Не удалось сохранить конфигурацию."),
+    ("invalid", "Could not save the configuration."),
+    (None, "Could not save the configuration."),
+])
+def test_failed_local_config_save_warning_is_localized(tmp_path, monkeypatch, capsys, language, expected):
+    from raveneye_pkg import config_io
+
+    path = tmp_path / "config.json"
+    original = '{"fixture": "original"}'
+    path.write_text(original, encoding="utf-8")
+    monkeypatch.setattr(config_io, "CONFIG_FILE", str(path))
+    cfg = {"language": language, "fixture": object()}
+    assert config_io.save_config(cfg) is False
+    assert capsys.readouterr().err == "[WARN] save_config: " + expected + "\n"
+    assert path.read_text(encoding="utf-8") == original
+    assert list(tmp_path.iterdir()) == [path]

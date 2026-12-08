@@ -197,6 +197,8 @@ def check_localization():
         ("raveneye_pkg/doctor.py", "render_doctor", "t", 0),
         ("raveneye_pkg/i18n.py", "choose_language", "translate", 1),
         ("raveneye_pkg/state.py", "_setup_logger", "translate", 1),
+        ("raveneye_pkg/config_io.py", "load_config", "translate", 1),
+        ("raveneye_pkg/config_io.py", "save_config", "translate", 1),
     ):
         source = (root / filename).read_text(encoding="utf-8")
         check_translation_references(source, function_name, helper, key_index, i18n.CATALOG)

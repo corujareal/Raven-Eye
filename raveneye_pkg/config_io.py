@@ -16,7 +16,7 @@ from raveneye.core import credential_vault
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
 from raveneye_pkg.constants import CONFIG_FILE, DEFAULT_CONFIG
-from raveneye_pkg.i18n import normalize_language
+from raveneye_pkg.i18n import normalize_language, translate
 
 
 _API_KEY_SPECS = {
@@ -256,7 +256,7 @@ def load_config() -> dict:
                     continue
                 base[key] = value
         except (ValueError, OSError, RecursionError):
-            print("[WARN] Config corrompida, usando defaults.", file=sys.stderr)
+            print("[WARN] " + translate(base.get("language"), "Invalid configuration; using defaults."), file=sys.stderr)
     # Authentication audit guardrails were added in v6.6.6. Clamp old config
     # files that may still contain the previous 50k attempt setting.
     try:
@@ -311,7 +311,7 @@ def save_config(cfg: dict) -> bool:
         return True
     except (OSError, ValueError, TypeError, RecursionError):
         # Do not include configuration values or credentials in diagnostics.
-        print("[WARN] save_config: nao foi possivel salvar a configuracao.", file=sys.stderr)
+        print("[WARN] save_config: " + translate(out.get("language"), "Could not save the configuration."), file=sys.stderr)
         return False
     finally:
         if temp_name is not None:

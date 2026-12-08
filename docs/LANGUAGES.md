@@ -60,7 +60,7 @@ Source inspection at [12c2635](https://github.com/corujareal/Raven-Eye/commit/12
 | Language selector | `raveneye_pkg/i18n.py` | Covered | Review choices, cancellation and saved preference |
 | Log viewer and guided export | `raveneye_pkg/menus.py`, `raveneye/cli/log_viewer.py` | Covered interface; existing log and report content intentionally unchanged | Review local navigation and error wording |
 | Credential settings | `raveneye_pkg/menus.py` | Covered menu; lower-level warnings may remain Portuguese | Review generic storage warnings without exposing credential values |
-| Configuration loading and saving | `raveneye_pkg/config_io.py` | Partial: corruption, invalid-type and save-failure warnings still contain Portuguese text | Preserve explicit safety warnings and avoid exposing rejected values |
+| Configuration loading and saving | `raveneye_pkg/config_io.py` | Partial: generic load/save failure warnings now use the catalog; invalid-type and other specialized warnings remain Portuguese | Preserve explicit safety warnings and avoid exposing rejected values |
 | Local Doctor | `raveneye_pkg/doctor.py` | Covered text renderer; machine-readable output unchanged | Review four languages and fallback |
 | Termux diagnostic | `scripts/termux_smoke.py` | Partial: localized report, English argument-parser help | Document independent language selection and output boundaries |
 | Local log setup | `raveneye_pkg/state.py` | Covered explicit setup-failure warning | Verify language fallback and unchanged warning visibility |
@@ -80,3 +80,5 @@ Source inspection at [12c2635](https://github.com/corujareal/Raven-Eye/commit/12
 - [ ] Verify regression and native smoke on the exact final candidate SHA.
 
 No row above claims native installation acceptance, full language support or new functionality. Language acceptance and real platform acceptance are distinct release gates.
+
+Generic configuration failure diagnostics now use the language catalog. A malformed or non-object JSON file uses the default English preference because its language cannot be recovered safely. Save failures use the normalized requested language. The existing stderr prefixes, rejection rules, preservation of the original file, and temporary-file cleanup are unchanged. Eight synthetic regression cases cover malformed input and failed saves with EN/PT/ES/RU and invalid or missing language preferences. Other configuration warnings remain pending.
