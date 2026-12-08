@@ -111,3 +111,29 @@ def test_termux_smoke_validates_arguments_before_runtime_probe(monkeypatch, caps
     assert exc.value.code == code
     captured = capsys.readouterr()
     assert "--language" in (captured.out if code == 0 else captured.err)
+
+
+@pytest.mark.parametrize("flag", ["-j", "--json"])
+@pytest.mark.parametrize("language", ["en", "pt", "es", "ru"])
+@pytest.mark.parametrize("ok", [True, False])
+def test_termux_smoke_json_preserves_result_and_exit_status(monkeypatch, capsys, tmp_path, flag, language, ok):
+    import json
+    from copy import deepcopy
+    from raveneye_pkg import doctor
+    from scripts import termux_smoke
+
+    monkeypatch.chdir(tmp_path)
+    fixture = {
+        "ok": ok,
+        "environment": {"termux": True},
+        "headless_rendering": {"diagnostic": "fixture\u202e\x1b[31m"},
+    }
+    original = deepcopy(fixture)
+    monkeypatch.setattr(doctor, "run_doctor", lambda: fixture)
+    monkeypatch.setattr(doctor, "render_doctor", lambda *a, **k: pytest.fail("unexpected text renderer"))
+    assert termux_smoke.main([flag, "--language", language]) == (0 if ok else 1)
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == original == fixture
+    assert captured.out.isascii()
+    assert not captured.err
+    assert not list(tmp_path.iterdir())

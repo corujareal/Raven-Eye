@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -13,13 +14,19 @@ if str(PROJECT_ROOT) not in sys.path:
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--language", choices=("en", "pt", "es", "ru"), default="en")
+    parser.add_argument("--language", choices=("en", "pt", "es", "ru"), default="en",
+                        help="text report language (default: en)")
+    parser.add_argument("-j", "--json", action="store_true",
+                        help="emit the local diagnostic as JSON instead of localized text")
     args = parser.parse_args(argv)
 
     from raveneye_pkg.doctor import render_doctor, run_doctor
 
     result = run_doctor()
-    print(render_doctor(result, language=args.language))
+    if args.json:
+        print(json.dumps(result, ensure_ascii=True, indent=2, allow_nan=False))
+    else:
+        print(render_doctor(result, language=args.language))
     return 0 if result["ok"] else 1
 
 
