@@ -467,3 +467,34 @@ def test_main_hall_banner_adapts_to_width_and_version(monkeypatch, capsys, width
     assert ("██████╗" in rendered) == (width >= 72)
     if width >= 72:
         assert all(len(line) == 72 for line in lines if line.startswith(("║", "╔", "╚")))
+
+
+@pytest.mark.parametrize("name", [
+    "ascii_raven_eye_logo", "ascii_spider_web", "ascii_skull",
+    "ascii_bruteforce", "ascii_eye_double_pupil", "ascii_radiation",
+    "ascii_book", "ascii_books_stack", "ascii_anarchy",
+])
+@pytest.mark.parametrize("width", [8, 20, 32, 40, 80])
+def test_module_banners_fit_terminal(monkeypatch, capsys, name, width):
+    import os
+    from raveneye_pkg import ascii_art
+
+    monkeypatch.setattr(ascii_art.shutil, "get_terminal_size",
+                        lambda **_kwargs: os.terminal_size((width, 24)))
+    getattr(ascii_art, name)()
+    output = re.sub(r"\x1b\[[0-9;]*m", "", capsys.readouterr().out)
+    assert output.strip()
+    assert all(len(line) <= width for line in output.splitlines())
+    if name == "ascii_raven_eye_logo":
+        assert ascii_art.TOOL_VERSION in output.replace("\n", "")
+
+
+def test_adaptive_art_renderer_preserves_full_art(monkeypatch, capsys):
+    import os
+    from raveneye_pkg import ascii_art
+
+    monkeypatch.setattr(ascii_art.shutil, "get_terminal_size",
+                        lambda **_kwargs: os.terminal_size((80, 24)))
+    art = "\n    /\\\n   /__\\\n    "
+    assert ascii_art._print_art("", art, "LABEL")
+    assert capsys.readouterr().out == art + ascii_art.Style.RESET_ALL + "\n"

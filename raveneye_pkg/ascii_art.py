@@ -13,9 +13,23 @@ from raveneye_pkg.constants import TOOL_VERSION
 # ==================================================================
 # ASCII ARTS
 # ==================================================================
+def _print_art(color: str, art: str, compact: str, *, min_width: int = 0) -> bool:
+    """Preserve the original art when it fits; otherwise print a compact label."""
+    width = max(1, shutil.get_terminal_size(fallback=(80, 24)).columns)
+    required = max(min_width, max((len(line) for line in art.splitlines()), default=0))
+    if width >= required:
+        print(color + art + Style.RESET_ALL)
+        return True
+    lines = [line[i:i + width] for line in compact.splitlines()
+             for i in range(0, len(line), width)]
+    print(color + "\n" + "\n".join(lines) + Style.RESET_ALL)
+    return False
+
+
 def ascii_raven_eye_logo() -> None:
     """Logo principal RavenEye — olho vermelho."""
-    print(Fore.RED + r"""
+    tagline = "          See Beyond the Surface v" + TOOL_VERSION
+    if _print_art(Fore.RED, r"""
                       :
                      :-:
                     :::::
@@ -33,14 +47,14 @@ def ascii_raven_eye_logo() -> None:
                  .@@@@@--    +%%@@@
                         --- :::
                          ---:::
-    """ + Style.RESET_ALL)
-    print(Fore.WHITE + "          See Beyond the Surface v" + TOOL_VERSION + Style.RESET_ALL)
+    """, "RAVENEYE\nv" + TOOL_VERSION, min_width=len(tagline)):
+        print(Fore.WHITE + tagline + Style.RESET_ALL)
     print()
 
 
 def ascii_spider_web() -> None:
     """Marca tribal para Web Crawler Mapeamento."""
-    print(Fore.LIGHTWHITE_EX + r"""
+    _print_art(Fore.LIGHTWHITE_EX, r"""
                             @
                            @@
                            @@@
@@ -64,12 +78,12 @@ def ascii_spider_web() -> None:
                   @@ @@%  @@= @@@
                       @@   @# @@@
                        @@@@@@@@@
-    """ + Style.RESET_ALL)
+    """, "WEB CRAWLER MAPEAMENTO")
 
 
 def ascii_skull() -> None:
     """Caveira deformada para Web Crawler Ofensivo."""
-    print(Fore.YELLOW + r"""
+    _print_art(Fore.YELLOW, r"""
                             *
                             **       .:
                             +*: * =* *+
@@ -92,12 +106,12 @@ def ascii_skull() -> None:
                               #%%%%%%  *%
                               % %%:+%
                                  @   @
-    """ + Style.RESET_ALL)
+    """, "WEB CRAWLER OFENSIVO")
 
 
 def ascii_bruteforce() -> None:
     """Centopeia para Bruteforce."""
-    print(Fore.WHITE + r"""
+    _print_art(Fore.WHITE, r"""
                  =*     *  *
               **@@@@ ***@@@@******
              *#@@@*#*@@@@@*@@@@@@@**   =                  **@*
@@ -112,12 +126,12 @@ def ascii_bruteforce() -> None:
     ***#@@#@@#              **  **@@*@@**@@@@@@@@**
         *@@@**                   **@@*@@:**@@****#
                                     * **   **
-    """ + Style.RESET_ALL)
+    """, "FORCA BRUTA")
 
 
 def ascii_eye_double_pupil() -> None:
     """Olho de duas pupilas para o modulo Nmap."""
-    print(Fore.CYAN + r"""
+    _print_art(Fore.CYAN, r"""
                        .  ..
                   ................
                ..........::..........
@@ -133,12 +147,12 @@ def ascii_eye_double_pupil() -> None:
               .......:-==++=--:.......
                   ...............
                       ........
-    """ + Style.RESET_ALL)
+    """, "NMAP")
 
 
 def ascii_radiation() -> None:
     """Caveira de bode para NUKE."""
-    print(Fore.RED + r"""
+    _print_art(Fore.RED, r"""
                     @%@@@@@@@@
                 ---*%@@*@%@%@@@@@@      ---##***
                -- ---***#* #*@@@@@@@% -----**#*@@*
@@ -158,12 +172,12 @@ def ascii_radiation() -> None:
                                   .-***+**  -:  -  -  --  -  -
                                    -#****
                                    --***
-    """ + Style.RESET_ALL)
+    """, "NUKE")
 
 
 def ascii_book() -> None:
     """Livro para Leitura de Logs."""
-    print(Fore.CYAN + r"""
+    _print_art(Fore.CYAN, r"""
        ___________
       /           \
      /   _______   \
@@ -174,12 +188,12 @@ def ascii_book() -> None:
     |               |
     |_______________|
     |_______________|
-    """ + Style.RESET_ALL)
+    """, "LEITURA DE LOGS")
 
 
 def ascii_books_stack() -> None:
     """Pilha de livros para Google Hacking."""
-    print(Fore.CYAN + r"""
+    _print_art(Fore.CYAN, r"""
                           @@ @@@@@
                   @@        @@       @@
                  @@        @@        @@@@@@
@@ -190,7 +204,7 @@ def ascii_books_stack() -> None:
                       @@@@ @@@@@@@@ @@@@@@@
                         @@@@@@@@@@@@@
                          @@@@@ @@
-    """ + Style.RESET_ALL)
+    """, "GOOGLE HACKING")
 
 
 def ascii_main_hall() -> None:
@@ -227,7 +241,7 @@ def ascii_main_hall() -> None:
 
 def ascii_anarchy() -> None:
     """Símbolo anarquista em bloco compacto para o Scanner de Vulnerabilidades."""
-    print(Fore.RED + r"""
+    _print_art(Fore.RED, r"""
               .-----------.
              /      A      \
             /     /\      \
@@ -240,4 +254,4 @@ def ascii_anarchy() -> None:
            |----------------|
             \              /
              \____________/
-""" + Style.RESET_ALL)
+""", "SCANNER")
