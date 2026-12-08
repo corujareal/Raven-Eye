@@ -24,3 +24,47 @@ The installed launcher used to generate CPython bytecode outside the recorded in
 ## Evidence at fe6cf7d
 
 [Regression CI](https://github.com/corujareal/Raven-Eye/actions/runs/47929038568) completed all six jobs successfully on Python 3.11–3.13; 70 installer cases were collected per version and selected/full suites passed. The fixtures explicitly exercise generated caches, unknown/unsafe files, runtime data, failed pip preservation and rollback. Maintainer-provided EndeavourOS output at this revision showed successful uninstall dry-runs both as the ordinary user and through sudo, selecting the same user paths and reporting no mutation. Actual local removal and native Termux/vault acceptance are not established by that output.
+
+
+## Native platform acceptance record (blank template)
+
+Use one record per exact commit, OS and architecture. All rows start as
+**NOT RUN**; a fixture result must not be copied into a native result.
+Perform installation tests only in disposable environments with synthetic
+data and no production credentials. Review the installer before executing it.
+Never share raw configuration, logs, database contents, or credential values.
+
+| Environment field | Value |
+| --- | --- |
+| Candidate commit SHA | NOT RECORDED |
+| OS/distribution and version | NOT RECORDED |
+| Architecture and Python version | NOT RECORDED |
+| Shell and Termux version (if applicable) | NOT RECORDED |
+| Backend actually loaded (Python or Rust) | NOT RECORDED |
+| Disposable install and data paths | NOT RECORDED (use redacted aliases) |
+| Tester and date | NOT RECORDED |
+
+| Acceptance gate | Expected evidence | Result |
+| --- | --- | --- |
+| Installer dry-run | Intended paths, no writes to sentinel or fixture data | NOT RUN |
+| Clean user installation | Successful exit, launcher present, expected version | NOT RUN |
+| Local Doctor | Exit status and sanitized report; distinguish optional from required checks | NOT RUN |
+| Python-only local smoke | Successful exit; explicitly identify fallback | NOT RUN |
+| Optional Rust local smoke | Wheel builds/imports on this actual platform; native parity passes, or record unavailable | NOT RUN |
+| Reinstall with synthetic data | Before/after SHA-256 digests match for retained files and outside sentinel | NOT RUN |
+| Uninstall refusal with unknown data | Refusal, named reason, unchanged digests | NOT RUN |
+| Clean uninstall on separate fixture | Managed files removed, outside sentinel unchanged | NOT RUN |
+| Failed installation rollback | Prior fixture data and managed files remain consistent | NOT RUN |
+| Native vault lifecycle (where applicable) | Synthetic credential store/read/remove and unavailable-vault behavior; no secret values in evidence | NOT RUN |
+| Privileged wrapper (Linux only, where applicable) | Separate disposable test; real permissions and removal verified | NOT RUN |
+
+Record each gate as PASS, FAIL, BLOCKED, or NOT APPLICABLE with an explanation
+and sanitized evidence reference. A blocked or not-run required gate remains
+open. Optional Rust unavailability is not proof of native parity. Do not mark
+Android acceptance from a Linux ARM runner or desktop acceptance from a
+mocked package manager. Do not use personal installations, real credentials,
+or live-target features to complete this record.
+
+Compare the completed record against the release draft before proposing a
+release. This blank template is documentation, not evidence that any gate
+has been executed.
