@@ -74,6 +74,30 @@ has been executed.
 From the reviewed source checkout, use `python scripts/termux_smoke.py --shareable-json` to obtain the minimized local status summary and record its exit code. This report omits free-form diagnostics and paths; review it before sharing and record exact platform/version details separately using redacted aliases. A null status means unknown, not PASS. A successful exit describes Doctor readiness only and does not establish native installation, vault or Rust acceptance. Do not attach raw diagnostic JSON or unreviewed logs.
 
 
+### Local storage and log recovery acceptance
+
+Use only temporary synthetic data and a separate disposable installation.
+These checks complement the installer gates; they do not require running
+network-facing modules. Record one result per actual candidate SHA and
+platform. All rows remain NOT RUN until executed.
+
+| Acceptance gate | Expected evidence | Result |
+| --- | --- | --- |
+| Rejected SQLite preference | Previous database preference and accessibility retained; no rejected-path details in the failure message | NOT RUN |
+| Failed first SQLite initialization | Candidate connection closed; synthetic file retained; another private local database can be initialized | NOT RUN |
+| SQLite data preservation | Synthetic metadata remains readable; integrity check on the successful retry | NOT RUN |
+| Rejected log destination | Previously configured private handler and preference retained; synthetic subsequent log entry reaches the original file | NOT RUN |
+| Rejected log level reconfiguration | Previous level retained; no false success message | NOT RUN |
+| Explicit log disable | Previous file handler closed; no further writes to that file | NOT RUN |
+
+Do not attach raw logs, database contents or paths. Use synthetic markers,
+sanitized status and redacted aliases. Record the Python and SQLite versions
+separately. Do not require byte-for-byte equality of open or migrated SQLite
+files: schema updates and sidecars may legitimately change. This recovery
+check does not certify rollback of every DDL statement, future disk writes,
+or concurrent handler replacement. A successful fixture run is not a native
+acceptance result.
+
 ### Automated baseline reference
 
 On 2026-12-08, commit [91f98fd](https://github.com/corujareal/Raven-Eye/commit/91f98fd69d906e27e68465674d128530d2880e70) passed all four CI workflows, including [six regression jobs](https://github.com/corujareal/Raven-Eye/actions/runs/48042090751) and [five native portability jobs](https://github.com/corujareal/Raven-Eye/actions/runs/48042090768). The full Python 3.12 suite recorded 1,057 passed, 3 skipped and 9 warnings. Linux aarch64 and macOS x86_64 logs explicitly confirm both Python and Rust smoke modes.

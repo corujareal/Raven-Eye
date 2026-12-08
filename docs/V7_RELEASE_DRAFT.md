@@ -138,7 +138,7 @@ A localização ganhou verificações de integridade do catálogo e de referênc
 
 - Aceitação real por plataforma anunciada, vinculada ao SHA candidato: instalação, preservação de dados sintéticos, recusa segura, remoção limpa e rollback; cofre e wrapper quando aplicáveis.
 - Escopo final da localização e documentação explícita de telas não traduzidas.
-- Decisão documentada sobre a adoção do candidato Rust para CSV; não confundir equivalência com benefício de desempenho.
+- Avaliação do candidato Rust para CSV encerrada em COR-17 (Python mantido como padrão; Rust experimental). Este item não exige promoção do candidato antes da V7; ver atualização subsequente abaixo.
 - Escolha explícita de licença pelo mantenedor e verificação dos termos de distribuição.
 - Revisão final do candidato exato e autorização explícita para merge/tag/release.
 
@@ -147,3 +147,5 @@ Nenhum desses portões é fechado apenas pelo número de testes. A versão inter
 ### Subsequent automated baseline — 559978b
 
 All four workflows passed at [559978b](https://github.com/corujareal/Raven-Eye/commit/559978b0aa1b526c1907f9073ae1e9c3fdb478cf): [regression](https://github.com/corujareal/Raven-Eye/actions/runs/48067485949) (6/6; Python 3.12 full offline suite: 1,063 passed, 3 skipped, 9 warnings), [native portability](https://github.com/corujareal/Raven-Eye/actions/runs/48067485932) (5/5), [dependencies](https://github.com/corujareal/Raven-Eye/actions/runs/48067485981) and [secret history](https://github.com/corujareal/Raven-Eye/actions/runs/48067485923). COR-17 candidate evaluation is complete: the Python CSV guard remains the production default, Rust CSV predicate experimental, per the serialization measurements documented in native/README.md. Actual platform acceptance, full localization, license and release authorization remain open. These results apply to the stated historical SHA, not subsequent edits.
+
+Os critérios de recuperação local de SQLite e logs agora constam também no formulário de aceitação, em [V7_INSTALLER_ACCEPTANCE.md](V7_INSTALLER_ACCEPTANCE.md). Todos permanecem NOT RUN em plataformas reais. A revisão `1b6ac08` introduziu a retenção da configuração de log em falhas de substituição; sua auditoria de histórico de segredos foi aprovada, mas regressão, portabilidade e dependências ainda não estavam integralmente confirmadas nesta atualização. Não se deve atribuir os resultados do SHA anterior a essa revisão.
