@@ -61,7 +61,14 @@ def test_legacy_pager_only_receives_sanitized_text(tmp_path, monkeypatch):
     assert MARKER in path.read_text()
 
 
-def test_legacy_export_error_does_not_echo_exception(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("language, expected_error", [
+    ("en", "Export failed (OSError)."),
+    ("pt", "Falha na exportação (OSError)."),
+    ("es", "Error de exportación (OSError)."),
+    ("ru", "Ошибка экспорта (OSError)."),
+])
+def test_legacy_export_error_does_not_echo_exception(tmp_path, monkeypatch, capsys, language, expected_error):
+    monkeypatch.setattr(state, "config", {"language": language})
     path = tmp_path / "old.log"
     path.write_text(SAFE)
     answers = iter(["export api out.jsonl", "00"])
@@ -71,7 +78,9 @@ def test_legacy_export_error_does_not_echo_exception(tmp_path, monkeypatch, caps
     monkeypatch.setattr(menus, "_export_log_category", fail)
     menus._log_file_viewer(str(path))
     shown = capsys.readouterr().out
-    assert MARKER not in shown and "Falha na exportação" in shown
+    assert MARKER not in shown
+    assert expected_error in shown
+    assert path.read_text() == SAFE
 
 
 def test_release_audit_redacts_historical_evidence(tmp_path):
