@@ -25,13 +25,38 @@ def test_native_parity():
     assert native.strip_terminal_controls(text) == terminal_safety._python_strip(text)
 
 
-@pytest.mark.parametrize("raw", ["[]", "null", '{"a": 1, "a": 2}', '{"a": NaN}'])
-def test_invalid_config_object_uses_defaults(tmp_path, monkeypatch, raw):
+@pytest.mark.parametrize("raw", [
+    "[]",
+    "null",
+    '{"a": 1, "a": 2}',
+    '{"a": NaN}',
+    '{"a": Infinity}',
+    '{"a": -Infinity}',
+    '{"a": 1e999}',
+    '{"language": "pt", "nested": {"a": 1, "a": 2}}',
+    r'{"language": "pt", "\u006canguage": "es"}',
+    '{"language": "pt",',
+])
+def test_invalid_config_object_uses_defaults_and_preserves_file(tmp_path, monkeypatch, raw):
     path = tmp_path / "config.json"
     path.write_text(raw, encoding="utf-8")
+    original = path.read_bytes()
+    before = path.stat()
     monkeypatch.setattr(config_io, "CONFIG_FILE", str(path))
-    assert isinstance(config_io.load_config(), dict)
-    assert path.read_text(encoding="utf-8") == raw
+
+    loaded = config_io.load_config()
+    assert isinstance(loaded, dict)
+    assert loaded["language"] == config_io.normalize_language(
+        config_io.DEFAULT_CONFIG.get("language")
+    )
+    assert path.read_bytes() == original
+
+    assert config_io.save_config({"language": "en", "fixture": "replacement"}) is False
+    after = path.stat()
+    assert path.read_bytes() == original
+    assert after.st_ino == before.st_ino
+    assert stat.S_IMODE(after.st_mode) == stat.S_IMODE(before.st_mode)
+    assert set(tmp_path.iterdir()) == {path}
 
 
 def test_config_save_is_private_and_atomic(tmp_path, monkeypatch):
