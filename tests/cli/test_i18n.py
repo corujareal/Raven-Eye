@@ -313,6 +313,21 @@ def test_local_manuals_are_localized(monkeypatch, capsys, tmp_path, language, ti
         assert title in rendered
         assert expected in rendered
         assert "00" in rendered
+        if context == "principal":
+            expected_save = {
+                "en": "00 attempts to save settings and exits.",
+                "pt": "00 tenta salvar as configurações e encerra.",
+                "es": "00 intenta guardar la configuración y sale.",
+                "ru": "00 пытается сохранить настройки и завершает работу.",
+            }
+            expected_confirmation = {
+                "en": "Check the final message to confirm whether settings were saved.",
+                "pt": "Confira a mensagem final para confirmar se foram salvas.",
+                "es": "Comprueba el mensaje final para confirmar si se guardó.",
+                "ru": "Проверьте итоговое сообщение, чтобы узнать, сохранены ли настройки.",
+            }
+            assert expected_save[language] in rendered
+            assert expected_confirmation[language] in rendered
         if context == "exports":
             assert all(token in rendered for token in ("CSV", "JSONL", "PDF", "99"))
         if context == "logs":
@@ -322,10 +337,10 @@ def test_local_manuals_are_localized(monkeypatch, capsys, tmp_path, language, ti
 
 
 @pytest.mark.parametrize("language, title, hidden, storage, save", [
-    ("en", "API KEYS", "Secret values are not displayed", "without a vault, only in the session", "9 saves only non-secret settings"),
-    ("pt", "CHAVES DE API", "Os valores secretos não são exibidos", "sem cofre, só na sessão", "9 salva apenas configurações não secretas"),
-    ("es", "CLAVES DE API", "Los valores secretos no se muestran", "sin él, solo en la sesión", "9 guarda únicamente los ajustes no secretos"),
-    ("ru", "КЛЮЧИ API", "Секретные значения не отображаются", "иначе только в текущем сеансе", "9 сохраняет только несекретные настройки"),
+    ("en", "API KEYS", "Secret values are not displayed", "Without a vault, keys are kept only in the session.", "9 saves only non-secret settings"),
+    ("pt", "CHAVES DE API", "Os valores secretos não são exibidos", "Sem cofre, as chaves ficam apenas na sessão.", "9 salva apenas configurações não secretas"),
+    ("es", "CLAVES DE API", "Los valores secretos no se muestran", "Sin almacén seguro, las claves se mantienen solo en la sesión.", "9 guarda únicamente los ajustes no secretos"),
+    ("ru", "КЛЮЧИ API", "Секретные значения не отображаются", "Без хранилища ключи остаются только в текущем сеансе.", "9 сохраняет только несекретные настройки"),
 ])
 def test_credential_manual_preserves_privacy_guidance(monkeypatch, capsys, tmp_path, language, title, hidden, storage, save):
     from raveneye_pkg import menus
@@ -343,6 +358,13 @@ def test_credential_manual_preserves_privacy_guidance(monkeypatch, capsys, tmp_p
     assert title in output
     assert hidden in output
     assert storage in output
+    expected_unconfirmed = {
+        "en": "If the vault operation fails, persistence is not confirmed.",
+        "pt": "Se a operação no cofre falhar, a persistência não está confirmada.",
+        "es": "Si la operación falla, no se confirma la persistencia.",
+        "ru": "При сбое операции сохранение в хранилище не подтверждено.",
+    }
+    assert expected_unconfirmed[language] in output
     assert save in output
     assert "99" in output and "00" in output
     assert prompts == ["\n" + i18n.translate(language, "Press Enter to continue...")]

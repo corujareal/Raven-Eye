@@ -231,7 +231,7 @@ def menu_google_hacking() -> None:
 def show_manual(context: str) -> None:
     """Exibe manual contextual interativo."""
     extra_manuals = {
-        "principal": _t("1 opens the modules; 2 opens Settings; 3 shows Credits.\n00 exits after saving settings.\n"),
+        "principal": _t("1 opens the modules; 2 opens Settings; 3 shows Credits.\n00 attempts to save settings and exits.\nCheck the final message to confirm whether settings were saved.\n"),
         "hall": (
             "1 Crawler; 2 Crawler ofensivo; 3 Bruteforce; 4 Nmap; 5 NUKE/C4;\n"
             "6 Logs; 7 VirusTotal; 8 Google Hacking.\n"
@@ -299,7 +299,7 @@ def show_manual(context: str) -> None:
             _t("Some legacy screens and prompts may remain in Portuguese."),
             "",
         )),
-        "api_keys": _t("Configure the credentials and identifiers used by integrations.\nSecret values are not displayed; only their configured status is shown.\nEntered keys are stored in the native vault when available; without a vault, only in the session.\n9 saves only non-secret settings; 99 opens this manual; 00 returns.\n"),
+        "api_keys": _t("Configure the credentials and identifiers used by integrations.\nSecret values are not displayed; only their configured status is shown.\nThe application attempts to store entered keys in the native vault.\nWithout a vault, keys are kept only in the session.\nIf the vault operation fails, persistence is not confirmed.\n9 saves only non-secret settings; 99 opens this manual; 00 returns.\n"),
         "logs": _t("Enter the file number to open it; export starts the guided flow;\ndelete <file> moves it to the RavenEye trash after SIM confirmation;\nwatch <file> follows the file. In the viewer: grep, head, tail, less,\nclear, delete, watch and export. 99 opens the manual; 00 returns.\n"),
     }
     if context in extra_manuals:

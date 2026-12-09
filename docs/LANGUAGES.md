@@ -1,6 +1,6 @@
 # Language settings (V7 development)
 
-English is the default interface language. Open Settings (2), then Language (33). Choose English (1), Português (2), Español (3), or Русский (4). The selection takes effect immediately on localized screens; use option 32 or the normal exit flow to persist it. Option 00 cancels selection. Invalid or missing language codes fall back to English.
+English is the default interface language. Open Settings (2), then Language (33). Choose English (1), Português (2), Español (3), or Русский (4). The selection takes effect immediately on localized screens; use option 32 or the normal exit flow to attempt to persist it; check the resulting save status. Option 00 cancels selection. Invalid or missing language codes fall back to English.
 
 Localization covers the main menu, general settings display, language selector, main hall, log reader navigation, and guided export. The log viewer interface (including local errors and format help) is also localized. Local settings prompts for logging, SQLite, report link limits and verbosity are also localized. The main menu, general settings, guided export, log viewer and credential-management manuals are localized. The settings manual lists options 1–33 and explains language selection and saving. Log contents, legacy module menus, other editing prompts and manuals, installer messages and some diagnostics retain their original language. Full localization is tracked as remaining V7 work. Numeric menu choices, command tokens, structured data and authorization requirements are unchanged. Translations are local and require no network service.
 
@@ -114,3 +114,5 @@ acceptance of deferred surfaces, and validation of the final candidate.
 Installer diagnostics, CLI help, remaining legacy interfaces and credits
 warnings are not declared fully localized. This checkpoint does not close
 COR-16 or COR-18 and does not authorize release.
+
+The main-menu and credential manuals clarify in all four languages that exit attempts to save settings and that failed vault operations leave persistence unconfirmed. The existing eight language-specific manual tests now check this wording. No storage logic, command tokens or exit status changed. Native vault acceptance remains separate.
