@@ -162,3 +162,53 @@ def test_report_and_database_retention_fail_closed(tmp_path, monkeypatch):
         ScanRepository(tmp_path / "data" / "fixture.db").init()
     assert not list((tmp_path / "reports").iterdir())
     assert not list((tmp_path / "data").iterdir())
+
+
+@pytest.mark.parametrize("language,expected", [
+    ("en", "Non-private or unsafe .env; not loaded."),
+    ("pt", ".env não privado ou inseguro; não carregado."),
+    ("es", ".env no privado o inseguro; no se ha cargado."),
+    ("ru", "Небезопасный файл .env или недостаточно ограниченные права доступа; файл не загружен."),
+    ("invalid", "Non-private or unsafe .env; not loaded."),
+    (None, "Non-private or unsafe .env; not loaded."),
+])
+def test_unsafe_environment_warning_is_localized(isolated, monkeypatch, capsys, language, expected):
+    import sys
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(state, "config", {} if language is None else {"language": language})
+    monkeypatch.chdir(isolated.parent)
+    candidate = isolated.parent / ".env"
+    candidate.mkdir()
+    calls = []
+    monkeypatch.setitem(sys.modules, "dotenv", SimpleNamespace(load_dotenv=lambda *a, **kw: calls.append(a)))
+    config_io.load_environment(force=True)
+    captured = capsys.readouterr()
+    assert captured.err == "[WARN] " + expected + "\n"
+    assert str(candidate) not in captured.err + captured.out
+    assert not calls
+    assert candidate.is_dir()
+    assert not list(candidate.iterdir())
+
+
+@pytest.mark.parametrize("language,expected", [
+    ("en", "Could not read the credential vault."),
+    ("pt", "Não foi possível consultar o cofre de credenciais."),
+    ("es", "No se pudo consultar el almacén de credenciales."),
+    ("ru", "Не удалось прочитать хранилище учётных данных."),
+    ("invalid", "Could not read the credential vault."),
+    (None, "Could not read the credential vault."),
+])
+def test_vault_read_failure_warning_is_localized(isolated, monkeypatch, capsys, language, expected):
+    class Broken:
+        def get_password(self, *_):
+            raise RuntimeError("synthetic-private-error")
+
+    monkeypatch.setattr(state, "config", {} if language is None else {"language": language})
+    monkeypatch.setattr(credential_vault, "native_backend", lambda: Broken())
+    assert config_io.get_api_key("shodan") == ""
+    assert config_io.get_api_key("shodan") == ""
+    captured = capsys.readouterr()
+    assert captured.err == "[WARN] " + expected + "\n"
+    assert "synthetic-private-error" not in captured.err + captured.out
+    assert not isolated.exists()

@@ -50,7 +50,7 @@ def load_environment(*, force: bool = False) -> None:
             if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
                 or (os.name == "posix" and
                     (info.st_uid != os.geteuid() or info.st_mode & 0o077))):
-                print("[WARN] .env não privado ou inseguro; não carregado.", file=sys.stderr)
+                print("[WARN] " + translate(state.config.get("language"), "Non-private or unsafe .env; not loaded."), file=sys.stderr)
                 break
             # Existing .env is read-only compatibility; never create or modify it.
             load_dotenv(candidate, override=False)
@@ -157,7 +157,7 @@ def get_api_key(provider: str) -> str:
     except Exception:
         if provider not in _VAULT_READ_WARNED:
             _VAULT_READ_WARNED.add(provider)
-            print("[WARN] Não foi possível consultar o cofre de credenciais.", file=sys.stderr)
+            print("[WARN] " + translate(state.config.get("language"), "Could not read the credential vault."), file=sys.stderr)
         return ""
 
 
