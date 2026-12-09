@@ -16,6 +16,17 @@ def test_translation(language, expected):
     assert i18n.translate(language, 'Unlisted English text') == 'Unlisted English text'
 
 
+@pytest.mark.parametrize("key, expected", [
+    ("The file will be moved to .raveneye_trash/: {path}", "O arquivo será movido para .raveneye_trash/: {path}"),
+    ("PDF validation: %PDF signature confirmed.", "Validação PDF: assinatura %PDF confirmada."),
+    ("Available formats:", "Formatos disponíveis:"),
+    ("Link limit: ", "Limite de links: "),
+    ("Log file (Enter to disable): ", "Arquivo de log (Enter para desativar): "),
+])
+def test_local_portuguese_wording(key, expected):
+    assert i18n.translate("pt", key) == expected
+
+
 def _format_fields(template):
     return Counter(
         (name, spec, conversion)
@@ -186,7 +197,7 @@ def test_export_confirmation_token_unchanged(monkeypatch, capsys, tmp_path, lang
 
 @pytest.mark.parametrize("language, opening, unknown, formats", [
     ("en", "1 lines | Enter a command or 'sair'", "Unknown command.", "Available formats:"),
-    ("pt", "1 linhas | Digite um comando ou 'sair'", "Comando não reconhecido.", "Formatos disponiveis:"),
+    ("pt", "1 linhas | Digite um comando ou 'sair'", "Comando não reconhecido.", "Formatos disponíveis:"),
     ("es", "1 líneas | Introduce un comando o 'sair'", "Comando no reconocido.", "Formatos disponibles:"),
     ("ru", "Строк: 1 | Введите команду или 'sair'", "Неизвестная команда.", "Доступные форматы:"),
 ])
@@ -226,7 +237,7 @@ def test_log_viewer_missing_file_is_localized(monkeypatch, capsys, tmp_path, lan
 
 @pytest.mark.parametrize("language, log_prompt, level_prompt, disabled, invalid, db_prompt, db_error", [
     ("en", "Log file (Enter to disable): ", "Log level (DEBUG/INFO/WARNING/ERROR): ", "Logging disabled.", "Invalid level.", "SQLite database path (Enter = default): ", "Database unavailable (OSError)."),
-    ("pt", "Arquivo de log (Enter p/ desativar): ", "Nível do log (DEBUG/INFO/WARNING/ERROR): ", "Log desativado.", "Nível inválido.", "Caminho do banco SQLite (Enter = padrão): ", "banco indisponível (OSError)."),
+    ("pt", "Arquivo de log (Enter para desativar): ", "Nível do log (DEBUG/INFO/WARNING/ERROR): ", "Log desativado.", "Nível inválido.", "Caminho do banco SQLite (Enter = padrão): ", "banco indisponível (OSError)."),
     ("es", "Archivo de registro (Enter para desactivar): ", "Nivel de registro (DEBUG/INFO/WARNING/ERROR): ", "Registro desactivado.", "Nivel no válido.", "Ruta de la base SQLite (Enter = predeterminada): ", "Base de datos no disponible (OSError)."),
     ("ru", "Файл журнала (Enter — отключить): ", "Уровень журнала (DEBUG/INFO/WARNING/ERROR): ", "Журналирование отключено.", "Недопустимый уровень.", "Путь к базе SQLite (Enter — по умолчанию): ", "База данных недоступна (OSError)."),
 ])
