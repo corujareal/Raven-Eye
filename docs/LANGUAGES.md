@@ -94,3 +94,23 @@ If importing or running Doctor raises an ordinary exception, reduced diagnostic 
 The two remaining fixed Portuguese warning messages in config_io.py (.env rejection and vault-read failure) now use the existing in-memory language preference, with English fallback before a preference is loaded. Rejection, read-only behavior, warning deduplication and credential handling are unchanged. Twelve synthetic cases exercise the warning paths and fallback without real environment credentials or vault access. The catalog-reference smoke covers both functions. The inventory rows above reflect these text changes; this is not full interface localization or native vault acceptance. New CI results are pending.
 
 The private rotating log's generic write/format failure warning now uses a catalog message selected at logger setup, with English fallback. A directly constructed handler defaults to English. An already configured handler retains its warning language until logger reconfiguration. The warning remains on stderr and does not include the record, arguments, path or exception details. File handling and logging policy are unchanged. Six synthetic formatting-failure cases verify the exact warning and absence of raw fixture content. This is not a complete audit of log sinks; CI on the new revision is pending.
+
+
+### Validated localization checkpoint — 919051e
+
+The historical pending-CI notes above describe the time of each change.
+[919051e](https://github.com/corujareal/Raven-Eye/commit/919051e5f4ae0b2e30eea6d6f5d45fd6adade255) subsequently passed
+[regression 6/6](https://github.com/corujareal/Raven-Eye/actions/runs/48203723725)
+(1,134 passed, 3 skipped, 9 warnings in the full Python 3.12 job),
+[native portability 5/5](https://github.com/corujareal/Raven-Eye/actions/runs/48203723760),
+[dependency audit](https://github.com/corujareal/Raven-Eye/actions/runs/48203723836) and
+[secret history audit](https://github.com/corujareal/Raven-Eye/actions/runs/48203723736).
+The earlier configuration, diagnostic and log-warning tests are included
+in this baseline. The three skips reflect an unavailable optional extension
+in that regression job. No claim is made that skipped tests executed.
+
+The inventory still requires linguistic and narrow-terminal review, explicit
+acceptance of deferred surfaces, and validation of the final candidate.
+Installer diagnostics, CLI help, remaining legacy interfaces and credits
+warnings are not declared fully localized. This checkpoint does not close
+COR-16 or COR-18 and does not authorize release.

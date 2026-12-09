@@ -144,3 +144,26 @@ Both portability smoke modes now render the EN/PT/ES/RU catalog, compare placeho
 The portability workflow additionally schedules Ubuntu 24.04 ARM64 and macOS 15 Intel with Python 3.13. These jobs retain the same pinned actions, lockfile-based offline wheel build after dependency fetch, and Python/native parity checks. Results must be recorded only after CI succeeds. Linux ARM64 is not Android/Termux acceptance: the operating system, C library, packaging and runtime differ. macOS Intel native smoke does not certify the full installer or application.
 
 Runner labels: [GitHub-hosted runners reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+
+
+### Separate Python and optional native packaging
+
+The root pyproject.toml deliberately selects poetry.core.masonry.api for the
+Python package, and native/Cargo.toml describes the separate raveneye_native
+extension. Maturin 1.16.0 can build the optional extension explicitly using
+the manifest path documented above. Its warning that the root build-backend
+is not maturin describes the ordinary Python package build path; it is not
+by itself a failed explicit wheel build. Do not change the root build backend
+merely to silence this warning.
+
+At [919051e](https://github.com/corujareal/Raven-Eye/commit/919051e5f4ae0b2e30eea6d6f5d45fd6adade255), the
+[macOS ARM64 / CPython 3.14 job](https://github.com/corujareal/Raven-Eye/actions/runs/48203723760/job/147962242797)
+reported this warning, built raveneye_native-0.1.0-cp314-cp314-macosx_11_0_arm64.whl,
+and passed both Python and Rust smoke modes. All five jobs in that portability
+workflow passed. This is evidence for the explicit development build, not
+evidence that a public native wheel has been released, that ordinary Python
+installation builds Rust, or that all platform installers have passed.
+No change to the Python package, native manifest or deployment requirements
+is made by this documentation clarification.
+
+Reference: [Maturin 1.16.0 distribution guide](https://github.com/pyo3/maturin/blob/v1.16.0/guide/src/distribution.md).
