@@ -74,6 +74,18 @@ has been executed.
 From the reviewed source checkout, use `python scripts/termux_smoke.py --shareable-json` to obtain the minimized local status summary and record its exit code. This report omits free-form diagnostics and paths; review it before sharing and record exact platform/version details separately using redacted aliases. A null status means unknown, not PASS. A successful exit describes Doctor readiness only and does not establish native installation, vault or Rust acceptance. Do not attach raw diagnostic JSON or unreviewed logs.
 
 
+### Reduced Doctor failure acceptance
+
+| Acceptance gate | Expected evidence | Result |
+| --- | --- | --- |
+| Ordinary diagnostic import/probe exception | In an isolated fixture with a synthetic exception marker, reduced mode returns its fixed schema with unknown statuses and exit 1; exception text and traceback absent | NOT RUN |
+| Complete local diagnostic | Existing exception behavior retained for local debugging; do not share full output | NOT RUN |
+
+Use only synthetic failure fixtures, not a damaged personal installation.
+Reduced mode does not sanitize output already emitted by dependencies or
+interpreter-level failures. Review stdout and stderr separately before
+sharing any evidence. Never attach raw exception text or private paths.
+
 ### Local storage and log recovery acceptance
 
 Use only temporary synthetic data and a separate disposable installation.
@@ -103,3 +115,8 @@ acceptance result.
 On 2026-12-08, commit [91f98fd](https://github.com/corujareal/Raven-Eye/commit/91f98fd69d906e27e68465674d128530d2880e70) passed all four CI workflows, including [six regression jobs](https://github.com/corujareal/Raven-Eye/actions/runs/48042090751) and [five native portability jobs](https://github.com/corujareal/Raven-Eye/actions/runs/48042090768). The full Python 3.12 suite recorded 1,057 passed, 3 skipped and 9 warnings. Linux aarch64 and macOS x86_64 logs explicitly confirm both Python and Rust smoke modes.
 
 This is a historical automated baseline only. It does not fill any native acceptance row above. Each native record must refer to the actual candidate SHA and environment tested; a later code change requires reassessing affected gates. Keep required gates open until the corresponding sanitized evidence is recorded. See [V7_RELEASE_DRAFT.md](V7_RELEASE_DRAFT.md) for release decisions.
+
+
+### Subsequent automated baseline — 32b23d6
+
+[Exact tested revision](https://github.com/corujareal/Raven-Eye/commit/32b23d6f6eff9d29417003c427f64e6d3cbf6741): [regression](https://github.com/corujareal/Raven-Eye/actions/runs/48196474404) 6/6 jobs, [full offline Python 3.12](https://github.com/corujareal/Raven-Eye/actions/runs/48196474404/job/147937495802) 1,116 passed, 3 skipped, 9 warnings (38.56 s); [portability](https://github.com/corujareal/Raven-Eye/actions/runs/48196474342) 5/5; [dependency audit](https://github.com/corujareal/Raven-Eye/actions/runs/48196474546) and [secret history audit](https://github.com/corujareal/Raven-Eye/actions/runs/48196474578) succeeded. The three skipped cases require the optional native extension not installed in that offline job. These results do not fill any native acceptance row. This document revision is not the tested SHA.

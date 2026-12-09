@@ -123,7 +123,7 @@ A versão interna continua 6.6.6. A licença, localização integral, aceite rea
 
 ## Atualização das evidências — PR #8, 91f98fd (8 de dezembro de 2026)
 
-Esta é a referência automatizada mais recente integralmente aprovada no momento desta atualização. O SHA testado é [91f98fd69d906e27e68465674d128530d2880e70](https://github.com/corujareal/Raven-Eye/commit/91f98fd69d906e27e68465674d128530d2880e70), não o commit documental que registra estes resultados.
+Esta era a referência automatizada integralmente aprovada naquele momento; veja as referências subsequentes abaixo. O SHA testado é [91f98fd69d906e27e68465674d128530d2880e70](https://github.com/corujareal/Raven-Eye/commit/91f98fd69d906e27e68465674d128530d2880e70), não o commit documental que registra estes resultados.
 
 | Verificação | Evidência |
 | --- | --- |
@@ -149,3 +149,17 @@ Nenhum desses portões é fechado apenas pelo número de testes. A versão inter
 All four workflows passed at [559978b](https://github.com/corujareal/Raven-Eye/commit/559978b0aa1b526c1907f9073ae1e9c3fdb478cf): [regression](https://github.com/corujareal/Raven-Eye/actions/runs/48067485949) (6/6; Python 3.12 full offline suite: 1,063 passed, 3 skipped, 9 warnings), [native portability](https://github.com/corujareal/Raven-Eye/actions/runs/48067485932) (5/5), [dependencies](https://github.com/corujareal/Raven-Eye/actions/runs/48067485981) and [secret history](https://github.com/corujareal/Raven-Eye/actions/runs/48067485923). COR-17 candidate evaluation is complete: the Python CSV guard remains the production default, Rust CSV predicate experimental, per the serialization measurements documented in native/README.md. Actual platform acceptance, full localization, license and release authorization remain open. These results apply to the stated historical SHA, not subsequent edits.
 
 Os critérios de recuperação local de SQLite e logs agora constam também no formulário de aceitação, em [V7_INSTALLER_ACCEPTANCE.md](V7_INSTALLER_ACCEPTANCE.md). Todos permanecem NOT RUN em plataformas reais. A revisão `1b6ac08` introduziu a retenção da configuração de log em falhas de substituição; sua auditoria de histórico de segredos foi aprovada, mas regressão, portabilidade e dependências ainda não estavam integralmente confirmadas nesta atualização. Não se deve atribuir os resultados do SHA anterior a essa revisão.
+
+
+### Subsequent automated baseline — 32b23d6
+
+[Exact tested revision](https://github.com/corujareal/Raven-Eye/commit/32b23d6f6eff9d29417003c427f64e6d3cbf6741) passed all four workflows:
+
+- [Secret history audit](https://github.com/corujareal/Raven-Eye/actions/runs/48196474578): success.
+- [Native portability smoke](https://github.com/corujareal/Raven-Eye/actions/runs/48196474342): success.
+- [Security regression](https://github.com/corujareal/Raven-Eye/actions/runs/48196474404): success.
+- [Dependency vulnerability audit](https://github.com/corujareal/Raven-Eye/actions/runs/48196474546): success.
+
+Six regression jobs and five native smoke jobs passed. The [full offline Python 3.12 suite](https://github.com/corujareal/Raven-Eye/actions/runs/48196474404/job/147937495802) recorded 1,116 passed, 3 skipped and 9 warnings (38.56 s). Skips are not passes; the optional native extension was absent in that job. Reduced Doctor exception handling has seven new passing regression cases, including preserving full local debugging behavior and user interruption. Dependency output already emitted is outside its protection boundary.
+
+The localized local file preservation integration cases also passed. COR-16 remains open for remaining localization and language review; COR-18 remains open for actual platform acceptance. The scoped defensive checklist is 2/6 verified, not an independent scan. License selection and explicit final approval remain outstanding. See [V7_INSTALLER_ACCEPTANCE.md](V7_INSTALLER_ACCEPTANCE.md). No release or merge is implied; this documentation-only update does not inherit CI approval from the tested SHA.
