@@ -237,3 +237,64 @@ def test_termux_shareable_json_fails_closed_for_invalid_readiness(monkeypatch, c
     assert json.loads(captured.out)["ok"] is None
     assert "synthetic-private-value" not in captured.out
     assert not captured.err
+
+
+@pytest.mark.parametrize("error_type", [RuntimeError, OSError, ImportError])
+def test_shareable_diagnostic_probe_failure_omits_exception(monkeypatch, capsys, error_type):
+    import json
+    from raveneye_pkg import doctor
+    from scripts import termux_smoke
+
+    def fail():
+        raise error_type("synthetic-private-path")
+
+    monkeypatch.setattr(doctor, "run_doctor", fail)
+    assert termux_smoke.main(["--shareable-json"]) == 1
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == termux_smoke.shareable_summary(None)
+    assert "synthetic-private-path" not in captured.out + captured.err
+    assert not captured.err
+
+
+def test_shareable_diagnostic_import_failure_omits_exception(monkeypatch, capsys):
+    import builtins
+    import json
+    from scripts import termux_smoke
+
+    original_import = builtins.__import__
+
+    def guarded_import(name, *args, **kwargs):
+        if name == "raveneye_pkg.doctor":
+            raise ImportError("synthetic-private-path")
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", guarded_import)
+    assert termux_smoke.main(["--shareable-json"]) == 1
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == termux_smoke.shareable_summary(None)
+    assert not captured.err
+
+
+@pytest.mark.parametrize("args", [[], ["--json"]])
+def test_full_diagnostic_preserves_exception_for_local_debugging(monkeypatch, args):
+    from raveneye_pkg import doctor
+    from scripts import termux_smoke
+
+    def fail():
+        raise RuntimeError("synthetic-local-debug")
+
+    monkeypatch.setattr(doctor, "run_doctor", fail)
+    with pytest.raises(RuntimeError, match="synthetic-local-debug"):
+        termux_smoke.main(args)
+
+
+def test_shareable_diagnostic_does_not_swallow_keyboard_interrupt(monkeypatch):
+    from raveneye_pkg import doctor
+    from scripts import termux_smoke
+
+    def interrupted():
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(doctor, "run_doctor", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        termux_smoke.main(["--shareable-json"])

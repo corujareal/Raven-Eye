@@ -48,14 +48,23 @@ def main(argv=None):
                         help="emit a reduced status-only JSON report")
     args = parser.parse_args(argv)
 
+    if args.shareable_json:
+        try:
+            from raveneye_pkg.doctor import run_doctor
+
+            result = run_doctor()
+        except Exception:
+            # Do not include exception text or traceback in reduced evidence.
+            result = None
+        report = shareable_summary(result)
+        print(json.dumps(report, ensure_ascii=True, indent=2, allow_nan=False))
+        return 0 if report["ok"] is True else 1
+
     from raveneye_pkg.doctor import render_doctor, run_doctor
 
     result = run_doctor()
-    if args.json or args.shareable_json:
-        report = shareable_summary(result) if args.shareable_json else result
-        print(json.dumps(report, ensure_ascii=True, indent=2, allow_nan=False))
-        if args.shareable_json:
-            return 0 if report["ok"] is True else 1
+    if args.json:
+        print(json.dumps(result, ensure_ascii=True, indent=2, allow_nan=False))
     else:
         print(render_doctor(result, language=args.language))
     return 0 if result["ok"] else 1
