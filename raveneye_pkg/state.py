@@ -116,7 +116,10 @@ def _setup_logger(log_file: str, level_name: str = "WARNING") -> bool:
     if log_file:
         try:
             level = getattr(logging, level_name.upper(), logging.WARNING)
-            handler = PrivateRotatingFileHandler(log_file, maxBytes=5 * 1024 * 1024, backupCount=3)
+            handler = PrivateRotatingFileHandler(
+                log_file, maxBytes=5 * 1024 * 1024, backupCount=3,
+                write_error_message=translate(config.get("language"), "Could not write the private log."),
+            )
             handler.setFormatter(logging.Formatter(
                 "%(asctime)s %(levelname)s %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
             ))

@@ -146,6 +146,7 @@ CATALOG = {
     "Could not save the configuration.": ("Não foi possível salvar a configuração.", "No se pudo guardar la configuración.", "Не удалось сохранить конфигурацию."),
     "Non-private or unsafe .env; not loaded.": (".env não privado ou inseguro; não carregado.", ".env no privado o inseguro; no se ha cargado.", "Небезопасный файл .env или недостаточно ограниченные права доступа; файл не загружен."),
     "Could not read the credential vault.": ("Não foi possível consultar o cofre de credenciais.", "No se pudo consultar el almacén de credenciales.", "Не удалось прочитать хранилище учётных данных."),
+    "Could not write the private log.": ("Não foi possível gravar o log privado.", "No se pudo escribir en el registro privado.", "Не удалось записать данные в приватный журнал."),
     "Could not open the private log.": ("Não foi possível abrir o log privado.", "No se pudo abrir el registro privado.", "Не удалось открыть приватный журнал."),
     "Previous logging setting retained.": ("Configuração anterior do log mantida.", "Se conserva la configuración anterior del registro.", "Предыдущая настройка журналирования сохранена."),
     "Logging reconfigured.": ("Log reconfigurado.", "Registro reconfigurado.", "Журналирование перенастроено."),

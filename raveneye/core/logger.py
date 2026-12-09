@@ -202,7 +202,9 @@ class PrivateRotatingFileHandler(RotatingFileHandler):
     Existing contents are not retroactively redacted.
     """
 
-    def __init__(self, filename, maxBytes=5 * 1024 * 1024, backupCount=3):
+    def __init__(self, filename, maxBytes=5 * 1024 * 1024, backupCount=3,
+                 *, write_error_message="Could not write the private log."):
+        self._write_error_message = write_error_message
         super().__init__(filename, mode="a", maxBytes=maxBytes,
                          backupCount=backupCount, encoding="utf-8",
                          errors="backslashreplace", delay=True)
@@ -264,4 +266,4 @@ class PrivateRotatingFileHandler(RotatingFileHandler):
     def handleError(self, record):
         # logging.Handler.handleError normally prints raw message/arguments.
         # Avoid disclosing them even when formatting or disk writes fail.
-        sys.stderr.write("[WARN] Não foi possível gravar o log privado.\n")
+        sys.stderr.write("[WARN] " + self._write_error_message + "\n")

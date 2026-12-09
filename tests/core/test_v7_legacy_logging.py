@@ -193,3 +193,29 @@ def test_failed_initial_private_log_has_no_implicit_stderr_output(tmp_path, monk
         assert not list(path.iterdir())
     finally:
         state._setup_logger("")
+
+
+@pytest.mark.parametrize("settings,expected", [
+    ({"language": "en"}, "Could not write the private log."),
+    ({"language": "pt"}, "Não foi possível gravar o log privado."),
+    ({"language": "es"}, "No se pudo escribir en el registro privado."),
+    ({"language": "ru"}, "Не удалось записать данные в приватный журнал."),
+    ({"language": "invalid"}, "Could not write the private log."),
+    ({}, "Could not write the private log."),
+])
+def test_local_log_write_failure_warning(tmp_path, monkeypatch, capsys, settings, expected):
+    logger = logging.Logger("fixture")
+    monkeypatch.setattr(state, "logger", logger)
+    monkeypatch.setattr(state, "config", settings)
+    path = tmp_path / "private.log"
+    try:
+        assert state._setup_logger(str(path), "INFO") is True
+        capsys.readouterr()
+        logger.warning("%d", "synthetic-private-argument")
+        captured = capsys.readouterr()
+        assert captured.err == "[WARN] " + expected + "\n"
+        assert "synthetic-private-argument" not in captured.out + captured.err
+        assert str(path) not in captured.err
+        assert path.read_bytes() == b""
+    finally:
+        state._setup_logger("")
