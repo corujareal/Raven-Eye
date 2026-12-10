@@ -36,15 +36,19 @@ def _env(tmp_path: Path) -> dict[str, str]:
     fake_python = tmp_path / "fake-python"
     fake_python.write_text(
         '#!/bin/sh\n'
-        'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "pip" ]; then printf "%s\\n" "$*" >> "$PYTHON_LOG"; requirement_file=0; for argument in "$@"; do if [ "$requirement_file" = 1 ]; then cat "$argument" >> "$PIP_REQUIREMENTS_LOG"; requirement_file=0; elif [ "$argument" = "-r" ]; then requirement_file=1; fi; done; exit 0; fi\n'
+        'if [ "${1:-}" = "-I" ] && [ "${2:-}" = "-S" ] && [ "${3:-}" = "-B" ]; then printf "%s\\n" "$*" >> "$PYTHON_LOG"; if [ "${REAL_VENDOR_PROBE:-0}" = "1" ]; then exec "$REAL_PYTHON" "$@"; fi; exit 0; fi\n'
+        'if [ "${1:-}" = "-c" ]; then case "${2:-}" in *getandroidapilevel*) printf "%s\\n" "${FAKE_ANDROID_API:-}"; exit 0 ;; esac; fi\n'
+        'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "pip" ]; then printf "%s|%s|%s|%s\\n" "${ANDROID_API_LEVEL:-}" "${CARGO_BUILD_JOBS:-}" "${MAKEFLAGS:-}" "${CMAKE_BUILD_PARALLEL_LEVEL:-}" >> "$PIP_BUILD_ENV_LOG"; printf "%s\\n" "$*" >> "$PYTHON_LOG"; requirement_file=0; for argument in "$@"; do if [ "$requirement_file" = 1 ]; then cat "$argument" >> "$PIP_REQUIREMENTS_LOG"; requirement_file=0; elif [ "$argument" = "-r" ]; then requirement_file=1; fi; done; exit 0; fi\n'
         'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "playwright" ]; then printf "%s\\n" "$*" >> "$PYTHON_LOG"; exit 0; fi\n'
         'if [ "${1:-}" = "-c" ]; then case "${2:-}" in *"chromium_runtime_smoke"*) if [ "${FAIL_BROWSER_SMOKE:-0}" = "1" ]; then exit 47; fi ;; esac; printf "%s\\n" "$*" >> "$PYTHON_LOG"; exit 0; fi\n'
-        'case "${1:-}" in */RavenEye.py) if [ "${2:-}" = "--version" ]; then echo "RavenEye 6.6.6"; exit 0; fi ;; esac\n'
+        'case "${1:-}" in */RavenEye.py) if [ "${2:-}" = "--version" ]; then echo "RavenEye 7.0.0"; exit 0; fi ;; esac\n'
         'exec "$REAL_PYTHON" "$@"\n',
         encoding="utf-8",
     )
     fake_python.chmod(0o755)
     env = os.environ.copy()
+    for name in ("ANDROID_API_LEVEL", "CARGO_BUILD_JOBS", "MAKEFLAGS", "CMAKE_BUILD_PARALLEL_LEVEL", "FAKE_ANDROID_API"):
+        env.pop(name, None)
     env.update({
         "HOME": str(tmp_path / "home"),
         # Keep package managers out of the default fake environment so tests
@@ -54,6 +58,7 @@ def _env(tmp_path: Path) -> dict[str, str]:
         "REAL_PYTHON": sys.executable,
         "PYTHON_LOG": str(tmp_path / "python.log"),
         "PIP_REQUIREMENTS_LOG": str(tmp_path / "pip-requirements.log"),
+        "PIP_BUILD_ENV_LOG": str(tmp_path / "pip-build-env.log"),
         "RAVENEYE_BIN_DIR": str(tmp_path / "home" / ".local" / "bin"),
         "RAVENEYE_LIB_DIR": str(tmp_path / "home" / ".local" / "share" / "raveneye"),
         "RAVENEYE_SYSTEM_BIN_DIR": str(tmp_path / "system-bin"),
@@ -117,11 +122,17 @@ def test_termux_dry_run_reports_static_mode_without_installing_packages(tmp_path
     assert not pkg_log.exists()
 
 
-def test_termux_install_filters_uvloop_and_skips_unsupported_headless(tmp_path):
+@pytest.mark.parametrize("api, inherited, expected", [
+    ("24", "36", "24|1|-j1|1"),
+    ("", "", "|1|-j1|1"),
+])
+def test_termux_install_filters_uvloop_and_skips_unsupported_headless(tmp_path, api, inherited, expected):
     env = _env(tmp_path)
     prefix = str(tmp_path / "data" / "data" / "com.termux" / "files" / "usr")
     env["PREFIX"] = prefix
     env["TERMUX_VERSION"] = "0.118"
+    env["FAKE_ANDROID_API"] = api
+    env["ANDROID_API_LEVEL"] = inherited
     env.pop("RAVENEYE_BIN_DIR")
     env.pop("RAVENEYE_LIB_DIR")
     pkg_log = tmp_path / "pkg.log"
@@ -140,15 +151,54 @@ def test_termux_install_filters_uvloop_and_skips_unsupported_headless(tmp_path):
         "install -y clang make pkg-config rust openssl libffi libxml2 libxslt "
         "libjpeg-turbo libpng freetype libwebp littlecms"
     ]
+    assert Path(env["PIP_BUILD_ENV_LOG"]).read_text(encoding="utf-8").strip() == expected
     requirements = Path(env["PIP_REQUIREMENTS_LOG"]).read_text(encoding="utf-8")
     assert not re.search(r"(?m)^uvloop[><=~]", requirements)
+    assert not re.search(r"(?mi)^(pytest(?:-asyncio)?|coverage|testcontainers)[><=~]", requirements)
     python_calls = Path(env["PYTHON_LOG"]).read_text(encoding="utf-8")
+    assert "-I -S -B -c" in python_calls
     assert "-m playwright install chromium" not in python_calls
     assert "chromium_runtime_smoke" not in python_calls
     assert Path(prefix, "bin", "raven").is_file()
     assert Path(prefix, "share", "raveneye", ".raveneye-install").is_file()
     assert not Path(env["RAVENEYE_SYSTEM_BIN_DIR"], "raven").exists()
     assert "Termux não usa o Chromium Linux do Playwright" in result.stderr
+
+
+@pytest.mark.parametrize("termux", [False, True])
+def test_rejects_empty_staged_vendor_before_replacing_install(tmp_path, termux):
+    env = _env(tmp_path)
+    if termux:
+        env["PREFIX"] = str(tmp_path / "com.termux" / "usr")
+        env["TERMUX_VERSION"] = "0.118"
+        pkg = Path(env["PATH"].split(os.pathsep)[0]) / "pkg"
+        pkg.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        pkg.chmod(0o755)
+    else:
+        env.pop("PREFIX", None)
+        Path(env["RAVENEYE_OS_RELEASE_FILE"]).write_text("ID=kali\nID_LIKE=debian\n", encoding="utf-8")
+    assert _run("install.sh", env).returncode == 0
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    launcher = Path(env["RAVENEYE_BIN_DIR"]) / "raven"
+    before = {p: p.read_bytes() for p in (
+        lib / "RavenEye.py", lib / ".raveneye-install",
+        lib / ".raveneye-file-list", launcher, launcher.with_name("raven.home"),
+    )}
+    ambient = tmp_path / "ambient"
+    ambient.mkdir()
+    marker = tmp_path / "ambient-imported"
+    (ambient / "bs4.py").write_text(
+        "from pathlib import Path\nPath(" + repr(str(marker)) + ").touch()\n",
+        encoding="utf-8",
+    )
+    env["PYTHONPATH"] = str(ambient)
+    env["REAL_VENDOR_PROBE"] = "1"
+    result = _run("install.sh", env)
+    assert result.returncode != 0
+    assert "conjunto temporário" in result.stderr
+    assert not marker.exists()
+    assert all(p.read_bytes() == content for p, content in before.items())
+    assert not list(lib.glob(".raveneye-vendor.*"))
 
 
 def test_install_is_repeatable_and_launcher_sidecar_points_to_library(tmp_path):
@@ -162,12 +212,12 @@ def test_install_is_repeatable_and_launcher_sidecar_points_to_library(tmp_path):
     assert (lib_dir / ".raveneye-install").read_text(encoding="utf-8").startswith("RavenEye")
     assert not (lib_dir / "raveneye.log").exists()
     assert (bin_dir / "raven.home").read_text(encoding="utf-8").strip() == str(lib_dir)
-    assert (system_dir / "raven.home").read_text(encoding="utf-8").strip() == str(lib_dir)
+    assert not system_dir.exists()
     result = subprocess.run([str(bin_dir / "raven"), "--version"], env=env, text=True, capture_output=True, timeout=20)
     assert result.returncode == 0, result.stderr
-    calls = Path(env["SUDO_LOG"]).read_text(encoding="utf-8").splitlines()
-    assert sum(line.startswith("sh -ceu ") for line in calls) == 2
+    assert not Path(env["SUDO_LOG"]).exists()
     python_calls = Path(env["PYTHON_LOG"]).read_text(encoding="utf-8")
+    assert Path(env["PIP_BUILD_ENV_LOG"]).read_text(encoding="utf-8").splitlines() == ["|||", "|||"]
     assert python_calls.count("-m pip install") == 2
     assert python_calls.count("-m playwright install chromium\n") == 2
 
@@ -230,20 +280,31 @@ def test_existing_native_chromium_skips_system_package_install(tmp_path):
     [
         'ID=ubuntu\nID_LIKE=debian\n',
         'ID=pop\nID_LIKE="ubuntu debian"\n',
+        'ID=kali\nID_LIKE=debian\n',
+        'ID=debian\n',
     ],
 )
-def test_apt_system_uses_playwright_with_deps(tmp_path, os_release):
+@pytest.mark.parametrize("native_browser", [False, True])
+def test_apt_system_avoids_automatic_system_changes(tmp_path, os_release, native_browser):
     env = _env(tmp_path)
     Path(env["RAVENEYE_OS_RELEASE_FILE"]).write_text(os_release, encoding="utf-8")
     apt = Path(env["PATH"].split(os.pathsep)[0]) / "apt-get"
-    apt.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    env["APT_LOG"] = str(tmp_path / "apt.log")
+    apt.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$APT_LOG"\nexit 1\n', encoding="utf-8")
     apt.chmod(0o755)
+    if native_browser:
+        chromium = _configure_fake_system_chromium(tmp_path, env)
+        shutil.copy(env["CHROMIUM_STUB"], chromium)
+        chromium.chmod(0o755)
 
     result = _run("install.sh", env)
 
     assert result.returncode == 0, result.stderr
     python_calls = Path(env["PYTHON_LOG"]).read_text(encoding="utf-8")
-    assert "-m playwright install --with-deps chromium\n" in python_calls
+    assert "--with-deps" not in python_calls
+    assert ("-m playwright install chromium\n" in python_calls) is (not native_browser)
+    assert not Path(env["APT_LOG"]).exists()
+    assert not Path(env["SUDO_LOG"]).exists()
 
 
 def test_fedora_uses_dnf_for_native_chromium_and_never_calls_apt(tmp_path):
@@ -387,7 +448,7 @@ def test_package_manager_and_browser_failures_leave_core_install_available(tmp_p
     assert "-m playwright install chromium\n" in Path(env["PYTHON_LOG"]).read_text(encoding="utf-8")
     assert not vendor_sentinel.exists()
     assert source.read_text(encoding="utf-8") != "previous source\n"
-    assert marker.read_text(encoding="utf-8") == "RavenEye 6.6.6\n"
+    assert marker.read_text(encoding="utf-8") == "RavenEye 7.0.0\n"
     assert browser_sentinel.read_text(encoding="utf-8") == "previous browser\n"
 
 
@@ -414,7 +475,8 @@ def test_install_handles_spaces_and_apostrophes_without_shell_interpolation(tmp_
     assert (special / "bin" / "raven.home").read_text(encoding="utf-8").strip() == str(special / "share" / "raveneye")
 
 
-def test_failed_pip_keeps_previously_active_vendor_tree(tmp_path):
+@pytest.mark.parametrize("pip_status", [42, 137])
+def test_failed_pip_keeps_previously_active_vendor_tree(tmp_path, pip_status):
     env = _env(tmp_path)
     lib_dir = Path(env["RAVENEYE_LIB_DIR"])
     vendor = lib_dir / "_vendor"
@@ -426,7 +488,7 @@ def test_failed_pip_keeps_previously_active_vendor_tree(tmp_path):
     old_source.write_text("previous source revision\n", encoding="utf-8")
     fake_python = tmp_path / "python-fail-pip"
     fake_python.write_text(
-        '#!/bin/sh\nif [ "${1:-}" = "-m" ] && [ "${2:-}" = "pip" ]; then exit 42; fi\nexec "$REAL_PYTHON" "$@"\n',
+        f'#!/bin/sh\nif [ "${{1:-}}" = "-m" ] && [ "${{2:-}}" = "pip" ]; then exit {pip_status}; fi\nexec "$REAL_PYTHON" "$@"\n',
         encoding="utf-8",
     )
     fake_python.chmod(0o755)
@@ -436,6 +498,9 @@ def test_failed_pip_keeps_previously_active_vendor_tree(tmp_path):
     assert result.returncode != 0
     assert sentinel.read_text(encoding="utf-8") == "previous"
     assert old_source.read_text(encoding="utf-8") == "previous source revision\n"
+    assert f"pip terminou com status {pip_status}" in result.stderr
+    assert ("SIGKILL" in result.stderr) == (pip_status == 137)
+    assert "Verifique a resolução DNS" not in result.stderr
 
 
 def test_failed_playwright_install_keeps_core_install_and_preserves_old_browser(tmp_path):
@@ -456,6 +521,7 @@ def test_failed_playwright_install_keeps_core_install_and_preserves_old_browser(
     fake_python = tmp_path / "python-fail-playwright"
     fake_python.write_text(
         '#!/bin/sh\n'
+        'if [ "${1:-}" = "-I" ] && [ "${2:-}" = "-S" ] && [ "${3:-}" = "-B" ]; then exit 0; fi\n'
         'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "pip" ]; then exit 0; fi\n'
         'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "playwright" ]; then exit 42; fi\n'
         'if [ "${1:-}" = "-c" ]; then case "${2:-}" in *"chromium_runtime_smoke"*) exit 47 ;; esac; exit 0; fi\n'
@@ -472,7 +538,7 @@ def test_failed_playwright_install_keeps_core_install_and_preserves_old_browser(
     assert result.returncode == 0, result.stderr
     assert "renderização JS" in result.stderr
     assert old_source.read_text(encoding="utf-8") != "previous source revision\n"
-    assert marker.read_text(encoding="utf-8") == "RavenEye 6.6.6\n"
+    assert marker.read_text(encoding="utf-8") == "RavenEye 7.0.0\n"
     assert not vendor_sentinel.exists()
     assert browser_sentinel.read_text(encoding="utf-8") == "previous browsers\n"
 
@@ -495,9 +561,10 @@ def test_browser_launch_smoke_failure_keeps_core_install_and_old_browser(tmp_pat
     fake_python = tmp_path / "python-fail-browser-launch"
     fake_python.write_text(
         '#!/bin/sh\n'
+        'if [ "${1:-}" = "-I" ] && [ "${2:-}" = "-S" ] && [ "${3:-}" = "-B" ]; then exit 0; fi\n'
         'if [ "${1:-}" = "-m" ] && { [ "${2:-}" = "pip" ] || [ "${2:-}" = "playwright" ]; }; then exit 0; fi\n'
         'if [ "${1:-}" = "-c" ]; then case "${2:-}" in *"chromium_runtime_smoke"*) exit 47 ;; esac; exit 0; fi\n'
-        'case "${1:-}" in "$RAVENEYE_LIB_DIR"/.raveneye-source.*/RavenEye.py) if [ "${2:-}" = "--version" ]; then echo "RavenEye 6.6.6"; exit 0; fi ;; esac\n'
+        'case "${1:-}" in "$RAVENEYE_LIB_DIR"/.raveneye-source.*/RavenEye.py) if [ "${2:-}" = "--version" ]; then echo "RavenEye 7.0.0"; exit 0; fi ;; esac\n'
         'case "${1:-}" in */RavenEye.py) if [ "${2:-}" = "--version" ]; then exit 0; fi ;; esac\n'
         'exec "$REAL_PYTHON" "$@"\n',
         encoding="utf-8",
@@ -511,7 +578,7 @@ def test_browser_launch_smoke_failure_keeps_core_install_and_old_browser(tmp_pat
     assert result.returncode == 0, result.stderr
     assert "renderização JS" in result.stderr
     assert old_source.read_text(encoding="utf-8") != "previous source revision\n"
-    assert marker.read_text(encoding="utf-8") == "RavenEye 6.6.6\n"
+    assert marker.read_text(encoding="utf-8") == "RavenEye 7.0.0\n"
     assert not vendor_sentinel.exists()
     assert browser_sentinel.read_text(encoding="utf-8") == "previous browsers\n"
 
@@ -541,6 +608,7 @@ def test_failed_final_launcher_smoke_rolls_back_entire_install(tmp_path):
     fake_python = tmp_path / "python-fail-final-smoke"
     fake_python.write_text(
         '#!/bin/sh\n'
+        'if [ "${1:-}" = "-I" ] && [ "${2:-}" = "-S" ] && [ "${3:-}" = "-B" ]; then exit 0; fi\n'
         'if [ "${1:-}" = "-m" ] && { [ "${2:-}" = "pip" ] || [ "${2:-}" = "playwright" ]; }; then exit 0; fi\n'
         'if [ "${1:-}" = "-c" ]; then exit 0; fi\n'
         'case "${1:-}" in "$RAVENEYE_LIB_DIR"/.raveneye-source.*/RavenEye.py) if [ "${2:-}" = "--version" ]; then exit 0; fi ;; esac\n'
@@ -594,12 +662,12 @@ def test_installer_archive_excludes_runtime_secrets_and_dork_files():
         assert script.count(excluded) == 2
 
 
-def test_installer_includes_every_declared_dependency_and_chromium_smoke():
+def test_installer_includes_every_runtime_dependency_and_chromium_smoke():
     script = (ROOT / "installer" / "install.sh").read_text(encoding="utf-8")
     project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     declared: set[str] = set()
     for section_name in (
-        "tool.poetry.dependencies", "tool.poetry.group.dev.dependencies",
+        "tool.poetry.dependencies",
     ):
         start = project.index(f"[{section_name}]")
         section = project[start:].split("\n[", 1)[0]
@@ -956,29 +1024,21 @@ def test_foreign_sidecar_for_existing_launcher_blocks_reinstall(tmp_path):
     assert sidecar.read_text() == str(other) + "\n"
 
 
-def test_partial_global_wrapper_failure_restores_previous_files(tmp_path):
+def test_reinstall_preserves_existing_global_files_without_sudo(tmp_path):
     env = _env(tmp_path)
-    assert _run("install.sh", env).returncode == 0
     global_dir = Path(env["RAVENEYE_SYSTEM_BIN_DIR"])
+    global_dir.mkdir()
     wrapper, sidecar = global_dir / "raven", global_dir / "raven.home"
-    old_wrapper = wrapper.read_bytes() + b"\n# previous wrapper\n"
+    old_wrapper = b"synthetic existing global launcher\n"
+    old_sidecar = b"synthetic existing sidecar\n"
     wrapper.write_bytes(old_wrapper)
-    old_sidecar = sidecar.read_bytes()
-    real_mv = shutil.which("mv")
-    assert real_mv
-    env["REAL_MV"] = real_mv
-    fake = Path(env["PATH"].split(os.pathsep)[0]) / "mv"
-    fake.write_text(
-        '#!/bin/sh\n'
-        'case "$1" in */.raveneye-global.*/new.home) exit 42 ;; esac\n'
-        'exec "$REAL_MV" "$@"\n'
-    )
-    fake.chmod(0o755)
-    result = _run("install.sh", env)
-    assert result.returncode == 0  # global wrapper is optional
-    assert "Não foi possível configurar" in result.stderr
-    assert wrapper.read_bytes() == old_wrapper
-    assert sidecar.read_bytes() == old_sidecar
+    sidecar.write_bytes(old_sidecar)
+    for _ in range(2):
+        result = _run("install.sh", env)
+        assert result.returncode == 0, result.stderr
+        assert wrapper.read_bytes() == old_wrapper
+        assert sidecar.read_bytes() == old_sidecar
+        assert not Path(env["SUDO_LOG"]).exists()
 
 
 @pytest.mark.parametrize("vendor", [False, True])
@@ -1082,3 +1142,76 @@ def test_install_under_sudo_refuses_before_mutation(tmp_path):
     assert "sem sudo" in result.stderr
     assert not Path(env["RAVENEYE_LIB_DIR"]).exists()
     assert not Path(env["PYTHON_LOG"]).exists()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="directory mode checks require non-root")
+def test_uninstall_refuses_nonwritable_managed_directory_before_removal(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    library = Path(env["RAVENEYE_LIB_DIR"])
+    vendor = library / "_vendor"
+    launcher = Path(env["RAVENEYE_BIN_DIR"]) / "raven"
+    inventory = library / ".raveneye-file-list"
+    before = inventory.read_bytes()
+    vendor.chmod(0o500)
+    try:
+        for args in (("--dry-run",), ("-y",)):
+            result = _run("uninstall.sh", env, *args)
+            assert result.returncode != 0
+            assert "Permissões insuficientes" in result.stderr
+            assert launcher.is_file()
+            assert (library / "RavenEye.py").is_file()
+            assert inventory.read_bytes() == before
+    finally:
+        vendor.chmod(0o700)
+
+
+def test_failed_library_removal_preserves_launcher_and_sidecar(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    fake_bin = Path(env["PATH"].split(os.pathsep)[0])
+    fake_rm = fake_bin / "rm"
+    fake_rm.write_text(
+        '#!/bin/sh\n'
+        'if [ "${1:-}" = "-rf" ] && [ "${2:-}" = "$RAVENEYE_LIB_DIR" ]; then exit 42; fi\n'
+        'exec "$REAL_RM" "$@"\n',
+        encoding="utf-8",
+    )
+    fake_rm.chmod(0o755)
+    env["REAL_RM"] = shutil.which("rm")
+    result = _run("uninstall.sh", env, "-y")
+    assert result.returncode != 0
+    assert "Remoção da biblioteca incompleta" in result.stderr
+    assert (Path(env["RAVENEYE_BIN_DIR"]) / "raven").is_file()
+    assert (Path(env["RAVENEYE_BIN_DIR"]) / "raven.home").is_file()
+    assert (Path(env["RAVENEYE_LIB_DIR"]) / "RavenEye.py").is_file()
+
+
+def test_normal_install_excludes_development_requirements(tmp_path):
+    env = _env(tmp_path)
+    result = _run("install.sh", env)
+    assert result.returncode == 0, result.stderr
+    requirements = Path(env["PIP_REQUIREMENTS_LOG"]).read_text(encoding="utf-8")
+    assert not re.search(r"(?mi)^(pytest(?:-asyncio)?|coverage|testcontainers)[><=~]", requirements)
+
+
+def test_incomplete_legacy_vendor_inventory_is_not_adopted(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    inventory = lib / ".raveneye-file-list"
+    entries = inventory.read_text(encoding="utf-8").splitlines()
+    inventory.write_text("".join(entry + "\n" for entry in entries
+                                 if entry != "./_vendor" and not entry.startswith("./_vendor/")),
+                         encoding="utf-8")
+    unknown = lib / "_vendor" / "unknown-local-data.txt"
+    unknown.write_text("synthetic private data", encoding="utf-8")
+    before = inventory.read_bytes()
+    for args in (("--dry-run",), ()):
+        result = _run("install.sh", env, *args)
+        assert result.returncode != 0
+        assert "Dados não identificados em _vendor" in result.stderr
+        assert "Não edite o inventário" in result.stderr
+        assert unknown.read_text(encoding="utf-8") == "synthetic private data"
+        assert inventory.read_bytes() == before
+        assert Path(env["RAVENEYE_BIN_DIR"], "raven").is_file()

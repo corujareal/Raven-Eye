@@ -33,9 +33,16 @@ def test_retired_scanner_cannot_be_called_through_legacy_runner(tmp_path, monkey
         menus._run_vulnerability_scanner("https://fixture.test")
     assert not list(tmp_path.iterdir())
 
-def test_no_7_version():
-    for p in (Path("RavenEye.py"), Path("raveneye_pkg/constants.py")):
-        assert "v7.0.0" not in p.read_text(encoding="utf-8")
+def test_v7_version_consistency():
+    import tomllib
+
+    from raveneye import __version__
+    from raveneye_pkg.constants import TOOL_VERSION
+
+    manifest = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+    assert manifest["tool"]["poetry"]["version"] == __version__ == TOOL_VERSION == "7.0.0"
+    assert "RavenEye v7.0.0" in Path("RavenEye.py").read_text(encoding="utf-8")
+    assert "RavenEye 7.0.0" in Path("installer/install.sh").read_text(encoding="utf-8")
 
 def test_poetry_has_legacy_and_async_dependencies():
     text=Path("pyproject.toml").read_text(encoding="utf-8")
@@ -55,15 +62,17 @@ def test_full_runtime_dependencies_are_mandatory():
         assert distribution in dependencies
         assert distribution in installer
     assert "optional = true" not in Path("pyproject.toml").read_text(encoding="utf-8")
-    assert "playwright install --with-deps" in installer
+    # Browser binaries are optional; Debian-family setup must not mutate APT.
+    assert "-m playwright install chromium" in installer
+    assert "-m playwright install --with-deps" not in installer
 
 
-def test_installer_covers_every_pyproject_runtime_and_dev_dependency():
+def test_installer_covers_runtime_without_dev_dependencies():
     import tomllib
 
     manifest = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
     expected = set(manifest["tool"]["poetry"]["dependencies"])
-    expected.update(manifest["tool"]["poetry"]["group"]["dev"]["dependencies"])
+    dev = set(manifest["tool"]["poetry"]["group"]["dev"]["dependencies"])
     expected.discard("python")
     canonical = lambda name: re.sub(r"[-_.]+", "-", name).lower()
     expected = {canonical(name) for name in expected}
@@ -84,6 +93,7 @@ def test_installer_covers_every_pyproject_runtime_and_dev_dependency():
 
     assert sections
     assert expected <= installed
+    assert not ({canonical(name) for name in dev} & installed)
 
 def test_sudo_venv_bootstrap():
     text=Path("RavenEye.py").read_text(encoding="utf-8")

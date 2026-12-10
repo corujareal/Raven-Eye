@@ -5,8 +5,8 @@ from raveneye.network.ssrf_guard import SSRFBlocked, validate_url
 
 def test_version_is_pinned():
     cfg=load_config()
-    assert cfg.version=='6.6.6'
-    assert cfg.user_agent.endswith('6.6.6')
+    assert cfg.version=='7.0.0'
+    assert cfg.user_agent.endswith('7.0.0')
 
 def test_toml_config(tmp_path):
     p=tmp_path/'raveneye.toml'; p.write_text('concurrency=9\n[scope]\ninclude_domains=["example.test"]\n',encoding='utf-8')

@@ -60,7 +60,7 @@ def test_release_audit(tmp_path):
         "executados": 5, "aprovados": 5, "falhos": 0, "cobertura": "N/A"
     })
     text = out.read_text()
-    assert "RELATÓRIO RAVENEYE 6.6.6" in text
+    assert "RELATÓRIO RAVENEYE 7.0.0" in text
     assert "MATRIZ DE REGRESSÃO" in text
 
 
@@ -71,7 +71,10 @@ def test_menu_and_ascii_contracts():
     assert "9. SCANNER DE VULNERABILIDADES" not in menu
     assert "3 - NUKE + Scanner" not in menu
     assert "4 - C4 + Scanner" not in menu
-    assert "SALAO PRINCIPAL" in art
+    from raveneye_pkg.i18n import translate
+    assert 'translate(state.config.get("language"), "MAIN HALL")' in art
+    assert translate("en", "MAIN HALL") == "MAIN HALL"
+    assert translate("pt", "MAIN HALL") == "SALÃO PRINCIPAL"
     assert "6.6.7" not in Path("RavenEye.py").read_text()
 
 def test_nuke_menu_has_http_enumeration(monkeypatch):

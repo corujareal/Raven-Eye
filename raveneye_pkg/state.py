@@ -20,6 +20,7 @@ import requests
 from raveneye.core.logger import PrivateRotatingFileHandler, redact
 
 
+from raveneye_pkg.i18n import translate
 from raveneye_pkg.terminal import init, Fore, Style
 init(autoreset=True)
 
@@ -108,31 +109,37 @@ _SESSION = requests.Session()
 logger = logging.getLogger("RavenEye")
 
 
-def _setup_logger(log_file: str, level_name: str = "WARNING") -> None:
-    """Configura o logger para escrever em arquivo rotativo (5MB x 3 backups).
-
-    Mantido separado dos prints coloridos do terminal (que continuam existindo
-    para o operador interativo) — o logger existe para permitir integracao
-    com outras ferramentas via arquivo/pipe sem depender de parsear a saida
-    colorida do terminal.
-    """
-    for handler in list(logger.handlers):
-        logger.removeHandler(handler)
-        handler.close()
+def _setup_logger(log_file: str, level_name: str = "WARNING") -> bool:
+    """Configure private rotating logs; retain existing handlers on open failure."""
     logger.propagate = False
-    if not log_file:
-        return
-    try:
-        handler = PrivateRotatingFileHandler(log_file, maxBytes=5 * 1024 * 1024, backupCount=3)
-        handler.setFormatter(logging.Formatter(
-            "%(asctime)s %(levelname)s %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
-        ))
-        level = getattr(logging, level_name.upper(), logging.WARNING)
-        handler.setLevel(level)
+    handler = None
+    if log_file:
+        try:
+            level = getattr(logging, level_name.upper(), logging.WARNING)
+            handler = PrivateRotatingFileHandler(
+                log_file, maxBytes=5 * 1024 * 1024, backupCount=3,
+                write_error_message=translate(config.get("language"), "Could not write the private log."),
+            )
+            handler.setFormatter(logging.Formatter(
+                "%(asctime)s %(levelname)s %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
+            ))
+            handler.setLevel(level)
+        except (OSError, ValueError, TypeError):
+            if handler is not None:
+                handler.close()
+            if not logger.handlers:
+                logger.addHandler(logging.NullHandler())
+            print("[WARN] " + translate(config.get("language"), "Could not open the private log."), file=sys.stderr)
+            return False
+    for previous in list(logger.handlers):
+        logger.removeHandler(previous)
+        previous.close()
+    if handler is not None:
         logger.setLevel(level)
         logger.addHandler(handler)
-    except (OSError, ValueError):
-        print("[WARN] Não foi possível abrir o log privado.", file=sys.stderr)
+    else:
+        logger.addHandler(logging.NullHandler())
+    return True
 
 
 # ==================================================================

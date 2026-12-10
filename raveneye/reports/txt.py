@@ -16,7 +16,7 @@ def _clip(v,n=500): return _SECRET.sub(lambda m:f'{m.group(1)}=<redacted>',str(v
 def render(target,findings,*,ip='unknown',duration='unknown',mode='Scan',endpoints=None,technologies=None,nmap_output=None):
     fs=list(findings); c=Counter(str(f.get('severity','INFO')).upper() for f in fs)
     target = sanitize_url(target) or target
-    lines=['='*80,'RAVENEYE v6.6.6 — RELATÓRIO DE SEGURANÇA OFENSIVA','='*80,
+    lines=['='*80,'RAVENEYE v7.0.0 — RELATÓRIO DE SEGURANÇA OFENSIVA','='*80,
       f'ALVO: {target} | IP: {ip} | DATA: {datetime.now(timezone.utc).isoformat()}',
       f'DURAÇÃO: {duration} | MODO: {mode} | RISK SCORE: {risk_score(fs):.1f}/10','='*80,'','[RESUMO EXECUTIVO]',
       f"- CRÍTICO: {c['CRITICAL']} | ALTO: {c['HIGH']} | MÉDIO: {c['MEDIUM']} | BAIXO: {c['LOW']} | INFO: {c['INFO']}",

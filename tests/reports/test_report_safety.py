@@ -18,14 +18,14 @@ def test_report_does_not_contain_implementation_prompt_language():
     assert 'def ' not in out
     assert 'import ' not in out
     assert 'Implementation Notes' not in out
-    assert 'RAVENEYE v6.6.6' in out
+    assert 'RAVENEYE v7.0.0' in out
 
 
 def test_html_report_has_no_external_dependency_and_has_clean_sections():
     out=html_render('https://example.test',[{'severity':'HIGH','name':'Test','url':'https://example.test/x','confidence':'HIGH'}])
     assert 'self-contained report' in out
     assert '<script src=' not in out
-    assert 'RavenEye v6.6.6' in out
+    assert 'RavenEye v7.0.0' in out
     assert '<th>Severity</th>' in out
 
 

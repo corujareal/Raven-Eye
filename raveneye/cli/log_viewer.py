@@ -3,6 +3,7 @@ import asyncio, pathlib, shutil, time, json, csv
 import os
 import stat
 from raveneye.core.terminal_safety import strip_terminal_controls
+from raveneye.core.spreadsheet_safety import spreadsheet_cell as _spreadsheet_cell
 from raveneye.core.json_safety import loads as strict_json_loads
 from raveneye.core.private_output import private_output, reject_output_alias, validate_pdf_header
 import warnings
@@ -298,24 +299,14 @@ def safe_delete(path: str, trash: str = '.raveneye_trash', confirmation: str = '
     shutil.move(str(src), str(dst))
     return dst
 
-def _spreadsheet_cell(value):
-    """Prevent formula interpretation of untrusted text in CSV viewers."""
-    if isinstance(value, str):
-        stripped = value.lstrip()
-        if (value.startswith(("\t", "\r", "\n")) or
-                stripped.startswith(("=", "+", "-", "@"))):
-            return "'" + value
-    return value
-
-
 EXPORT_FORMATS = {
     "1": ("csv", ".csv"),
     "2": ("jsonl", ".jsonl"),
     "3": ("pdf", ".pdf"),
 }
 
-def format_menu() -> None:
-    print("Formatos disponiveis:")
+def format_menu(*, heading: str = "Formatos disponiveis:") -> None:
+    print(heading)
     print("  1 - CSV   (.csv)")
     print("  2 - JSONL (.jsonl)")
     print("  3 - PDF   (.pdf)")
@@ -333,24 +324,28 @@ def export_category(path: str, category: str, output: str, fmt: str | None = Non
     src = pathlib.Path(path)
     if not src.is_file():
         raise FileNotFoundError(src)
-    rows = []
     invalid = 0
-    with src.open(encoding="utf-8", errors="strict") as f:
-        for line in f:
-            if not line.strip():
-                continue
-            try:
-                obj = strict_json_loads(line)
-            except ValueError:
-                invalid += 1
-                continue
-            if not isinstance(obj, dict):
-                invalid += 1
-                continue
-            if _matches_category(obj, category):
-                rows.append(redact_data(obj))
-    if invalid:
-        warnings.warn(f"JSONL incompleto: {invalid} registro(s) inválido(s) ignorado(s).", RuntimeWarning, stacklevel=2)
+
+    def iter_rows():
+        nonlocal invalid
+        with src.open(encoding="utf-8", errors="strict") as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                try:
+                    obj = strict_json_loads(line)
+                except ValueError:
+                    invalid += 1
+                    continue
+                if not isinstance(obj, dict):
+                    invalid += 1
+                    continue
+                if _matches_category(obj, category):
+                    yield redact_data(obj)
+
+    def warn_invalid():
+        if invalid:
+            warnings.warn(f"JSONL incompleto: {invalid} registro(s) inválido(s) ignorado(s).", RuntimeWarning, stacklevel=3)
 
     requested = (fmt or pathlib.Path(output).suffix.lstrip(".")).lower()
     aliases = {"md": "markdown", "json": "jsonl", "jsonlines": "jsonl"}
@@ -366,6 +361,17 @@ def export_category(path: str, category: str, output: str, fmt: str | None = Non
         out = out.with_suffix("." + requested)
     reject_output_alias(src, out)
 
+    if requested == "jsonl":
+        with private_output(out) as staged:
+            with staged.open("w", encoding="utf-8") as stream:
+                for row in iter_rows():
+                    stream.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
+            # A warning promoted to an error must abort publication.
+            warn_invalid()
+        return out
+
+    rows = list(iter_rows())
+    warn_invalid()
     if requested == "csv":
         keys = sorted({k for r in rows for k in r}) or ["category"]
         with private_output(out) as staged:
@@ -383,13 +389,19 @@ def export_category(path: str, category: str, output: str, fmt: str | None = Non
             validate_pdf_header(staged)
         from raveneye_pkg.reports import _publish_pdf_for_easy_access
         _publish_pdf_for_easy_access(str(out))
-    else:
-        with private_output(out) as staged:
-            with staged.open("w", encoding="utf-8") as stream:
-                for row in rows:
-                    stream.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
     return out
 
+
+
+def _iter_jsonl_rows(lines):
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            obj = strict_json_loads(line)
+        except ValueError:
+            raise ValueError(f"Relatório JSONL inválido na linha {number}; exportação cancelada.") from None
+        yield redact_data(obj) if isinstance(obj, dict) else {"value": redact_data(obj)}
 
 
 def export_report_file(path: str, output: str, fmt: str):
@@ -418,6 +430,16 @@ def export_report_file(path: str, output: str, fmt: str):
             return out
         raise ValueError("Conversao direta de PDF para CSV/JSONL nao e suportada; use o PDF como origem apenas para exportacao PDF.")
 
+    # Stream JSONL-to-JSONL without retaining the whole source or parsed rows.
+    # Preserve the previous splitlines() boundaries and line numbers.
+    if src.suffix.lower() == ".jsonl" and requested == "jsonl":
+        with private_output(out) as staged:
+            with src.open("r", encoding="utf-8", errors="strict") as source, staged.open("w", encoding="utf-8") as stream:
+                lines = (line for physical in source for line in physical.splitlines())
+                for row in _iter_jsonl_rows(lines):
+                    stream.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
+        return out
+
     structured = src.suffix.lower() in {".json", ".jsonl"}
     raw = src.read_text(encoding="utf-8", errors="strict" if structured else "replace")
     rows = []
@@ -438,17 +460,7 @@ def export_report_file(path: str, output: str, fmt: str):
         values = parsed_report if isinstance(parsed_report, list) else [parsed_report]
         rows = [redact_data(obj) if isinstance(obj, dict) else {"value": redact_data(obj)} for obj in values]
     elif src.suffix.lower() == ".jsonl":
-        for number, line in enumerate(raw.splitlines(), 1):
-            if not line.strip():
-                continue
-            try:
-                obj = strict_json_loads(line)
-            except ValueError:
-                raise ValueError(f"Relatório JSONL inválido na linha {number}; exportação cancelada.") from None
-            if isinstance(obj, dict):
-                rows.append(redact_data(obj))
-            else:
-                rows.append({"value": redact_data(obj)})
+        rows = list(_iter_jsonl_rows(raw.splitlines()))
     if not rows and not structured:
         rows = [{"line": i, "content": redact_text(line)} for i, line in enumerate(raw.splitlines(), 1)]
 

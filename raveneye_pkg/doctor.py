@@ -5,11 +5,16 @@ import importlib.util
 import os
 import platform
 import shutil
+import stat
 import sys
 from pathlib import Path
 from typing import Any
 
 from raveneye.core.browser import chromium_runtime_smoke, system_chromium_executable
+from raveneye.core.terminal_safety import strip_terminal_controls
+from raveneye.database.local_storage import sqlite_path_ready
+from raveneye_pkg.constants import TOOL_VERSION
+from raveneye_pkg.i18n import translate
 
 
 # Import names are mapped explicitly to distribution names because PyPI and
@@ -121,11 +126,36 @@ def _browser_inventory() -> dict[str, bool]:
     return inventory
 
 
+def _database_parent_writable(parent: Path) -> bool:
+    """Read-only hint based on the nearest existing directory."""
+    candidate = parent
+    while True:
+        try:
+            mode = candidate.stat().st_mode
+            return stat.S_ISDIR(mode) and os.access(candidate, os.W_OK | os.X_OK)
+        except FileNotFoundError:
+            # A dangling symlink is not a creatable missing directory.
+            try:
+                candidate.lstat()
+            except FileNotFoundError:
+                pass
+            except (OSError, ValueError):
+                return False
+            else:
+                return False
+            if candidate.parent == candidate:
+                return False
+            candidate = candidate.parent
+        except (OSError, ValueError):
+            return False
+
+
 def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
     cfg = config or {}
     db = Path(str(cfg.get("database_path", "data/raveneye.db"))).expanduser()
+    termux = bool(os.environ.get("TERMUX_VERSION") or "com.termux" in os.environ.get("PREFIX", ""))
     dependencies = {name: _available(name) for name in REQUIRED_DEPENDENCIES}
-    if sys.platform == "linux":
+    if sys.platform == "linux" and not termux:
         dependencies["uvloop"] = _available("uvloop")
     browsers = _browser_inventory()
     headless_configured = bool(cfg.get("headless_rendering", False)) or (
@@ -136,11 +166,11 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
     checks: dict[str, Any] = {
         "python": {
             "version": platform.python_version(),
-            "supported": (3, 10) <= sys.version_info[:2] < (3, 15),
+            "supported": (3, 11) <= sys.version_info[:2] < (3, 15),
         },
         "environment": {
-            "termux": bool(os.environ.get("TERMUX_VERSION") or "com.termux" in os.environ.get("PREFIX", "")),
-            "venv": bool(os.environ.get("VIRTUAL_ENV")),
+            "termux": termux,
+            "venv": sys.prefix != sys.base_prefix,
             "executable": sys.executable,
         },
         "runtime_dependencies": dependencies,
@@ -156,7 +186,8 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         "system_chromium": system_chromium_executable(),
         "filesystem": {
             "cwd_writable": os.access(Path.cwd(), os.W_OK),
-            "database_parent_writable": os.access(db.parent if db.parent.exists() else db.parent.parent, os.W_OK),
+            "database_parent_writable": _database_parent_writable(db.parent),
+            "database_path_ready": sqlite_path_ready(db),
             "browser_locations": [str(path) for path in _browser_locations()],
         },
         "tools": {"python3": shutil.which("python3"), "git": shutil.which("git"), "nmap": shutil.which("nmap")},
@@ -167,33 +198,43 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         and all(browsers.get(engine, False) for engine in REQUIRED_PLAYWRIGHT_BROWSERS)
         and (headless_available or not headless_configured)
         and checks["filesystem"]["cwd_writable"]
+        and checks["filesystem"]["database_parent_writable"]
+        and checks["filesystem"]["database_path_ready"]
     )
     return checks
 
 
-def render_doctor(result: dict[str, Any]) -> str:
-    lines = ["RavenEye v6.6.6 — Doctor", "=" * 32]
-    lines.append(f"Status: {'OK' if result.get('ok') else 'INCOMPLETO'}")
-    lines.append(f"Python: {result['python']['version']} ({'OK' if result['python']['supported'] else 'incompatível'})")
-    env = result['environment']
-    lines.append(f"Ambiente: {'Termux' if env['termux'] else 'Unix'} | {'venv' if env['venv'] else 'sistema'}")
-    missing = [name for name, available in result['runtime_dependencies'].items() if not available]
-    lines.append("Dependências runtime: OK" if not missing else "Dependências ausentes: " + ", ".join(missing))
-    browsers = result['playwright_browsers']
-    browser_summary = ", ".join(f"{name}={'OK' if present else 'AUSENTE'}" for name, present in browsers.items())
+def render_doctor(result: dict[str, Any], *, language: object = "en") -> str:
+    def t(key):
+        return translate(language, key)
+
+    lines = [f"RavenEye v{TOOL_VERSION} — Doctor", "=" * 32]
+    lines.append(t("Status: {status}").format(status="OK" if result.get("ok") else t("INCOMPLETE")))
+    python = result["python"]
+    lines.append(f"Python: {python['version']} ({'OK' if python['supported'] else t('incompatible')})")
+    env = result["environment"]
+    lines.append(t("Environment: {platform} | {mode}").format(
+        platform="Termux" if env["termux"] else "Unix", mode="venv" if env["venv"] else t("system")))
+    missing = [name for name, available in result["runtime_dependencies"].items() if not available]
+    lines.append(t("Runtime dependencies: OK") if not missing else t("Missing dependencies: {names}").format(names=", ".join(missing)))
+    browsers = result["playwright_browsers"]
+    browser_summary = ", ".join(f"{name}={'OK' if present else t('MISSING')}" for name, present in browsers.items())
     lines.append("Playwright: " + browser_summary)
     if result.get("system_chromium"):
-        lines.append(f"Chromium do sistema: {result['system_chromium']}")
+        lines.append(t("System Chromium: {path}").format(path=result["system_chromium"]))
     headless = result.get("headless_rendering", {})
     if headless.get("available"):
-        lines.append("Chromium headless: executável encontrado")
+        lines.append(t("Chromium headless: executable found"))
     elif headless.get("configured"):
-        lines.append("Chromium headless: NÃO INICIADO, mas exigido pela configuração")
+        lines.append(t("Chromium headless: NOT STARTED, but required by configuration"))
         if headless.get("diagnostic"):
-            lines.append(f"Diagnóstico headless: {headless['diagnostic']}")
+            lines.append(t("Headless diagnostic: {diagnostic}").format(diagnostic=headless["diagnostic"]))
     else:
-        lines.append("Chromium headless: opcional e indisponível; crawler estático permanece disponível")
-    fs = result['filesystem']
-    lines.append(f"Diretório atual gravável: {'OK' if fs['cwd_writable'] else 'NÃO'}")
-    lines.append("Cache de browsers: " + ", ".join(fs["browser_locations"]))
-    return "\n".join(lines)
+        lines.append(t("Chromium headless: optional and unavailable; static crawler remains available"))
+    fs = result["filesystem"]
+    lines.append(t("Current directory writable: {status}").format(status="OK" if fs["cwd_writable"] else t("NO")))
+    lines.append(t("Database parent writable: {status}").format(status="OK" if fs["database_parent_writable"] else t("NO")))
+    if "database_path_ready" in fs:
+        lines.append(t("Database path ready: {status}").format(status="OK" if fs["database_path_ready"] else t("NO")))
+    lines.append(t("Browser cache: {paths}").format(paths=", ".join(fs["browser_locations"])))
+    return "\n".join(strip_terminal_controls(line) for line in lines)

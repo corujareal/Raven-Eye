@@ -61,7 +61,14 @@ def test_legacy_pager_only_receives_sanitized_text(tmp_path, monkeypatch):
     assert MARKER in path.read_text()
 
 
-def test_legacy_export_error_does_not_echo_exception(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("language, expected_error", [
+    ("en", "Export failed (OSError)."),
+    ("pt", "Falha na exportação (OSError)."),
+    ("es", "Error de exportación (OSError)."),
+    ("ru", "Ошибка экспорта (OSError)."),
+])
+def test_legacy_export_error_does_not_echo_exception(tmp_path, monkeypatch, capsys, language, expected_error):
+    monkeypatch.setattr(state, "config", {"language": language})
     path = tmp_path / "old.log"
     path.write_text(SAFE)
     answers = iter(["export api out.jsonl", "00"])
@@ -71,7 +78,9 @@ def test_legacy_export_error_does_not_echo_exception(tmp_path, monkeypatch, caps
     monkeypatch.setattr(menus, "_export_log_category", fail)
     menus._log_file_viewer(str(path))
     shown = capsys.readouterr().out
-    assert MARKER not in shown and "Falha na exportação" in shown
+    assert MARKER not in shown
+    assert expected_error in shown
+    assert path.read_text() == SAFE
 
 
 def test_release_audit_redacts_historical_evidence(tmp_path):
@@ -96,9 +105,15 @@ def test_migration_traceback_omits_raw_sqlite_error(tmp_path):
     assert MARKER not in shown and "SQLite migration failed" in shown
 
 
-def test_maintenance_config_error_and_url_display(monkeypatch, capsys):
+@pytest.mark.parametrize("language, warning", [
+    ("en", "[WARN] config op1: invalid input (ValueError)"),
+    ("pt", "[WARN] config op1: entrada inválida (ValueError)"),
+    ("es", "[WARN] config op1: entrada no válida (ValueError)"),
+    ("ru", "[WARN] config op1: недопустимый ввод (ValueError)"),
+])
+def test_maintenance_config_error_and_url_display(monkeypatch, capsys, caplog, language, warning):
     from raveneye_pkg.constants import DEFAULT_CONFIG
-    config = dict(DEFAULT_CONFIG, proxy="http://user:" + MARKER + "@fixture.test",
+    config = dict(DEFAULT_CONFIG, language=language, proxy="http://user:" + MARKER + "@fixture.test",
                   searxng_url="http://fixture.test/?token=" + MARKER)
     monkeypatch.setattr(state, "config", config)
     monkeypatch.setattr(menus, "_clear_screen", lambda: None)
@@ -108,4 +123,8 @@ def test_maintenance_config_error_and_url_display(monkeypatch, capsys):
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
     menus.menu_config()
     shown = capsys.readouterr().out
-    assert MARKER not in shown and SAFE in shown and "entrada inválida" in shown
+    assert MARKER not in shown and SAFE in shown
+    assert warning in shown
+    assert MARKER not in caplog.text
+    assert warning in caplog.text
+    assert config["max_pages"] == DEFAULT_CONFIG["max_pages"]

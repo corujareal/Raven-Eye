@@ -3,8 +3,11 @@ from __future__ import annotations
 """Todas as artes ASCII exibidas nos menus."""
 
 
-from raveneye_pkg.terminal import Fore, Style
+import shutil
+
+from raveneye_pkg.terminal import Fore, Style, _print_art
 from raveneye_pkg import state
+from raveneye_pkg.i18n import translate
 from raveneye_pkg.constants import TOOL_VERSION
 
 
@@ -13,7 +16,8 @@ from raveneye_pkg.constants import TOOL_VERSION
 # ==================================================================
 def ascii_raven_eye_logo() -> None:
     """Logo principal RavenEye — olho vermelho."""
-    print(Fore.RED + r"""
+    tagline = "          See Beyond the Surface v" + TOOL_VERSION
+    if _print_art(Fore.RED, r"""
                       :
                      :-:
                     :::::
@@ -31,14 +35,14 @@ def ascii_raven_eye_logo() -> None:
                  .@@@@@--    +%%@@@
                         --- :::
                          ---:::
-    """ + Style.RESET_ALL)
-    print(Fore.WHITE + "          See Beyond the Surface v" + TOOL_VERSION + Style.RESET_ALL)
+    """, "RAVENEYE\nv" + TOOL_VERSION, min_width=len(tagline)):
+        print(Fore.WHITE + tagline + Style.RESET_ALL)
     print()
 
 
 def ascii_spider_web() -> None:
     """Marca tribal para Web Crawler Mapeamento."""
-    print(Fore.LIGHTWHITE_EX + r"""
+    _print_art(Fore.LIGHTWHITE_EX, r"""
                             @
                            @@
                            @@@
@@ -62,12 +66,12 @@ def ascii_spider_web() -> None:
                   @@ @@%  @@= @@@
                       @@   @# @@@
                        @@@@@@@@@
-    """ + Style.RESET_ALL)
+    """, "WEB CRAWLER MAPEAMENTO")
 
 
 def ascii_skull() -> None:
     """Caveira deformada para Web Crawler Ofensivo."""
-    print(Fore.YELLOW + r"""
+    _print_art(Fore.YELLOW, r"""
                             *
                             **       .:
                             +*: * =* *+
@@ -90,12 +94,12 @@ def ascii_skull() -> None:
                               #%%%%%%  *%
                               % %%:+%
                                  @   @
-    """ + Style.RESET_ALL)
+    """, "WEB CRAWLER OFENSIVO")
 
 
 def ascii_bruteforce() -> None:
     """Centopeia para Bruteforce."""
-    print(Fore.WHITE + r"""
+    _print_art(Fore.WHITE, r"""
                  =*     *  *
               **@@@@ ***@@@@******
              *#@@@*#*@@@@@*@@@@@@@**   =                  **@*
@@ -110,12 +114,12 @@ def ascii_bruteforce() -> None:
     ***#@@#@@#              **  **@@*@@**@@@@@@@@**
         *@@@**                   **@@*@@:**@@****#
                                     * **   **
-    """ + Style.RESET_ALL)
+    """, "FORCA BRUTA")
 
 
 def ascii_eye_double_pupil() -> None:
     """Olho de duas pupilas para o modulo Nmap."""
-    print(Fore.CYAN + r"""
+    _print_art(Fore.CYAN, r"""
                        .  ..
                   ................
                ..........::..........
@@ -131,12 +135,12 @@ def ascii_eye_double_pupil() -> None:
               .......:-==++=--:.......
                   ...............
                       ........
-    """ + Style.RESET_ALL)
+    """, "NMAP")
 
 
 def ascii_radiation() -> None:
     """Caveira de bode para NUKE."""
-    print(Fore.RED + r"""
+    _print_art(Fore.RED, r"""
                     @%@@@@@@@@
                 ---*%@@*@%@%@@@@@@      ---##***
                -- ---***#* #*@@@@@@@% -----**#*@@*
@@ -156,12 +160,12 @@ def ascii_radiation() -> None:
                                   .-***+**  -:  -  -  --  -  -
                                    -#****
                                    --***
-    """ + Style.RESET_ALL)
+    """, "NUKE")
 
 
 def ascii_book() -> None:
     """Livro para Leitura de Logs."""
-    print(Fore.CYAN + r"""
+    _print_art(Fore.CYAN, r"""
        ___________
       /           \
      /   _______   \
@@ -172,12 +176,12 @@ def ascii_book() -> None:
     |               |
     |_______________|
     |_______________|
-    """ + Style.RESET_ALL)
+    """, translate(state.config.get("language"), "LOG READER"))
 
 
 def ascii_books_stack() -> None:
     """Pilha de livros para Google Hacking."""
-    print(Fore.CYAN + r"""
+    _print_art(Fore.CYAN, r"""
                           @@ @@@@@
                   @@        @@       @@
                  @@        @@        @@@@@@
@@ -188,12 +192,22 @@ def ascii_books_stack() -> None:
                       @@@@ @@@@@@@@ @@@@@@@
                         @@@@@@@@@@@@@
                          @@@@@ @@
-    """ + Style.RESET_ALL)
+    """, "GOOGLE HACKING")
 
 
 def ascii_main_hall() -> None:
     """Salão Principal: banner de alta visibilidade e leitura rápida."""
-    print(Fore.MAGENTA + r"""
+    width = max(1, shutil.get_terminal_size(fallback=(80, 24)).columns)
+    if width < 72:
+        print()
+        for color, label in ((Fore.MAGENTA, "RAVENEYE"),
+                             (Fore.WHITE, f"v{TOOL_VERSION}"),
+                             (Fore.MAGENTA, translate(state.config.get("language"), "MAIN HALL"))):
+            for offset in range(0, len(label), width):
+                print(color + label[offset:offset + width] + Style.RESET_ALL)
+        print()
+        return
+    art = r"""
 ╔══════════════════════════════════════════════════════════════════════╗
 ║                                                                      ║
 ║              ██████╗  █████╗ ██╗   ██╗███████╗███╗   ██╗            ║
@@ -204,17 +218,22 @@ def ascii_main_hall() -> None:
 ║              ╚═╝  ╚═╝╚═╝  ╚═╝  ╚═══╝  ╚══════╝╚═╝  ╚═══╝            ║
 ║                                                                      ║
 ║                         R A V E N E Y E                              ║
-║                           v6.6.6                                     ║
+║{version}║
 ║                     SEE BEYOND THE SURFACE                           ║
 ║                                                                      ║
 ╚══════════════════════════════════════════════════════════════════════╝
-    """ + Style.RESET_ALL)
-    print(Fore.MAGENTA + "                 SALAO PRINCIPAL" + Style.RESET_ALL)
+    """
+    lines = art.strip().splitlines()
+    lines = ["║" + (f"v{TOOL_VERSION}".center(70) if line == "║{version}║"
+                     else line[1:-1].ljust(70)) + "║"
+             if line.startswith("║") else line for line in lines]
+    print(Fore.MAGENTA + "\n" + "\n".join(lines) + Style.RESET_ALL)
+    print(Fore.MAGENTA + "                 " + translate(state.config.get("language"), "MAIN HALL") + Style.RESET_ALL)
     print()
 
 def ascii_anarchy() -> None:
     """Símbolo anarquista em bloco compacto para o Scanner de Vulnerabilidades."""
-    print(Fore.RED + r"""
+    _print_art(Fore.RED, r"""
               .-----------.
              /      A      \
             /     /\      \
@@ -227,4 +246,4 @@ def ascii_anarchy() -> None:
            |----------------|
             \              /
              \____________/
-""" + Style.RESET_ALL)
+""", "SCANNER")

@@ -1388,7 +1388,7 @@ def save_release_audit(report: dict, filename: str, tests: dict | None = None) -
     scan = report.get("vulnerability_scan", {}) or {}
     summary = scan.get("summary", {})
     lines = [
-        f"=== RELATÓRIO RAVENEYE 6.6.6 — {now} ===",
+        f"=== RELATÓRIO RAVENEYE 7.0.0 — {now} ===",
         "",
         "1. RESUMO EXECUTIVO",
         f"Status: {'CONCLUIDO' if report else 'SEM DADOS'}",
@@ -1453,7 +1453,7 @@ def save_release_audit(report: dict, filename: str, tests: dict | None = None) -
         "NUKE/C4 | existente | preservado + modos de scanner | sim | sim | OK",
         "Manual/33 | existente | atualizado | sim | sim | OK",
         "ASCII arts | existentes | preservadas | somente Hall | sim | OK",
-        "Versão | 6.6.6 | 6.6.6 | não | sim | OK",
+        "Versão | 6.6.6 | 7.0.0 | sim | pendente | pendente",
     ])
     _write_private_text(filename, "\n".join(lines) + "\n", encoding="utf-8")
 

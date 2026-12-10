@@ -24,6 +24,7 @@ def test_offensive_login_choice_opens_governed_bruteforce_menu(monkeypatch):
 
 
 def test_main_hall_has_stable_numbering_and_00_is_the_only_back_choice(monkeypatch, capsys):
+    monkeypatch.setattr(menus.state, "config", {"language": "pt"})
     opened = []
     answers = iter(["8", "9", "00"])
     monkeypatch.setattr(menus, "_clear_screen", lambda: None)
@@ -44,7 +45,7 @@ def test_main_hall_has_stable_numbering_and_00_is_the_only_back_choice(monkeypat
 
 def test_configuration_menu_separates_api_keys_and_has_compact_numbering(monkeypatch, capsys):
     monkeypatch.setattr(menus, "_clear_screen", lambda: None)
-    monkeypatch.setattr(menus.state, "config", DEFAULT_CONFIG.copy())
+    monkeypatch.setattr(menus.state, "config", dict(DEFAULT_CONFIG, language="pt"))
     menus.state.config["google_hacking_mode"] = "scan"
     monkeypatch.setattr("builtins.input", lambda _prompt="": "00")
 
@@ -65,7 +66,7 @@ def test_configuration_menu_selects_subdomain_wordlist_as_a_saved_default(monkey
     answers = iter(["30", "D", "00"])
     wordlist_manager_factory = menus.get_wordlist_manager
     monkeypatch.setattr(menus, "_clear_screen", lambda: None)
-    monkeypatch.setattr(menus.state, "config", DEFAULT_CONFIG.copy())
+    monkeypatch.setattr(menus.state, "config", dict(DEFAULT_CONFIG, language="pt"))
     monkeypatch.setattr(menus, "get_wordlist_manager", lambda: wordlist_manager_factory(tmp_path / "wordlists"))
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
 
@@ -126,7 +127,7 @@ def test_corrupt_import_manifest_keeps_wordlist_setting_selectable(monkeypatch, 
     manager.manifest_path.write_text("{broken", encoding="utf-8")
     answers = iter(["30", "D", "00"])
     monkeypatch.setattr(menus, "_clear_screen", lambda: None)
-    monkeypatch.setattr(menus.state, "config", DEFAULT_CONFIG.copy())
+    monkeypatch.setattr(menus.state, "config", dict(DEFAULT_CONFIG, language="pt"))
     monkeypatch.setattr(menus, "get_wordlist_manager", lambda: manager)
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
 
@@ -150,6 +151,7 @@ def test_bruteforce_manual_lists_choices_in_numeric_order(monkeypatch, capsys):
 
 
 def test_every_menu_manual_context_has_a_rendered_entry(monkeypatch, capsys):
+    monkeypatch.setattr(menus.state, "config", {"language": "pt"})
     monkeypatch.setattr("builtins.input", lambda _prompt="": "")
     contexts = (
         "principal", "hall", "google_hacking", "virustotal", "nmap", "exports",
@@ -320,6 +322,7 @@ def test_subdomain_bruteforce_honors_scope_filter_and_does_not_scan_without_cons
 
 
 def test_main_menu_uses_00_as_its_only_exit_number(monkeypatch, capsys):
+    monkeypatch.setattr(menus.state, "config", {"language": "pt"})
     answers = iter(["00"])
     monkeypatch.setattr(menus, "_clear_screen", lambda: None)
     monkeypatch.setattr(menus, "ascii_raven_eye_logo", lambda: None)
@@ -336,6 +339,7 @@ def test_main_menu_uses_00_as_its_only_exit_number(monkeypatch, capsys):
 
 
 def test_export_submenu_without_reports_offers_00_back_choice(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(menus.state, "config", {"language": "pt"})
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("builtins.input", lambda _prompt="": "00")
 
@@ -411,3 +415,92 @@ def test_root_menu_eof_does_not_save_unconfirmed_changes(monkeypatch, capsys):
     monkeypatch.setattr(menus, "save_config", lambda *_args: pytest.fail("unexpected save"))
     app.main()
     assert "sem salvar" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("interactive", [False, True])
+def test_clear_screen_only_on_interactive_stream(monkeypatch, interactive):
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return interactive
+
+    output = Terminal()
+    monkeypatch.setattr(menus.sys, "stdout", output)
+    menus._clear_screen()
+    assert output.getvalue() == ("\x1b[2J\x1b[H" if interactive else "")
+
+
+def test_clear_screen_ignores_stream_without_tty_support(monkeypatch):
+    class Terminal(io.StringIO):
+        def isatty(self):
+            raise OSError("fixture")
+
+    output = Terminal()
+    monkeypatch.setattr(menus.sys, "stdout", output)
+    menus._clear_screen()
+    assert output.getvalue() == ""
+
+
+def test_virustotal_manual_points_to_dedicated_api_submenu(monkeypatch, capsys):
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "")
+    menus.show_manual("virustotal")
+    assert "Configurações > 31 (Chaves de API) > 2 (VirusTotal)" in capsys.readouterr().out
+
+
+def test_virustotal_missing_key_points_to_dedicated_api_submenu(monkeypatch, capsys):
+    monkeypatch.setattr(menus.state, "VIRUSTOTAL_API_KEY", "")
+    answers = iter(["1", "00"])
+    monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
+    menus.menu_virustotal()
+    assert "Configurações > 31 > 2" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("language, title", [("en", "MAIN HALL"), ("pt", "SALÃO PRINCIPAL"), ("es", "SALA PRINCIPAL"), ("ru", "ГЛАВНОЕ МЕНЮ")])
+@pytest.mark.parametrize("width", [8, 20, 32, 40, 71, 72, 80, 120])
+def test_main_hall_banner_adapts_to_width_and_version(monkeypatch, capsys, width, language, title):
+    import os
+    from raveneye_pkg import ascii_art
+
+    monkeypatch.setattr(ascii_art.shutil, "get_terminal_size",
+                        lambda **_kwargs: os.terminal_size((width, 24)))
+    monkeypatch.setattr(ascii_art, "TOOL_VERSION", "7.0.0-test")
+    monkeypatch.setattr(ascii_art.state, "config", {"language": language})
+    ascii_art.ascii_main_hall()
+    rendered = re.sub(r"\x1b\[[0-9;]*m", "", capsys.readouterr().out)
+    lines = rendered.splitlines()
+    assert all(len(line) <= width for line in lines)
+    assert "v7.0.0-test" in rendered.replace("\n", "")
+    assert title in rendered.replace("\n", "")
+    assert ("██████╗" in rendered) == (width >= 72)
+    if width >= 72:
+        assert all(len(line) == 72 for line in lines if line.startswith(("║", "╔", "╚")))
+
+
+@pytest.mark.parametrize("name", [
+    "ascii_raven_eye_logo", "ascii_spider_web", "ascii_skull",
+    "ascii_bruteforce", "ascii_eye_double_pupil", "ascii_radiation",
+    "ascii_book", "ascii_books_stack", "ascii_anarchy",
+])
+@pytest.mark.parametrize("width", [8, 20, 32, 40, 80])
+def test_module_banners_fit_terminal(monkeypatch, capsys, name, width):
+    import os
+    from raveneye_pkg import ascii_art
+
+    monkeypatch.setattr(ascii_art.shutil, "get_terminal_size",
+                        lambda **_kwargs: os.terminal_size((width, 24)))
+    getattr(ascii_art, name)()
+    output = re.sub(r"\x1b\[[0-9;]*m", "", capsys.readouterr().out)
+    assert output.strip()
+    assert all(len(line) <= width for line in output.splitlines())
+    if name == "ascii_raven_eye_logo":
+        assert ascii_art.TOOL_VERSION in output.replace("\n", "")
+
+
+def test_adaptive_art_renderer_preserves_full_art(monkeypatch, capsys):
+    import os
+    from raveneye_pkg import ascii_art
+
+    monkeypatch.setattr(ascii_art.shutil, "get_terminal_size",
+                        lambda **_kwargs: os.terminal_size((80, 24)))
+    art = "\n    /\\\n   /__\\\n    "
+    assert ascii_art._print_art("", art, "LABEL")
+    assert capsys.readouterr().out == art + ascii_art.Style.RESET_ALL + "\n"

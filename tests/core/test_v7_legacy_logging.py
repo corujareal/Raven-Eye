@@ -123,3 +123,99 @@ def test_structured_message_and_metadata_are_not_persisted_raw(tmp_path):
         assert "synthetic-" not in text and "safe" in text
     finally:
         handler.close()
+
+
+def test_failed_private_log_switch_retains_previous_handler(tmp_path, monkeypatch, capsys):
+    logger = logging.Logger("fixture")
+    monkeypatch.setattr(state, "logger", logger)
+    first = tmp_path / "first.log"
+    original = tmp_path / "original.txt"
+    original.write_text("untouched", encoding="utf-8")
+    rejected = tmp_path / "synthetic-rejected.log"
+    rejected.symlink_to(original)
+    try:
+        assert state._setup_logger(str(first), "INFO") is True
+        previous = logger.handlers[0]
+        assert state._setup_logger(str(rejected), "DEBUG") is False
+        assert logger.handlers == [previous]
+        assert previous.stream is not None
+        assert logger.level == logging.INFO
+        logger.info("retained marker")
+        assert "retained marker" in first.read_text(encoding="utf-8")
+        assert original.read_text(encoding="utf-8") == "untouched"
+        assert str(rejected) not in capsys.readouterr().err
+    finally:
+        assert state._setup_logger("") is True
+
+
+def test_disabled_private_log_does_not_fall_back_to_stderr(tmp_path, monkeypatch, capsys):
+    logger = logging.Logger("fixture")
+    monkeypatch.setattr(state, "logger", logger)
+    path = tmp_path / "private.log"
+    try:
+        assert state._setup_logger(str(path), "INFO") is True
+        old = logger.handlers[0]
+        logger.warning("before disable")
+        assert state._setup_logger("") is True
+        assert old.stream is None
+        before = path.read_bytes()
+        logger.warning("synthetic-disabled-marker")
+        assert path.read_bytes() == before
+        assert "synthetic-disabled-marker" not in capsys.readouterr().err
+        assert not logger.propagate
+        assert state._setup_logger(str(path), "INFO") is True
+        logger.info("after enable")
+        assert "after enable" in path.read_text()
+    finally:
+        state._setup_logger("")
+
+
+@pytest.mark.parametrize("settings,expected", [
+    ({"language": "en"}, "Could not open the private log."),
+    ({"language": "pt"}, "Não foi possível abrir o log privado."),
+    ({"language": "es"}, "No se pudo abrir el registro privado."),
+    ({"language": "ru"}, "Не удалось открыть приватный журнал."),
+    ({"language": "invalid"}, "Could not open the private log."),
+    ({}, "Could not open the private log."),
+])
+def test_failed_initial_private_log_has_no_implicit_stderr_output(tmp_path, monkeypatch, capsys, settings, expected):
+    logger = logging.Logger("fixture")
+    monkeypatch.setattr(state, "logger", logger)
+    monkeypatch.setattr(state, "config", settings)
+    path = tmp_path / "rejected"
+    path.mkdir()
+    try:
+        assert state._setup_logger(str(path), "INFO") is False
+        assert capsys.readouterr().err == "[WARN] " + expected + "\n"
+        logger.error("synthetic-rejected-marker")
+        assert "synthetic-rejected-marker" not in capsys.readouterr().err
+        assert not logger.propagate
+        assert not list(path.iterdir())
+    finally:
+        state._setup_logger("")
+
+
+@pytest.mark.parametrize("settings,expected", [
+    ({"language": "en"}, "Could not write the private log."),
+    ({"language": "pt"}, "Não foi possível gravar o log privado."),
+    ({"language": "es"}, "No se pudo escribir en el registro privado."),
+    ({"language": "ru"}, "Не удалось записать данные в приватный журнал."),
+    ({"language": "invalid"}, "Could not write the private log."),
+    ({}, "Could not write the private log."),
+])
+def test_local_log_write_failure_warning(tmp_path, monkeypatch, capsys, settings, expected):
+    logger = logging.Logger("fixture")
+    monkeypatch.setattr(state, "logger", logger)
+    monkeypatch.setattr(state, "config", settings)
+    path = tmp_path / "private.log"
+    try:
+        assert state._setup_logger(str(path), "INFO") is True
+        capsys.readouterr()
+        logger.warning("%d", "synthetic-private-argument")
+        captured = capsys.readouterr()
+        assert captured.err == "[WARN] " + expected + "\n"
+        assert "synthetic-private-argument" not in captured.out + captured.err
+        assert str(path) not in captured.err
+        assert path.read_bytes() == b""
+    finally:
+        state._setup_logger("")

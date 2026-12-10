@@ -6,7 +6,7 @@ from __future__ import annotations
 # ==================================================================
 # CONSTANTES — versão e arquivos
 # ==================================================================
-TOOL_VERSION = "6.6.6"
+TOOL_VERSION = "7.0.0"
 
 
 TOOL_NAME = "RavenEye"
@@ -359,6 +359,7 @@ EXTRA_PASSWORDS: list[str] = [
 # CONFIGURAÇÃO PADRÃO
 # ==================================================================
 DEFAULT_CONFIG: dict = {
+    "language": "en",
     "max_pages": 100,
     "delay": 0.3,
     "max_depth": 5,

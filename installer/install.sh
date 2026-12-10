@@ -3,10 +3,9 @@
 #   1) instala o pacote COMPLETO e tenta preparar Chromium headless,
 #      nativo da distro quando disponível ou fornecido pelo Playwright;
 #   2) cria o comando 'raven';
-#   3) configura automaticamente o wrapper global em /usr/local/bin/raven,
-#      para que 'sudo raven' já funcione ao final da mesma execução (pode
-#      pedir sua senha de sudo uma vez). Termux instala o runtime estático;
-#      Termux mantém o runtime sem headless, que não é suportado pelo Playwright.
+#   3) mantém a instalação em modo usuário, sem criar wrapper privilegiado.
+#      Instalações antigas com wrapper global não são alteradas.
+#      O caminho legado Termux mantém o runtime sem headless.
 #
 # Todas as dependências ficam embutidas neste script: não há
 # requirements*.txt separado para manter em sincronia.
@@ -64,21 +63,15 @@ aiomysql>=0.2,<1
 smbprotocol>=1.14,<2
 "
 
-# TEST: tooling de desenvolvimento/teste instalado junto com o pacote.
-TEST_DEPS='
-pytest>=8,<9
-pytest-asyncio>=0.23,<2
-coverage>=7,<8
-testcontainers>=4,<5
-'
+# Development/test tooling is declared separately in pyproject.toml.
 
 usage() {
   cat <<'EOF'
 Uso: sh installer/install.sh [--dry-run] [-h]
 
 Sem opções: instala o pacote COMPLETO (core + full + protocolos) em modo
-usuário (~/.local) e, na mesma execução, configura automaticamente
-'sudo raven' (pode pedir sua senha de sudo uma vez). O headless é opcional:
+usuário (~/.local), sem dependências de desenvolvimento/teste.
+Não cria nem atualiza wrapper global. O headless é opcional:
 em Termux e outros Unix, o runtime estático pode ser instalado quando o
 driver/browser Playwright não for compatível. Em Linux, tenta Chromium nativo
 com o gerenciador detectado e valida renderização local quando disponível.
@@ -93,7 +86,7 @@ Opções:
                                         instalar pacotes ou chamar sudo.
   -h, --help                             Mostra esta ajuda.
 
-Depois de instalado: raven --help  /  sudo raven --help
+Depois de instalado: raven --help
 Para desinstalar:     sh installer/uninstall.sh
 EOF
 }
@@ -119,7 +112,7 @@ ROOT=$(CDPATH= cd -P "$SCRIPT_DIR/.." 2>/dev/null && pwd -P) || {
 }
 
 # Monta um arquivo de requirements temporário a partir das listas embutidas
-# acima (CORE+FULL+PROTOCOLS+TEST — sempre o pacote completo). pip -r
+# acima (CORE+FULL+PROTOCOLS — runtime, sem ferramentas de teste). pip -r
 # continua sendo o mecanismo real de instalação; só a origem do texto mudou.
 build_requirements_file() {
   out=$(mktemp "${TMPDIR:-/tmp}/raveneye-deps.XXXXXX")
@@ -131,7 +124,6 @@ build_requirements_file() {
   else
     printf '%s\n' "$PROTOCOL_DEPS" >>"$out"
   fi
-  printf '%s\n' "$TEST_DEPS" >>"$out"
   printf '%s' "$out"
 }
 
@@ -281,6 +273,32 @@ install_termux_build_dependencies() {
     libjpeg-turbo libpng freetype libwebp littlecms
 }
 
+# Scope Android build settings to pip and its children only. Do not change
+# the user's shell or the desktop installation path.
+install_runtime_dependencies() (
+  if [ "$IS_TERMUX" = "1" ]; then
+    android_api=$("$PYTHON" -c 'import sys; print(getattr(sys, "getandroidapilevel", lambda: "")())') || return 1
+    case "$android_api" in
+      '') ;; # Older Termux interpreters may not expose the Android API.
+      *[!0-9]*|0)
+        echo "API Android do Python inválida; instalação interrompida." >&2
+        return 1 ;;
+      *) ANDROID_API_LEVEL=$android_api; export ANDROID_API_LEVEL ;;
+    esac
+    : "${CARGO_BUILD_JOBS:=1}"
+    : "${MAKEFLAGS:=-j1}"
+    : "${CMAKE_BUILD_PARALLEL_LEVEL:=1}"
+    export CARGO_BUILD_JOBS MAKEFLAGS CMAKE_BUILD_PARALLEL_LEVEL
+  fi
+  "$PYTHON" -m pip install --disable-pip-version-check --upgrade --target "$VENDOR_STAGE" -r "$REQ"
+)
+
+# Validate only staged dependencies; the system and user site directories
+# must not satisfy a missing package in the candidate installation.
+validate_runtime_dependencies() {
+  "$PYTHON" -I -S -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import bs4, requests, colorama, aiohttp, httpx, aiosqlite, rich, click, dotenv, keyring, socks, dns, whois, jwt, jsbeautifier, tqdm, shodan, pydantic, pydantic_core, pydantic_settings, yaml, lxml, sqlalchemy, reportlab, PIL, playwright, asyncssh, aioftp, aiosmtplib, motor, asyncpg, aiomysql, smbprotocol; from cryptography.fernet import Fernet; __import__("uvloop") if sys.platform == "linux" and sys.argv[2] != "1" else None' "$VENDOR_STAGE" "$IS_TERMUX"
+}
+
 install_arch_browser_dependencies() {
   # Never call Playwright --with-deps on Arch: it assumes an apt-based host.
   run_with_privilege pacman -S --needed chromium
@@ -326,7 +344,8 @@ install_browser_system_dependencies() {
       run_with_privilege eopkg install chromium
       ;;
     apt-get|apt)
-      # The supported Debian/Ubuntu path is handled by Playwright --with-deps.
+      # Keep APT changes separate from user installation.
+      echo "Bibliotecas do Chromium: instale manualmente pelo gerenciador da distro se necessário." >&2
       return 0
       ;;
     brew)
@@ -344,24 +363,6 @@ install_playwright_chromium() {
   PYTHONPATH="$VENDOR_STAGE${PYTHONPATH:+:$PYTHONPATH}" \
     PLAYWRIGHT_BROWSERS_PATH="$BROWSER_STAGE" \
     "$PYTHON" -m playwright install chromium
-}
-
-install_playwright_chromium_with_deps() {
-  if [ "$(id -u)" -eq 0 ]; then
-    PYTHONPATH="$VENDOR_STAGE${PYTHONPATH:+:$PYTHONPATH}" \
-      PLAYWRIGHT_BROWSERS_PATH="$BROWSER_STAGE" \
-      "$PYTHON" -m playwright install --with-deps chromium
-  elif command -v sudo >/dev/null 2>&1; then
-    sudo env "PYTHONPATH=$VENDOR_STAGE${PYTHONPATH:+:$PYTHONPATH}" \
-      "PLAYWRIGHT_BROWSERS_PATH=$BROWSER_STAGE" "$PYTHON" \
-      -m playwright install --with-deps chromium
-  elif command -v doas >/dev/null 2>&1; then
-    doas env "PYTHONPATH=$VENDOR_STAGE${PYTHONPATH:+:$PYTHONPATH}" \
-      "PLAYWRIGHT_BROWSERS_PATH=$BROWSER_STAGE" "$PYTHON" \
-      -m playwright install --with-deps chromium
-  else
-    install_playwright_chromium
-  fi
 }
 
 run_chromium_smoke_test() {
@@ -519,7 +520,10 @@ validate_install_paths() {
       [ -d "$LIB_DIR/$managed_root" ] || continue
       managed_entries=$(cd "$LIB_DIR" && find "./$managed_root" -print) || return 1
       if ! check_inventory_entries "$LIB_DIR" "$LIB_DIR/.raveneye-file-list" "$managed_entries"; then
-        echo "Dados não identificados em $managed_root; instalação bloqueada." >&2; return 1
+        echo "Dados não identificados em $managed_root; instalação bloqueada." >&2
+        echo "Preserve a instalação anterior e revise o inventário antes de continuar." >&2
+        echo "Não edite o inventário para forçar a instalação. Para testar, selecione destinos novos e descartáveis ou faça um backup revisado." >&2
+        return 1
       fi
     done
   fi
@@ -598,15 +602,11 @@ if [ "$DRY_RUN" = "1" ]; then
   echo "Destino do comando: $BIN_DIR/raven"
   echo "Destino do código/dependências: $LIB_DIR"
   echo "Dependências: instalar runtime completo; usar Chromium nativo ou baixar o Chromium Playwright em diretório temporário; validar antes de ativar."
-  echo "Ações: instalar dependências do navegador com o gerenciador detectado quando necessário, criar diretórios, copiar fontes e verificar 'raven --version'."
+  echo "Ações: preparar navegador opcional (sem transações APT automáticas), criar diretórios, copiar fontes e verificar 'raven --version'."
   if [ "$IS_TERMUX" = "1" ]; then
-    echo "Termux: instalar toolchain para compilar dependências Python; headless é opcional e será ignorado."
-    echo "Wrapper global: ignorado no Termux."
-  elif command -v sudo >/dev/null 2>&1; then
-    echo "Wrapper global: solicitar sudo para copiar o launcher em $SYSTEM_BIN_DIR (nenhuma chamada será feita no dry-run)."
-  else
-    echo "Wrapper global: ignorado porque sudo não está instalado."
+    echo "Termux: instalar toolchain para compilar dependências Python; usar API do interpretador e limitar paralelismo por padrão; headless é opcional e será ignorado."
   fi
+  echo "Wrapper global: não será criado nem atualizado; arquivos existentes serão preservados."
   exit 0
 fi
 
@@ -798,13 +798,17 @@ fi
     echo "Não foi possível preparar o diretório temporário de dependências em $LIB_DIR." >&2
     exit 1
   }
-  "$PYTHON" -m pip install --disable-pip-version-check --upgrade --target "$VENDOR_STAGE" -r "$REQ" || {
+  install_runtime_dependencies || {
+    pip_status=$?
     echo "Não foi possível instalar as dependências em $VENDOR_DIR." >&2
-    echo "Verifique a resolução DNS de pypi.org e files.pythonhosted.org, e tente novamente sem sudo." >&2
+    echo "pip terminou com status $pip_status; consulte a mensagem anterior para identificar falha de rede, resolução, compilação ou encerramento do processo." >&2
+    if [ "$pip_status" -eq 137 ]; then
+      echo "Status compatível com SIGKILL; a causa não foi determinada. Não repita automaticamente a instalação." >&2
+    fi
     echo "A instalação ativa não foi substituída." >&2
     exit 1
   }
-  PYTHONPATH="$VENDOR_STAGE${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON" -c 'import os, requests, colorama, aiohttp, httpx, aiosqlite, rich, click, dotenv, keyring, socks, dns, whois, jwt, jsbeautifier, tqdm, shodan, pydantic, pydantic_settings, yaml, lxml, sqlalchemy, reportlab, PIL, playwright, asyncssh, aioftp, aiosmtplib, motor, asyncpg, aiomysql, smbprotocol; import sys; __import__("uvloop") if sys.platform == "linux" and "com.termux" not in os.environ.get("PREFIX", "") else None' >/dev/null 2>&1 || {
+  validate_runtime_dependencies >/dev/null 2>&1 || {
     echo "O conjunto temporário não contém todas as dependências runtime obrigatórias; a instalação anterior foi mantida." >&2
     exit 1
   }
@@ -820,12 +824,12 @@ fi
   if [ "$IS_TERMUX" = "1" ]; then
     echo "Termux não usa o Chromium Linux do Playwright; mantendo a instalação sem headless." >&2
   elif is_debian_apt_env; then
-    if ! install_playwright_chromium_with_deps; then
-      echo "Playwright --with-deps falhou; tentando baixar o Chromium sem instalar dependências do sistema." >&2
-      if ! install_playwright_chromium; then
-        echo "Não foi possível baixar o Chromium Playwright; a renderização headless ficará indisponível se nenhum browser existente iniciar." >&2
-      fi
+    if system_chromium_available; then
+      echo "Chromium nativo encontrado; nenhuma transação APT será iniciada."
+    elif ! install_playwright_chromium; then
+      echo "Não foi possível baixar o Chromium Playwright; a renderização headless ficará indisponível se nenhum browser existente iniciar." >&2
     fi
+    echo "Se faltarem bibliotecas do Chromium, instale-as separadamente pelo gerenciador da distro." >&2
   else
     if ! install_browser_system_dependencies; then
       echo "Não foi possível instalar Chromium nativo pelo gerenciador $PACKAGE_MANAGER; tentando o Chromium do Playwright." >&2
@@ -950,7 +954,7 @@ EOF
     echo "Não foi possível criar o marcador de instalação." >&2
     exit 1
   }
-  printf 'RavenEye 6.6.6\n' > "$MARKER_TMP"
+  printf 'RavenEye 7.0.0\n' > "$MARKER_TMP"
   chmod 600 "$MARKER_TMP"
   mv -f "$MARKER_TMP" "$LIB_DIR/.raveneye-install"
   MARKER_TMP=
@@ -1021,111 +1025,9 @@ else
   echo "Renderização headless não disponível neste sistema; crawler estático e os demais módulos continuam instalados."
 fi
 
-# 'sudo' normalmente usa um PATH restrito (secure_path) que não inclui
-# ~/.local/bin, então sem um wrapper em /usr/local/bin 'sudo raven' falha
-# com "comando não encontrado". Isto é configurado agora mesmo, sempre,
-# na mesma execução — pode pedir sua senha de sudo uma vez. As dependências
-# já foram instaladas acima como o usuário atual, então este passo só
-# precisa copiar o wrapper para um caminho de sistema: nenhum comando
-# privilegiado roda pip.
-configure_sudo_wrapper() {
-  reject_link_components "$SYSTEM_BIN_DIR" || return 1
-  for global_path in "$SYSTEM_BIN_DIR/raven" "$SYSTEM_BIN_DIR/raven.home"; do
-    reject_unsafe_tree "$global_path" || return 1
-    if [ -e "$global_path" ] && [ ! -f "$global_path" ]; then return 1; fi
-  done
-  [ ! -L "$SYSTEM_BIN_DIR" ] || { echo "Diretório global de comandos é link simbólico: $SYSTEM_BIN_DIR" >&2; return 1; }
-  if [ -e "$SYSTEM_BIN_DIR/raven" ] && ! launcher_is_raveneye "$SYSTEM_BIN_DIR/raven"; then
-    echo "Já existe um comando não RavenEye em $SYSTEM_BIN_DIR/raven; o wrapper global foi preservado." >&2
-    return 1
-  fi
-  if [ -e "$SYSTEM_BIN_DIR/raven.home" ] && ! launcher_is_raveneye "$SYSTEM_BIN_DIR/raven"; then
-    echo "O arquivo lateral global já existe sem wrapper RavenEye correspondente; ele será preservado." >&2
-    return 1
-  fi
-  [ ! -L "$SYSTEM_BIN_DIR/raven.home" ] || { echo "Arquivo lateral global é link simbólico; wrapper preservado." >&2; return 1; }
-  if [ -f "$SYSTEM_BIN_DIR/raven.home" ] && [ "$(cat "$SYSTEM_BIN_DIR/raven.home")" != "$LIB_DIR" ]; then
-    echo "Wrapper global aponta para outra instalação; preservado." >&2
-    return 1
-  fi
-  # Stage and back up both files in the destination filesystem. Never cp
-  # directly onto an existing privileged file. The user launcher has already
-  # passed its smoke check; the global copy is verified byte-for-byte.
-  sudo sh -ceu '
-    dir=$1; src=$2; expected=$3
-    checked=$dir
-    while [ -n "$checked" ] && [ "$checked" != "/" ]; do
-      [ ! -L "$checked" ] || exit 1
-      checked=${checked%/*}
-    done
-    mkdir -p "$dir"
-    for name in raven raven.home; do
-      p=$dir/$name
-      [ ! -L "$p" ] || exit 1
-      if [ -e "$p" ]; then
-        [ -f "$p" ] || exit 1
-        [ -z "$(find "$p" -type f -links +1 -print -quit)" ] || exit 1
-      fi
-    done
-    if [ -e "$dir/raven" ]; then
-      grep -F "RAVENEYE_LAUNCHER=1" "$dir/raven" >/dev/null || grep -F "RAVENEYE_HOME=" "$dir/raven" >/dev/null || exit 1
-    fi
-    if [ -e "$dir/raven.home" ]; then
-      [ -f "$dir/raven" ] && [ "$(cat "$dir/raven.home")" = "$expected" ] || exit 1
-    fi
-    stage=$(mktemp -d "$dir/.raveneye-global.XXXXXX")
-    active=0; committed=0
-    cleanup_global() {
-      ok=1
-      if [ "$active" = 1 ] && [ "$committed" = 0 ]; then
-        for name in raven raven.home; do
-          if [ -f "$stage/old.$name" ]; then
-            mv "$stage/old.$name" "$dir/$name" || ok=0
-          else
-            rm -f "$dir/$name" || ok=0
-          fi
-        done
-      fi
-      if [ "$ok" = 1 ]; then rm -rf "$stage"; else
-        echo "Rollback global incompleto; backup preservado: $stage" >&2
-        return 1
-      fi
-    }
-    trap cleanup_global 0
-    trap "exit 129" HUP
-    trap "exit 130" INT
-    trap "exit 143" TERM
-    cp "$src/raven" "$stage/new.raven"
-    cp "$src/raven.home" "$stage/new.home"
-    [ "$(cat "$stage/new.home")" = "$expected" ]
-    chmod 755 "$stage/new.raven"
-    chmod 644 "$stage/new.home"
-    cmp "$src/raven" "$stage/new.raven" >/dev/null
-    cmp "$src/raven.home" "$stage/new.home" >/dev/null
-    for name in raven raven.home; do
-      if [ -f "$dir/$name" ]; then cp -p "$dir/$name" "$stage/old.$name"; fi
-    done
-    active=1
-    mv "$stage/new.raven" "$dir/raven"
-    mv "$stage/new.home" "$dir/raven.home"
-    committed=1
-  ' raveneye-global "$SYSTEM_BIN_DIR" "$BIN_DIR" "$LIB_DIR"
-}
-
-if [ "$IS_TERMUX" != "1" ]; then
-  if command -v sudo >/dev/null 2>&1; then
-    echo "Configurando 'sudo raven' automaticamente (pode pedir sua senha)..."
-    if configure_sudo_wrapper; then
-      echo "Wrapper global instalado; cópia verificada."
-    else
-      echo "Não foi possível configurar 'sudo raven' agora. Rode o instalador novamente para tentar de novo, ou configure manualmente:" >&2
-      echo "  Verifique permissões em $SYSTEM_BIN_DIR e rode o instalador novamente." >&2
-    fi
-  else
-    echo "'sudo' não encontrado neste sistema; pulando o wrapper global. 'raven' (sem sudo) já funciona normalmente."
-  fi
-else
-  echo "Termux não usa sudo; 'raven' já funciona diretamente."
-fi
+# Do not create a privileged entrypoint into a user-writable installation.
+# Existing global files are deliberately untouched; legacy uninstall remains
+# a separate operation with its original ownership and retention guards.
+echo "Wrapper global: não criado; use raven como usuário normal."
 echo "Para desinstalar:"
 echo "  sh $LIB_DIR/installer/uninstall.sh"

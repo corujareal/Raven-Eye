@@ -7,17 +7,23 @@ except ImportError:
     _native_strip = None
 
 
+_CONTROL_TRANSLATION = dict.fromkeys(
+    (*range(0x20), *range(0x7F, 0xA0), 0x061C, 0x200E, 0x200F,
+     *range(0x202A, 0x202F), *range(0x2066, 0x206A)),
+    " ",
+)
+
+
 def _python_strip(text: str) -> str:
-    def unsafe(code: int) -> bool:
-        return (code <= 0x1F or 0x7F <= code <= 0x9F
-                or code in (0x061C, 0x200E, 0x200F)
-                or 0x202A <= code <= 0x202E or 0x2066 <= code <= 0x2069)
-    return "".join(" " if unsafe(ord(char)) else char for char in text)
+    return str.translate(text, _CONTROL_TRANSLATION)
 
 
 def strip_terminal_controls(text: str) -> str:
     """Replace control and bidi formatting characters, preserving printable text."""
     if _native_strip is not None:
+        # Large ASCII strings favor CPython translation in the local benchmarks.
+        if type(text) is str and len(text) >= 4096 and text.isascii():
+            return _python_strip(text)
         try:
             return _native_strip(text)
         except UnicodeError:
