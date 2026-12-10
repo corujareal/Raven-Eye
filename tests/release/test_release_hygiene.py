@@ -121,3 +121,15 @@ def test_output_inside_source_refused(checkout):
     output = checkout / 'candidate.zip'
     assert run_builder(checkout, output).returncode != 0
     assert not output.exists()
+
+
+def test_export_substitution_refused_and_previous_archive_preserved(checkout, tmp_path):
+    (checkout / '.gitattributes').write_text('docs/example.md export-subst\n')
+    (checkout / 'docs/example.md').write_text('synthetic $Format:%H$ marker\n')
+    git(checkout, 'add', '.gitattributes', 'docs/example.md')
+    git(checkout, 'commit', '-qm', 'export substitution fixture')
+    output = tmp_path / 'candidate.zip'
+    output.write_bytes(b'previous archive marker')
+    assert run_builder(checkout, output).returncode != 0
+    assert output.read_bytes() == b'previous archive marker'
+    assert not list(tmp_path.glob('.raveneye-release-*'))

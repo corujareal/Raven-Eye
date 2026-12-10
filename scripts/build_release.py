@@ -108,6 +108,13 @@ def build(output):
                     raise ValueError('Non-regular archive entry')
             if archive.testzip() is not None:
                 raise ValueError('Archive integrity check failed')
+            # Git export attributes can transform otherwise valid archive members.
+            # Compare with committed blobs before replacing any existing ZIP.
+            for name in files:
+                committed = git('cat-file', 'blob', revision + ':' + name,
+                                stdout=subprocess.PIPE).stdout
+                if archive.read(name) != committed:
+                    raise ValueError('Archive content differs from committed source')
         validate_destination(output)
         os.replace(temporary, output)
     finally:
