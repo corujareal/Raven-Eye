@@ -58,12 +58,12 @@ def test_full_runtime_dependencies_are_mandatory():
     assert "playwright install --with-deps" in installer
 
 
-def test_installer_covers_every_pyproject_runtime_and_dev_dependency():
+def test_installer_covers_runtime_without_dev_dependencies():
     import tomllib
 
     manifest = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
     expected = set(manifest["tool"]["poetry"]["dependencies"])
-    expected.update(manifest["tool"]["poetry"]["group"]["dev"]["dependencies"])
+    dev = set(manifest["tool"]["poetry"]["group"]["dev"]["dependencies"])
     expected.discard("python")
     canonical = lambda name: re.sub(r"[-_.]+", "-", name).lower()
     expected = {canonical(name) for name in expected}
@@ -84,6 +84,7 @@ def test_installer_covers_every_pyproject_runtime_and_dev_dependency():
 
     assert sections
     assert expected <= installed
+    assert not ({canonical(name) for name in dev} & installed)
 
 def test_sudo_venv_bootstrap():
     text=Path("RavenEye.py").read_text(encoding="utf-8")

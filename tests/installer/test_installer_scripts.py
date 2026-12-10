@@ -142,6 +142,7 @@ def test_termux_install_filters_uvloop_and_skips_unsupported_headless(tmp_path):
     ]
     requirements = Path(env["PIP_REQUIREMENTS_LOG"]).read_text(encoding="utf-8")
     assert not re.search(r"(?m)^uvloop[><=~]", requirements)
+    assert not re.search(r"(?mi)^(pytest(?:-asyncio)?|coverage|testcontainers)[><=~]", requirements)
     python_calls = Path(env["PYTHON_LOG"]).read_text(encoding="utf-8")
     assert "-m playwright install chromium" not in python_calls
     assert "chromium_runtime_smoke" not in python_calls
@@ -1132,3 +1133,33 @@ def test_failed_library_removal_preserves_launcher_and_sidecar(tmp_path):
     assert (Path(env["RAVENEYE_BIN_DIR"]) / "raven").is_file()
     assert (Path(env["RAVENEYE_BIN_DIR"]) / "raven.home").is_file()
     assert (Path(env["RAVENEYE_LIB_DIR"]) / "RavenEye.py").is_file()
+
+
+def test_normal_install_excludes_development_requirements(tmp_path):
+    env = _env(tmp_path)
+    result = _run("install.sh", env)
+    assert result.returncode == 0, result.stderr
+    requirements = Path(env["PIP_REQUIREMENTS_LOG"]).read_text(encoding="utf-8")
+    assert not re.search(r"(?mi)^(pytest(?:-asyncio)?|coverage|testcontainers)[><=~]", requirements)
+
+
+def test_incomplete_legacy_vendor_inventory_is_not_adopted(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    inventory = lib / ".raveneye-file-list"
+    entries = inventory.read_text(encoding="utf-8").splitlines()
+    inventory.write_text("".join(entry + "\n" for entry in entries
+                                 if entry != "./_vendor" and not entry.startswith("./_vendor/")),
+                         encoding="utf-8")
+    unknown = lib / "_vendor" / "unknown-local-data.txt"
+    unknown.write_text("synthetic private data", encoding="utf-8")
+    before = inventory.read_bytes()
+    for args in (("--dry-run",), ()):
+        result = _run("install.sh", env, *args)
+        assert result.returncode != 0
+        assert "Dados não identificados em _vendor" in result.stderr
+        assert "Não edite o inventário" in result.stderr
+        assert unknown.read_text(encoding="utf-8") == "synthetic private data"
+        assert inventory.read_bytes() == before
+        assert Path(env["RAVENEYE_BIN_DIR"], "raven").is_file()

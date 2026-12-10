@@ -64,20 +64,14 @@ aiomysql>=0.2,<1
 smbprotocol>=1.14,<2
 "
 
-# TEST: tooling de desenvolvimento/teste instalado junto com o pacote.
-TEST_DEPS='
-pytest>=8,<9
-pytest-asyncio>=0.23,<2
-coverage>=7,<8
-testcontainers>=4,<5
-'
+# Development/test tooling is declared separately in pyproject.toml.
 
 usage() {
   cat <<'EOF'
 Uso: sh installer/install.sh [--dry-run] [-h]
 
 Sem opções: instala o pacote COMPLETO (core + full + protocolos) em modo
-usuário (~/.local) e, na mesma execução, configura automaticamente
+usuário (~/.local), sem dependências de desenvolvimento/teste, e configura automaticamente
 'sudo raven' (pode pedir sua senha de sudo uma vez). O headless é opcional:
 em Termux e outros Unix, o runtime estático pode ser instalado quando o
 driver/browser Playwright não for compatível. Em Linux, tenta Chromium nativo
@@ -119,7 +113,7 @@ ROOT=$(CDPATH= cd -P "$SCRIPT_DIR/.." 2>/dev/null && pwd -P) || {
 }
 
 # Monta um arquivo de requirements temporário a partir das listas embutidas
-# acima (CORE+FULL+PROTOCOLS+TEST — sempre o pacote completo). pip -r
+# acima (CORE+FULL+PROTOCOLS — runtime, sem ferramentas de teste). pip -r
 # continua sendo o mecanismo real de instalação; só a origem do texto mudou.
 build_requirements_file() {
   out=$(mktemp "${TMPDIR:-/tmp}/raveneye-deps.XXXXXX")
@@ -131,7 +125,6 @@ build_requirements_file() {
   else
     printf '%s\n' "$PROTOCOL_DEPS" >>"$out"
   fi
-  printf '%s\n' "$TEST_DEPS" >>"$out"
   printf '%s' "$out"
 }
 
@@ -509,7 +502,10 @@ validate_install_paths() {
       [ -d "$LIB_DIR/$managed_root" ] || continue
       managed_entries=$(cd "$LIB_DIR" && find "./$managed_root" -print) || return 1
       if ! check_inventory_entries "$LIB_DIR" "$LIB_DIR/.raveneye-file-list" "$managed_entries"; then
-        echo "Dados não identificados em $managed_root; instalação bloqueada." >&2; return 1
+        echo "Dados não identificados em $managed_root; instalação bloqueada." >&2
+        echo "Preserve a instalação anterior e revise o inventário antes de continuar." >&2
+        echo "Não edite o inventário para forçar a instalação. Para testar, selecione destinos novos e descartáveis ou faça um backup revisado." >&2
+        return 1
       fi
     done
   fi

@@ -151,3 +151,19 @@ errors may still cause partial library removal. A failed pip invocation
 reports its observed status instead of attributing every failure to DNS.
 Retest with synthetic fixtures and a disposable native account; do not
 override inventory checks or change ownership of existing user data.
+
+
+## Runtime dependency separation and legacy inventory
+
+Normal installation excludes the development dependencies declared in the
+Poetry dev group (pytest, pytest-asyncio, coverage, testcontainers). The
+runtime dependency set remains unchanged, and the development dependencies
+remain declared for source-based CI. This reduces unnecessary installations
+but does not demonstrate that pydantic-core builds on Android.
+
+An existing managed tree missing its inventory entries is still rejected.
+The message now explicitly advises preservation and a separate disposable
+destination or reviewed backup rather than editing the inventory. No
+automatic adoption, deletion, permission changes or data migration occurs.
+Tests cover the default dependency list, Termux dependency list and
+non-destructive refusal of an incomplete legacy inventory.
