@@ -184,3 +184,32 @@ boolean/null database_path_ready field, with no paths or exception text.
 Termux Doctor no longer requires Linux-only uvloop when the Termux
 environment is detected, matching the installer selection. Native Android
 behavior remains subject to real acceptance testing.
+
+
+## Termux dependency probe — 7b798d4 (2026-12-10)
+
+Maintainer-reported Android ARM64 / CPython 3.14.10 evidence: clean native
+pydantic-core 2.50.5 build with Maturin 1.16.0, targeting Python Android API
+24 rather than device API 36; wheel installation and validation succeeded.
+Pydantic 2.14.4 and pydantic-settings 2.16.4 integration passed. The official
+Termux cryptography 51.0.1 package passed a synthetic Fernet round trip.
+An experimental virtual environment with system site packages passed pip check
+and all 34 runtime import probes, with AsyncSSH DSA deprecation warnings.
+These are dependency probes, not a RavenEye install or native Rust engine test.
+
+The actual installer still failed during cryptography build dependency
+preparation (status 137), after accepting the locally built pydantic-core
+wheel; the active install was not replaced. SIGKILL cause remains unknown.
+The installer uses the interpreter API where available and defaults to one
+build job for Cargo, Make and CMake on Termux only. Explicit parallelism
+settings are respected. Older interpreters without the API probe keep their
+existing Android API environment. This does not avoid PEP 517 build isolation,
+install the Python Maturin backend or reuse system packages automatically.
+Do not retry the same full installation solely because of this change.
+
+Keep the vendor tree self-contained until a separately reviewed approach to
+native system packages has validated dependency resolution, provenance,
+launcher behavior, inventory, reinstall, uninstall and rollback. Do not copy
+an arbitrary system site-packages tree, change package ownership, globally
+turn off build isolation, or relabel an incompatible wheel. The disposable
+Android installation acceptance gate remains BLOCKED.

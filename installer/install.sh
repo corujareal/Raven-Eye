@@ -274,6 +274,26 @@ install_termux_build_dependencies() {
     libjpeg-turbo libpng freetype libwebp littlecms
 }
 
+# Scope Android build settings to pip and its children only. Do not change
+# the user's shell or the desktop installation path.
+install_runtime_dependencies() (
+  if [ "$IS_TERMUX" = "1" ]; then
+    android_api=$("$PYTHON" -c 'import sys; print(getattr(sys, "getandroidapilevel", lambda: "")())') || return 1
+    case "$android_api" in
+      '') ;; # Older Termux interpreters may not expose the Android API.
+      *[!0-9]*|0)
+        echo "API Android do Python inválida; instalação interrompida." >&2
+        return 1 ;;
+      *) ANDROID_API_LEVEL=$android_api; export ANDROID_API_LEVEL ;;
+    esac
+    : "${CARGO_BUILD_JOBS:=1}"
+    : "${MAKEFLAGS:=-j1}"
+    : "${CMAKE_BUILD_PARALLEL_LEVEL:=1}"
+    export CARGO_BUILD_JOBS MAKEFLAGS CMAKE_BUILD_PARALLEL_LEVEL
+  fi
+  "$PYTHON" -m pip install --disable-pip-version-check --upgrade --target "$VENDOR_STAGE" -r "$REQ"
+)
+
 install_arch_browser_dependencies() {
   # Never call Playwright --with-deps on Arch: it assumes an apt-based host.
   run_with_privilege pacman -S --needed chromium
@@ -586,7 +606,7 @@ if [ "$DRY_RUN" = "1" ]; then
   echo "Dependências: instalar runtime completo; usar Chromium nativo ou baixar o Chromium Playwright em diretório temporário; validar antes de ativar."
   echo "Ações: instalar dependências do navegador com o gerenciador detectado quando necessário, criar diretórios, copiar fontes e verificar 'raven --version'."
   if [ "$IS_TERMUX" = "1" ]; then
-    echo "Termux: instalar toolchain para compilar dependências Python; headless é opcional e será ignorado."
+    echo "Termux: instalar toolchain para compilar dependências Python; usar API do interpretador e limitar paralelismo por padrão; headless é opcional e será ignorado."
     echo "Wrapper global: ignorado no Termux."
   elif command -v sudo >/dev/null 2>&1; then
     echo "Wrapper global: solicitar sudo para copiar o launcher em $SYSTEM_BIN_DIR (nenhuma chamada será feita no dry-run)."
@@ -784,7 +804,7 @@ fi
     echo "Não foi possível preparar o diretório temporário de dependências em $LIB_DIR." >&2
     exit 1
   }
-  "$PYTHON" -m pip install --disable-pip-version-check --upgrade --target "$VENDOR_STAGE" -r "$REQ" || {
+  install_runtime_dependencies || {
     pip_status=$?
     echo "Não foi possível instalar as dependências em $VENDOR_DIR." >&2
     echo "pip terminou com status $pip_status; consulte a mensagem anterior para identificar falha de rede, resolução, compilação ou encerramento do processo." >&2

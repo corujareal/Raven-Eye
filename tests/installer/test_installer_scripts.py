@@ -36,7 +36,8 @@ def _env(tmp_path: Path) -> dict[str, str]:
     fake_python = tmp_path / "fake-python"
     fake_python.write_text(
         '#!/bin/sh\n'
-        'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "pip" ]; then printf "%s\\n" "$*" >> "$PYTHON_LOG"; requirement_file=0; for argument in "$@"; do if [ "$requirement_file" = 1 ]; then cat "$argument" >> "$PIP_REQUIREMENTS_LOG"; requirement_file=0; elif [ "$argument" = "-r" ]; then requirement_file=1; fi; done; exit 0; fi\n'
+        'if [ "${1:-}" = "-c" ]; then case "${2:-}" in *getandroidapilevel*) printf "%s\\n" "${FAKE_ANDROID_API:-}"; exit 0 ;; esac; fi\n'
+        'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "pip" ]; then printf "%s|%s|%s|%s\\n" "${ANDROID_API_LEVEL:-}" "${CARGO_BUILD_JOBS:-}" "${MAKEFLAGS:-}" "${CMAKE_BUILD_PARALLEL_LEVEL:-}" >> "$PIP_BUILD_ENV_LOG"; printf "%s\\n" "$*" >> "$PYTHON_LOG"; requirement_file=0; for argument in "$@"; do if [ "$requirement_file" = 1 ]; then cat "$argument" >> "$PIP_REQUIREMENTS_LOG"; requirement_file=0; elif [ "$argument" = "-r" ]; then requirement_file=1; fi; done; exit 0; fi\n'
         'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "playwright" ]; then printf "%s\\n" "$*" >> "$PYTHON_LOG"; exit 0; fi\n'
         'if [ "${1:-}" = "-c" ]; then case "${2:-}" in *"chromium_runtime_smoke"*) if [ "${FAIL_BROWSER_SMOKE:-0}" = "1" ]; then exit 47; fi ;; esac; printf "%s\\n" "$*" >> "$PYTHON_LOG"; exit 0; fi\n'
         'case "${1:-}" in */RavenEye.py) if [ "${2:-}" = "--version" ]; then echo "RavenEye 6.6.6"; exit 0; fi ;; esac\n'
@@ -45,6 +46,8 @@ def _env(tmp_path: Path) -> dict[str, str]:
     )
     fake_python.chmod(0o755)
     env = os.environ.copy()
+    for name in ("ANDROID_API_LEVEL", "CARGO_BUILD_JOBS", "MAKEFLAGS", "CMAKE_BUILD_PARALLEL_LEVEL", "FAKE_ANDROID_API"):
+        env.pop(name, None)
     env.update({
         "HOME": str(tmp_path / "home"),
         # Keep package managers out of the default fake environment so tests
@@ -54,6 +57,7 @@ def _env(tmp_path: Path) -> dict[str, str]:
         "REAL_PYTHON": sys.executable,
         "PYTHON_LOG": str(tmp_path / "python.log"),
         "PIP_REQUIREMENTS_LOG": str(tmp_path / "pip-requirements.log"),
+        "PIP_BUILD_ENV_LOG": str(tmp_path / "pip-build-env.log"),
         "RAVENEYE_BIN_DIR": str(tmp_path / "home" / ".local" / "bin"),
         "RAVENEYE_LIB_DIR": str(tmp_path / "home" / ".local" / "share" / "raveneye"),
         "RAVENEYE_SYSTEM_BIN_DIR": str(tmp_path / "system-bin"),
@@ -117,11 +121,17 @@ def test_termux_dry_run_reports_static_mode_without_installing_packages(tmp_path
     assert not pkg_log.exists()
 
 
-def test_termux_install_filters_uvloop_and_skips_unsupported_headless(tmp_path):
+@pytest.mark.parametrize("api, inherited, expected", [
+    ("24", "36", "24|1|-j1|1"),
+    ("", "", "|1|-j1|1"),
+])
+def test_termux_install_filters_uvloop_and_skips_unsupported_headless(tmp_path, api, inherited, expected):
     env = _env(tmp_path)
     prefix = str(tmp_path / "data" / "data" / "com.termux" / "files" / "usr")
     env["PREFIX"] = prefix
     env["TERMUX_VERSION"] = "0.118"
+    env["FAKE_ANDROID_API"] = api
+    env["ANDROID_API_LEVEL"] = inherited
     env.pop("RAVENEYE_BIN_DIR")
     env.pop("RAVENEYE_LIB_DIR")
     pkg_log = tmp_path / "pkg.log"
@@ -140,6 +150,7 @@ def test_termux_install_filters_uvloop_and_skips_unsupported_headless(tmp_path):
         "install -y clang make pkg-config rust openssl libffi libxml2 libxslt "
         "libjpeg-turbo libpng freetype libwebp littlecms"
     ]
+    assert Path(env["PIP_BUILD_ENV_LOG"]).read_text(encoding="utf-8").strip() == expected
     requirements = Path(env["PIP_REQUIREMENTS_LOG"]).read_text(encoding="utf-8")
     assert not re.search(r"(?m)^uvloop[><=~]", requirements)
     assert not re.search(r"(?mi)^(pytest(?:-asyncio)?|coverage|testcontainers)[><=~]", requirements)
@@ -169,6 +180,7 @@ def test_install_is_repeatable_and_launcher_sidecar_points_to_library(tmp_path):
     calls = Path(env["SUDO_LOG"]).read_text(encoding="utf-8").splitlines()
     assert sum(line.startswith("sh -ceu ") for line in calls) == 2
     python_calls = Path(env["PYTHON_LOG"]).read_text(encoding="utf-8")
+    assert Path(env["PIP_BUILD_ENV_LOG"]).read_text(encoding="utf-8").splitlines() == ["|||", "|||"]
     assert python_calls.count("-m pip install") == 2
     assert python_calls.count("-m playwright install chromium\n") == 2
 
