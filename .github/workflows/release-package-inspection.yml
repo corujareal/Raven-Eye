@@ -80,9 +80,6 @@ jobs:
   inspect-native:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      CARGO_HOME: ${{ runner.temp }}/raveneye-license-cargo
-      CARGO_TARGET_DIR: ${{ runner.temp }}/raveneye-license-target
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -92,6 +89,9 @@ jobs:
           python-version: '3.13'
       - run: python -m pip install 'maturin==1.16.0'
       - name: Fetch locked crates and inventory declared licenses
+        env:
+          CARGO_HOME: ${{ runner.temp }}/raveneye-license-cargo
+          CARGO_TARGET_DIR: ${{ runner.temp }}/raveneye-license-target
         run: |
           set -euo pipefail
           mkdir -m 700 "$RUNNER_TEMP/raveneye-native-inspection"
@@ -134,6 +134,9 @@ jobs:
           print("Inventory covers resolved crates, not proof of binary linkage or license compliance.")
           PY
       - name: Build temporary native wheel
+        env:
+          CARGO_HOME: ${{ runner.temp }}/raveneye-license-cargo
+          CARGO_TARGET_DIR: ${{ runner.temp }}/raveneye-license-target
         run: |
           set -euo pipefail
           python -m maturin build --manifest-path native/Cargo.toml --locked --offline --release --out "$RUNNER_TEMP/raveneye-native-inspection"
@@ -182,4 +185,4 @@ jobs:
           PY
       - name: Remove temporary native build and packages
         if: always()
-        run: rm -rf -- "$RUNNER_TEMP/raveneye-native-inspection" "$CARGO_HOME" "$CARGO_TARGET_DIR"
+        run: rm -rf -- "$RUNNER_TEMP/raveneye-native-inspection" "$RUNNER_TEMP/raveneye-license-cargo" "$RUNNER_TEMP/raveneye-license-target"
