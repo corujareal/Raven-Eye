@@ -344,7 +344,8 @@ install_browser_system_dependencies() {
       run_with_privilege eopkg install chromium
       ;;
     apt-get|apt)
-      # The supported Debian/Ubuntu path is handled by Playwright --with-deps.
+      # Keep APT changes separate from user installation.
+      echo "Bibliotecas do Chromium: instale manualmente pelo gerenciador da distro se necessário." >&2
       return 0
       ;;
     brew)
@@ -362,14 +363,6 @@ install_playwright_chromium() {
   PYTHONPATH="$VENDOR_STAGE${PYTHONPATH:+:$PYTHONPATH}" \
     PLAYWRIGHT_BROWSERS_PATH="$BROWSER_STAGE" \
     "$PYTHON" -m playwright install chromium
-}
-
-install_playwright_chromium_with_deps() {
-  # Let Playwright request elevation for OS dependencies itself. Never run
-  # Python from the user-writable staged vendor tree through sudo/doas.
-  PYTHONPATH="$VENDOR_STAGE${PYTHONPATH:+:$PYTHONPATH}" \
-    PLAYWRIGHT_BROWSERS_PATH="$BROWSER_STAGE" \
-    "$PYTHON" -m playwright install --with-deps chromium
 }
 
 run_chromium_smoke_test() {
@@ -609,7 +602,7 @@ if [ "$DRY_RUN" = "1" ]; then
   echo "Destino do comando: $BIN_DIR/raven"
   echo "Destino do código/dependências: $LIB_DIR"
   echo "Dependências: instalar runtime completo; usar Chromium nativo ou baixar o Chromium Playwright em diretório temporário; validar antes de ativar."
-  echo "Ações: instalar dependências do navegador com o gerenciador detectado quando necessário, criar diretórios, copiar fontes e verificar 'raven --version'."
+  echo "Ações: preparar navegador opcional (sem transações APT automáticas), criar diretórios, copiar fontes e verificar 'raven --version'."
   if [ "$IS_TERMUX" = "1" ]; then
     echo "Termux: instalar toolchain para compilar dependências Python; usar API do interpretador e limitar paralelismo por padrão; headless é opcional e será ignorado."
   fi
@@ -831,12 +824,12 @@ fi
   if [ "$IS_TERMUX" = "1" ]; then
     echo "Termux não usa o Chromium Linux do Playwright; mantendo a instalação sem headless." >&2
   elif is_debian_apt_env; then
-    if ! install_playwright_chromium_with_deps; then
-      echo "Playwright --with-deps falhou; tentando baixar o Chromium sem instalar dependências do sistema." >&2
-      if ! install_playwright_chromium; then
-        echo "Não foi possível baixar o Chromium Playwright; a renderização headless ficará indisponível se nenhum browser existente iniciar." >&2
-      fi
+    if system_chromium_available; then
+      echo "Chromium nativo encontrado; nenhuma transação APT será iniciada."
+    elif ! install_playwright_chromium; then
+      echo "Não foi possível baixar o Chromium Playwright; a renderização headless ficará indisponível se nenhum browser existente iniciar." >&2
     fi
+    echo "Se faltarem bibliotecas do Chromium, instale-as separadamente pelo gerenciador da distro." >&2
   else
     if ! install_browser_system_dependencies; then
       echo "Não foi possível instalar Chromium nativo pelo gerenciador $PACKAGE_MANAGER; tentando o Chromium do Playwright." >&2

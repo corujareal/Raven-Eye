@@ -4,6 +4,8 @@ Current release acceptance scope: Kali Linux, Debian and Ubuntu first; Arch/Ende
 
 ## Paths and retention
 
+Current Debian-family browser policy: prefer existing Chromium; otherwise attempt the unprivileged Playwright browser download without `--with-deps`. Missing system libraries are a separate maintainer/user operation; a failed local browser fixture leaves headless optional. Historical APT evidence below is not validation of this revised path.
+
 Current installer policy: no privileged global launcher is created or updated. Existing global files are left untouched; the legacy uninstall path remains separate. Earlier wrapper creation evidence below is historical. This reduces automatic privileged exposure but does not remediate existing global wrappers or certify privileged execution.
 
 - Linux defaults: ~/.local/bin/raven and raven.home; ~/.local/share/raveneye; optional /usr/local/bin/raven and raven.home. Termux: $PREFIX/bin and $PREFIX/share/raveneye, no global sudo wrapper.

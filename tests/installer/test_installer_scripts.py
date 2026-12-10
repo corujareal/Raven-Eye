@@ -280,23 +280,31 @@ def test_existing_native_chromium_skips_system_package_install(tmp_path):
     [
         'ID=ubuntu\nID_LIKE=debian\n',
         'ID=pop\nID_LIKE="ubuntu debian"\n',
+        'ID=kali\nID_LIKE=debian\n',
+        'ID=debian\n',
     ],
 )
-def test_apt_system_uses_playwright_with_deps(tmp_path, os_release):
+@pytest.mark.parametrize("native_browser", [False, True])
+def test_apt_system_avoids_automatic_system_changes(tmp_path, os_release, native_browser):
     env = _env(tmp_path)
     Path(env["RAVENEYE_OS_RELEASE_FILE"]).write_text(os_release, encoding="utf-8")
     apt = Path(env["PATH"].split(os.pathsep)[0]) / "apt-get"
-    apt.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    env["APT_LOG"] = str(tmp_path / "apt.log")
+    apt.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$APT_LOG"\nexit 1\n', encoding="utf-8")
     apt.chmod(0o755)
+    if native_browser:
+        chromium = _configure_fake_system_chromium(tmp_path, env)
+        shutil.copy(env["CHROMIUM_STUB"], chromium)
+        chromium.chmod(0o755)
 
     result = _run("install.sh", env)
 
     assert result.returncode == 0, result.stderr
     python_calls = Path(env["PYTHON_LOG"]).read_text(encoding="utf-8")
-    assert "-m playwright install --with-deps chromium\n" in python_calls
-    sudo_log = Path(env["SUDO_LOG"])
-    if sudo_log.exists():
-        assert "-m playwright" not in sudo_log.read_text(encoding="utf-8")
+    assert "--with-deps" not in python_calls
+    assert ("-m playwright install chromium\n" in python_calls) is (not native_browser)
+    assert not Path(env["APT_LOG"]).exists()
+    assert not Path(env["SUDO_LOG"]).exists()
 
 
 def test_fedora_uses_dnf_for_native_chromium_and_never_calls_apt(tmp_path):
