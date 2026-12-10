@@ -212,11 +212,10 @@ def test_install_is_repeatable_and_launcher_sidecar_points_to_library(tmp_path):
     assert (lib_dir / ".raveneye-install").read_text(encoding="utf-8").startswith("RavenEye")
     assert not (lib_dir / "raveneye.log").exists()
     assert (bin_dir / "raven.home").read_text(encoding="utf-8").strip() == str(lib_dir)
-    assert (system_dir / "raven.home").read_text(encoding="utf-8").strip() == str(lib_dir)
+    assert not system_dir.exists()
     result = subprocess.run([str(bin_dir / "raven"), "--version"], env=env, text=True, capture_output=True, timeout=20)
     assert result.returncode == 0, result.stderr
-    calls = Path(env["SUDO_LOG"]).read_text(encoding="utf-8").splitlines()
-    assert sum(line.startswith("sh -ceu ") for line in calls) == 2
+    assert not Path(env["SUDO_LOG"]).exists()
     python_calls = Path(env["PYTHON_LOG"]).read_text(encoding="utf-8")
     assert Path(env["PIP_BUILD_ENV_LOG"]).read_text(encoding="utf-8").splitlines() == ["|||", "|||"]
     assert python_calls.count("-m pip install") == 2
@@ -1017,29 +1016,21 @@ def test_foreign_sidecar_for_existing_launcher_blocks_reinstall(tmp_path):
     assert sidecar.read_text() == str(other) + "\n"
 
 
-def test_partial_global_wrapper_failure_restores_previous_files(tmp_path):
+def test_reinstall_preserves_existing_global_files_without_sudo(tmp_path):
     env = _env(tmp_path)
-    assert _run("install.sh", env).returncode == 0
     global_dir = Path(env["RAVENEYE_SYSTEM_BIN_DIR"])
+    global_dir.mkdir()
     wrapper, sidecar = global_dir / "raven", global_dir / "raven.home"
-    old_wrapper = wrapper.read_bytes() + b"\n# previous wrapper\n"
+    old_wrapper = b"synthetic existing global launcher\n"
+    old_sidecar = b"synthetic existing sidecar\n"
     wrapper.write_bytes(old_wrapper)
-    old_sidecar = sidecar.read_bytes()
-    real_mv = shutil.which("mv")
-    assert real_mv
-    env["REAL_MV"] = real_mv
-    fake = Path(env["PATH"].split(os.pathsep)[0]) / "mv"
-    fake.write_text(
-        '#!/bin/sh\n'
-        'case "$1" in */.raveneye-global.*/new.home) exit 42 ;; esac\n'
-        'exec "$REAL_MV" "$@"\n'
-    )
-    fake.chmod(0o755)
-    result = _run("install.sh", env)
-    assert result.returncode == 0  # global wrapper is optional
-    assert "Não foi possível configurar" in result.stderr
-    assert wrapper.read_bytes() == old_wrapper
-    assert sidecar.read_bytes() == old_sidecar
+    sidecar.write_bytes(old_sidecar)
+    for _ in range(2):
+        result = _run("install.sh", env)
+        assert result.returncode == 0, result.stderr
+        assert wrapper.read_bytes() == old_wrapper
+        assert sidecar.read_bytes() == old_sidecar
+        assert not Path(env["SUDO_LOG"]).exists()
 
 
 @pytest.mark.parametrize("vendor", [False, True])

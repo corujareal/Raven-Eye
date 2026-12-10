@@ -3,10 +3,9 @@
 #   1) instala o pacote COMPLETO e tenta preparar Chromium headless,
 #      nativo da distro quando disponível ou fornecido pelo Playwright;
 #   2) cria o comando 'raven';
-#   3) configura automaticamente o wrapper global em /usr/local/bin/raven,
-#      para que 'sudo raven' já funcione ao final da mesma execução (pode
-#      pedir sua senha de sudo uma vez). Termux instala o runtime estático;
-#      Termux mantém o runtime sem headless, que não é suportado pelo Playwright.
+#   3) mantém a instalação em modo usuário, sem criar wrapper privilegiado.
+#      Instalações antigas com wrapper global não são alteradas.
+#      O caminho legado Termux mantém o runtime sem headless.
 #
 # Todas as dependências ficam embutidas neste script: não há
 # requirements*.txt separado para manter em sincronia.
@@ -71,8 +70,8 @@ usage() {
 Uso: sh installer/install.sh [--dry-run] [-h]
 
 Sem opções: instala o pacote COMPLETO (core + full + protocolos) em modo
-usuário (~/.local), sem dependências de desenvolvimento/teste, e configura automaticamente
-'sudo raven' (pode pedir sua senha de sudo uma vez). O headless é opcional:
+usuário (~/.local), sem dependências de desenvolvimento/teste.
+Não cria nem atualiza wrapper global. O headless é opcional:
 em Termux e outros Unix, o runtime estático pode ser instalado quando o
 driver/browser Playwright não for compatível. Em Linux, tenta Chromium nativo
 com o gerenciador detectado e valida renderização local quando disponível.
@@ -87,7 +86,7 @@ Opções:
                                         instalar pacotes ou chamar sudo.
   -h, --help                             Mostra esta ajuda.
 
-Depois de instalado: raven --help  /  sudo raven --help
+Depois de instalado: raven --help
 Para desinstalar:     sh installer/uninstall.sh
 EOF
 }
@@ -613,12 +612,8 @@ if [ "$DRY_RUN" = "1" ]; then
   echo "Ações: instalar dependências do navegador com o gerenciador detectado quando necessário, criar diretórios, copiar fontes e verificar 'raven --version'."
   if [ "$IS_TERMUX" = "1" ]; then
     echo "Termux: instalar toolchain para compilar dependências Python; usar API do interpretador e limitar paralelismo por padrão; headless é opcional e será ignorado."
-    echo "Wrapper global: ignorado no Termux."
-  elif command -v sudo >/dev/null 2>&1; then
-    echo "Wrapper global: solicitar sudo para copiar o launcher em $SYSTEM_BIN_DIR (nenhuma chamada será feita no dry-run)."
-  else
-    echo "Wrapper global: ignorado porque sudo não está instalado."
   fi
+  echo "Wrapper global: não será criado nem atualizado; arquivos existentes serão preservados."
   exit 0
 fi
 
@@ -1037,111 +1032,9 @@ else
   echo "Renderização headless não disponível neste sistema; crawler estático e os demais módulos continuam instalados."
 fi
 
-# 'sudo' normalmente usa um PATH restrito (secure_path) que não inclui
-# ~/.local/bin, então sem um wrapper em /usr/local/bin 'sudo raven' falha
-# com "comando não encontrado". Isto é configurado agora mesmo, sempre,
-# na mesma execução — pode pedir sua senha de sudo uma vez. As dependências
-# já foram instaladas acima como o usuário atual, então este passo só
-# precisa copiar o wrapper para um caminho de sistema: nenhum comando
-# privilegiado roda pip.
-configure_sudo_wrapper() {
-  reject_link_components "$SYSTEM_BIN_DIR" || return 1
-  for global_path in "$SYSTEM_BIN_DIR/raven" "$SYSTEM_BIN_DIR/raven.home"; do
-    reject_unsafe_tree "$global_path" || return 1
-    if [ -e "$global_path" ] && [ ! -f "$global_path" ]; then return 1; fi
-  done
-  [ ! -L "$SYSTEM_BIN_DIR" ] || { echo "Diretório global de comandos é link simbólico: $SYSTEM_BIN_DIR" >&2; return 1; }
-  if [ -e "$SYSTEM_BIN_DIR/raven" ] && ! launcher_is_raveneye "$SYSTEM_BIN_DIR/raven"; then
-    echo "Já existe um comando não RavenEye em $SYSTEM_BIN_DIR/raven; o wrapper global foi preservado." >&2
-    return 1
-  fi
-  if [ -e "$SYSTEM_BIN_DIR/raven.home" ] && ! launcher_is_raveneye "$SYSTEM_BIN_DIR/raven"; then
-    echo "O arquivo lateral global já existe sem wrapper RavenEye correspondente; ele será preservado." >&2
-    return 1
-  fi
-  [ ! -L "$SYSTEM_BIN_DIR/raven.home" ] || { echo "Arquivo lateral global é link simbólico; wrapper preservado." >&2; return 1; }
-  if [ -f "$SYSTEM_BIN_DIR/raven.home" ] && [ "$(cat "$SYSTEM_BIN_DIR/raven.home")" != "$LIB_DIR" ]; then
-    echo "Wrapper global aponta para outra instalação; preservado." >&2
-    return 1
-  fi
-  # Stage and back up both files in the destination filesystem. Never cp
-  # directly onto an existing privileged file. The user launcher has already
-  # passed its smoke check; the global copy is verified byte-for-byte.
-  sudo sh -ceu '
-    dir=$1; src=$2; expected=$3
-    checked=$dir
-    while [ -n "$checked" ] && [ "$checked" != "/" ]; do
-      [ ! -L "$checked" ] || exit 1
-      checked=${checked%/*}
-    done
-    mkdir -p "$dir"
-    for name in raven raven.home; do
-      p=$dir/$name
-      [ ! -L "$p" ] || exit 1
-      if [ -e "$p" ]; then
-        [ -f "$p" ] || exit 1
-        [ -z "$(find "$p" -type f -links +1 -print -quit)" ] || exit 1
-      fi
-    done
-    if [ -e "$dir/raven" ]; then
-      grep -F "RAVENEYE_LAUNCHER=1" "$dir/raven" >/dev/null || grep -F "RAVENEYE_HOME=" "$dir/raven" >/dev/null || exit 1
-    fi
-    if [ -e "$dir/raven.home" ]; then
-      [ -f "$dir/raven" ] && [ "$(cat "$dir/raven.home")" = "$expected" ] || exit 1
-    fi
-    stage=$(mktemp -d "$dir/.raveneye-global.XXXXXX")
-    active=0; committed=0
-    cleanup_global() {
-      ok=1
-      if [ "$active" = 1 ] && [ "$committed" = 0 ]; then
-        for name in raven raven.home; do
-          if [ -f "$stage/old.$name" ]; then
-            mv "$stage/old.$name" "$dir/$name" || ok=0
-          else
-            rm -f "$dir/$name" || ok=0
-          fi
-        done
-      fi
-      if [ "$ok" = 1 ]; then rm -rf "$stage"; else
-        echo "Rollback global incompleto; backup preservado: $stage" >&2
-        return 1
-      fi
-    }
-    trap cleanup_global 0
-    trap "exit 129" HUP
-    trap "exit 130" INT
-    trap "exit 143" TERM
-    cp "$src/raven" "$stage/new.raven"
-    cp "$src/raven.home" "$stage/new.home"
-    [ "$(cat "$stage/new.home")" = "$expected" ]
-    chmod 755 "$stage/new.raven"
-    chmod 644 "$stage/new.home"
-    cmp "$src/raven" "$stage/new.raven" >/dev/null
-    cmp "$src/raven.home" "$stage/new.home" >/dev/null
-    for name in raven raven.home; do
-      if [ -f "$dir/$name" ]; then cp -p "$dir/$name" "$stage/old.$name"; fi
-    done
-    active=1
-    mv "$stage/new.raven" "$dir/raven"
-    mv "$stage/new.home" "$dir/raven.home"
-    committed=1
-  ' raveneye-global "$SYSTEM_BIN_DIR" "$BIN_DIR" "$LIB_DIR"
-}
-
-if [ "$IS_TERMUX" != "1" ]; then
-  if command -v sudo >/dev/null 2>&1; then
-    echo "Configurando 'sudo raven' automaticamente (pode pedir sua senha)..."
-    if configure_sudo_wrapper; then
-      echo "Wrapper global instalado; cópia verificada."
-    else
-      echo "Não foi possível configurar 'sudo raven' agora. Rode o instalador novamente para tentar de novo, ou configure manualmente:" >&2
-      echo "  Verifique permissões em $SYSTEM_BIN_DIR e rode o instalador novamente." >&2
-    fi
-  else
-    echo "'sudo' não encontrado neste sistema; pulando o wrapper global. 'raven' (sem sudo) já funciona normalmente."
-  fi
-else
-  echo "Termux não usa sudo; 'raven' já funciona diretamente."
-fi
+# Do not create a privileged entrypoint into a user-writable installation.
+# Existing global files are deliberately untouched; legacy uninstall remains
+# a separate operation with its original ownership and retention guards.
+echo "Wrapper global: não criado; use raven como usuário normal."
 echo "Para desinstalar:"
 echo "  sh $LIB_DIR/installer/uninstall.sh"

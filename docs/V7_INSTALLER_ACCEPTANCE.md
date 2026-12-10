@@ -4,6 +4,8 @@ Current release acceptance scope: Kali Linux, Debian and Ubuntu first; Arch/Ende
 
 ## Paths and retention
 
+Current installer policy: no privileged global launcher is created or updated. Existing global files are left untouched; the legacy uninstall path remains separate. Earlier wrapper creation evidence below is historical. This reduces automatic privileged exposure but does not remediate existing global wrappers or certify privileged execution.
+
 - Linux defaults: ~/.local/bin/raven and raven.home; ~/.local/share/raveneye; optional /usr/local/bin/raven and raven.home. Termux: $PREFIX/bin and $PREFIX/share/raveneye, no global sudo wrapper.
 - The installer creates temporary archive and dependency lists in TMPDIR, a lock in the library, staging/backup directories in the library and launcher directories, and a private installed-path inventory. Python dependencies and browser artifacts are managed trees; distribution archive roots are allowlisted; configuration, database, runtime logs and known runtime root directories are excluded. Existing runtime data is not enrolled in the inventory.
 - A reinstall can replace managed code/dependencies; user settings, reports, databases and logs outside those managed code paths are not replaced. Unexpected paths in managed dependency/browser trees or collisions with untracked staged paths block a modern reinstall. Old installations without inventory cannot establish historic ownership of arbitrary managed files. Back up legacy installations and review custom data before upgrading.
