@@ -954,7 +954,7 @@ EOF
     echo "Não foi possível criar o marcador de instalação." >&2
     exit 1
   }
-  printf 'RavenEye 6.6.6\n' > "$MARKER_TMP"
+  printf 'RavenEye 7.0.0\n' > "$MARKER_TMP"
   chmod 600 "$MARKER_TMP"
   mv -f "$MARKER_TMP" "$LIB_DIR/.raveneye-install"
   MARKER_TMP=

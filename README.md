@@ -20,7 +20,7 @@
 
 </div>
 
-> **BETA EM PREPARAÇÃO / BETA IN PREPARATION.** A fundação V7 foi integrada à `main` pelo [PR #7](https://github.com/corujareal/Raven-Eye/pull/7). A beta pública não foi publicada. Os metadados do pacote e o runtime ainda identificam a versão 6.6.6; V7 é a linha de desenvolvimento, não uma versão lançada.
+> **BETA EM PREPARAÇÃO / BETA IN PREPARATION.** A fundação V7 foi integrada à `main` pelo [PR #7](https://github.com/corujareal/Raven-Eye/pull/7). A beta pública não foi publicada. Os metadados do pacote e o runtime identificam a versão 7.0.0; a linha V7 permanece em desenvolvimento, sem release publicada.
 
 ---
 
@@ -141,7 +141,7 @@ Veja / See [integrações de API](docs/api-integrations.md), [política de dados
 
 ![English — documentation](assets/section-en.svg)
 
-Raven Eye is a terminal-based web assessment and reconnaissance tool for security students and practitioners working in owned labs or explicitly authorized engagements. It combines web mapping, optional integrations, local SQLite storage, reporting and runtime diagnostics. The V7 branch is a **draft for a future public beta**, not a published release. The runtime and package still identify as 6.6.6. The dedicated vulnerability scanner has been retired; historical reports remain readable. The async engine, optional headless rendering and real platform integrations remain in transition.
+Raven Eye is a terminal-based web assessment and reconnaissance tool for security students and practitioners working in owned labs or explicitly authorized engagements. It combines web mapping, optional integrations, local SQLite storage, reporting and runtime diagnostics. The V7 branch is a **draft for a future public beta**, not a published release. The runtime and package identify as 7.0.0; this is not a published release. The dedicated vulnerability scanner has been retired; historical reports remain readable. The async engine, optional headless rendering and real platform integrations remain in transition.
 
 **Verified:** Linux x86-64 CI on Python 3.11–3.13 (including locked Rust sanitizer builds and Python fallback). **Observed:** EndeavourOS Python 3.14.10 local startup and a maintainer-reported successful user installation; no complete privileged-install or native-vault acceptance. The maintainer's `fe6cf7d` uninstall dry-run succeeded both with and without sudo, targeting the user installation without modifying files. **Current V7 scope:** Kali Linux, Debian and Ubuntu are the priority for native acceptance. Arch/EndeavourOS remains in maintenance scope; macOS remains experimental. Android/Termux support is discontinued and excluded from release acceptance; legacy code may remain temporarily for safe maintenance. **Pending:** native acceptance on each priority distribution, remaining credential-vault checks, privileged Linux installation/removal, and other platforms. See [CI at fe6cf7d](https://github.com/corujareal/Raven-Eye/actions/runs/47929038568), [Python/Rust audits](https://github.com/corujareal/Raven-Eye/actions/runs/47929038437) and [secret-history audit](https://github.com/corujareal/Raven-Eye/actions/runs/47929038268). The full offline suite passed 695 tests per Python version; the selected suite passed 461, including installer fixtures. These results do not establish native Termux or vault support.
 

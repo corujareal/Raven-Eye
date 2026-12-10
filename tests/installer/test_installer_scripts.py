@@ -41,7 +41,7 @@ def _env(tmp_path: Path) -> dict[str, str]:
         'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "pip" ]; then printf "%s|%s|%s|%s\\n" "${ANDROID_API_LEVEL:-}" "${CARGO_BUILD_JOBS:-}" "${MAKEFLAGS:-}" "${CMAKE_BUILD_PARALLEL_LEVEL:-}" >> "$PIP_BUILD_ENV_LOG"; printf "%s\\n" "$*" >> "$PYTHON_LOG"; requirement_file=0; for argument in "$@"; do if [ "$requirement_file" = 1 ]; then cat "$argument" >> "$PIP_REQUIREMENTS_LOG"; requirement_file=0; elif [ "$argument" = "-r" ]; then requirement_file=1; fi; done; exit 0; fi\n'
         'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "playwright" ]; then printf "%s\\n" "$*" >> "$PYTHON_LOG"; exit 0; fi\n'
         'if [ "${1:-}" = "-c" ]; then case "${2:-}" in *"chromium_runtime_smoke"*) if [ "${FAIL_BROWSER_SMOKE:-0}" = "1" ]; then exit 47; fi ;; esac; printf "%s\\n" "$*" >> "$PYTHON_LOG"; exit 0; fi\n'
-        'case "${1:-}" in */RavenEye.py) if [ "${2:-}" = "--version" ]; then echo "RavenEye 6.6.6"; exit 0; fi ;; esac\n'
+        'case "${1:-}" in */RavenEye.py) if [ "${2:-}" = "--version" ]; then echo "RavenEye 7.0.0"; exit 0; fi ;; esac\n'
         'exec "$REAL_PYTHON" "$@"\n',
         encoding="utf-8",
     )
@@ -448,7 +448,7 @@ def test_package_manager_and_browser_failures_leave_core_install_available(tmp_p
     assert "-m playwright install chromium\n" in Path(env["PYTHON_LOG"]).read_text(encoding="utf-8")
     assert not vendor_sentinel.exists()
     assert source.read_text(encoding="utf-8") != "previous source\n"
-    assert marker.read_text(encoding="utf-8") == "RavenEye 6.6.6\n"
+    assert marker.read_text(encoding="utf-8") == "RavenEye 7.0.0\n"
     assert browser_sentinel.read_text(encoding="utf-8") == "previous browser\n"
 
 
@@ -538,7 +538,7 @@ def test_failed_playwright_install_keeps_core_install_and_preserves_old_browser(
     assert result.returncode == 0, result.stderr
     assert "renderização JS" in result.stderr
     assert old_source.read_text(encoding="utf-8") != "previous source revision\n"
-    assert marker.read_text(encoding="utf-8") == "RavenEye 6.6.6\n"
+    assert marker.read_text(encoding="utf-8") == "RavenEye 7.0.0\n"
     assert not vendor_sentinel.exists()
     assert browser_sentinel.read_text(encoding="utf-8") == "previous browsers\n"
 
@@ -564,7 +564,7 @@ def test_browser_launch_smoke_failure_keeps_core_install_and_old_browser(tmp_pat
         'if [ "${1:-}" = "-I" ] && [ "${2:-}" = "-S" ] && [ "${3:-}" = "-B" ]; then exit 0; fi\n'
         'if [ "${1:-}" = "-m" ] && { [ "${2:-}" = "pip" ] || [ "${2:-}" = "playwright" ]; }; then exit 0; fi\n'
         'if [ "${1:-}" = "-c" ]; then case "${2:-}" in *"chromium_runtime_smoke"*) exit 47 ;; esac; exit 0; fi\n'
-        'case "${1:-}" in "$RAVENEYE_LIB_DIR"/.raveneye-source.*/RavenEye.py) if [ "${2:-}" = "--version" ]; then echo "RavenEye 6.6.6"; exit 0; fi ;; esac\n'
+        'case "${1:-}" in "$RAVENEYE_LIB_DIR"/.raveneye-source.*/RavenEye.py) if [ "${2:-}" = "--version" ]; then echo "RavenEye 7.0.0"; exit 0; fi ;; esac\n'
         'case "${1:-}" in */RavenEye.py) if [ "${2:-}" = "--version" ]; then exit 0; fi ;; esac\n'
         'exec "$REAL_PYTHON" "$@"\n',
         encoding="utf-8",
@@ -578,7 +578,7 @@ def test_browser_launch_smoke_failure_keeps_core_install_and_old_browser(tmp_pat
     assert result.returncode == 0, result.stderr
     assert "renderização JS" in result.stderr
     assert old_source.read_text(encoding="utf-8") != "previous source revision\n"
-    assert marker.read_text(encoding="utf-8") == "RavenEye 6.6.6\n"
+    assert marker.read_text(encoding="utf-8") == "RavenEye 7.0.0\n"
     assert not vendor_sentinel.exists()
     assert browser_sentinel.read_text(encoding="utf-8") == "previous browsers\n"
 

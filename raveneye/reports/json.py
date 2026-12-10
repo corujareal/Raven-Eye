@@ -9,5 +9,5 @@ def render(target, findings):
             item['url'] = sanitize_url(item['url'])
         item['evidence'] = str(item.get('evidence', ''))[:500]
         safe_findings.append(item)
-    return json.dumps({'version':'6.6.6','target':sanitize_url(target) or target,
+    return json.dumps({'version':'7.0.0','target':sanitize_url(target) or target,
                        'findings':safe_findings},ensure_ascii=False,indent=2)

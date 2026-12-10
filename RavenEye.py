@@ -8,7 +8,7 @@ from __future__ import annotations
 ==================================================================
                  Propriedade: TΛNDΛI SΞC
                       Feito por: Thiago
-                         Versão: 6.6.6
+                         Versão: 7.0.0
 ==================================================================
 - Interface ASCII com menus aninhados
 - Configurações persistentes com auto-save
@@ -95,7 +95,7 @@ if (__name__ == "__main__"
     and "colorama" not in sys.modules and importlib.util.find_spec("colorama") is None):
     _cmd = next((x for x in sys.argv[1:] if x in {"crawler","scanner","scan","nuke","full","full-scan","bruteforce","offensive","report","database","logs","doctor"}), None)
     if _cmd is None:
-        print("""RavenEye v6.6.6 — See Beyond the Surface
+        print("""RavenEye v7.0.0 — See Beyond the Surface
 
 Uso: raven [comando] [alvo] [opções]
 
@@ -126,7 +126,7 @@ Compatibilidade legada (sem instalar via installer/):
 
 Use `raven <comando> -h` para a ajuda específica de cada comando.""")
     elif _cmd == "report":
-        print("""RavenEye v6.6.6 — report
+        print("""RavenEye v7.0.0 — report
 
 Formatos disponíveis: TXT, JSON, HTML, CSV, Markdown, PDF
 Uso: raven report [--version] [--format FORMAT] [--output PATH]
@@ -134,7 +134,7 @@ Uso: raven report [--version] [--format FORMAT] [--output PATH]
 --format aceita: txt, json, html, csv, markdown, pdf
 """)
     elif _cmd == "doctor":
-        print("""RavenEye v6.6.6 — doctor
+        print("""RavenEye v7.0.0 — doctor
 
 Uso: raven doctor [--json] [--language {en,pt,es,ru}]
 
@@ -144,7 +144,7 @@ Nenhuma requisição de rede é realizada.
     elif _cmd in {"scanner","scan"}:
         print("Scanner de vulnerabilidades legado descontinuado; nenhum teste será executado.")
     elif _cmd == "crawler":
-        print("""RavenEye v6.6.6 — crawler
+        print("""RavenEye v7.0.0 — crawler
 
 Uso: raven crawler <URL> [opções]
 
@@ -164,7 +164,7 @@ Opções:
   -q, --quiet             Suprime mensagens decorativas
   -h, --help              Mostra esta ajuda""")
     elif _cmd in {"full","full-scan"}:
-        print("""RavenEye v6.6.6 — full
+        print("""RavenEye v7.0.0 — full
 
 Uso: raven full <URL> [opções]
 
@@ -177,7 +177,7 @@ Opções:
   -q, --quiet             Suprime mensagens decorativas
   -h, --help              Mostra esta ajuda""")
     elif _cmd == "nuke":
-        print("""RavenEye v6.6.6 — nuke
+        print("""RavenEye v7.0.0 — nuke
 
 Uso: raven nuke <URL> [opções]
 
@@ -192,7 +192,7 @@ Opções:
 
 Operações agressivas continuam sujeitas a confirmação/autorização.""")
     else:
-        print(f"RavenEye v6.6.6 — {_cmd}\n\nUse `python3 RavenEye.py { _cmd } -h` após instalar as dependências para a ajuda completa.")
+        print(f"RavenEye v7.0.0 — {_cmd}\n\nUse `python3 RavenEye.py { _cmd } -h` após instalar as dependências para a ajuda completa.")
     raise SystemExit(0)
 
 from raveneye_pkg import state

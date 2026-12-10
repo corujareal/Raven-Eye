@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "raveneye"
-version = "6.6.6"
+version = "7.0.0"
 description = "RavenEye — See Beyond the Surface. Async security reconnaissance platform."
 authors = ["RavenEye Team"]
 packages = [{include = "raveneye"}, {include = "raveneye_pkg"}]

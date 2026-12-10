@@ -33,9 +33,16 @@ def test_retired_scanner_cannot_be_called_through_legacy_runner(tmp_path, monkey
         menus._run_vulnerability_scanner("https://fixture.test")
     assert not list(tmp_path.iterdir())
 
-def test_no_7_version():
-    for p in (Path("RavenEye.py"), Path("raveneye_pkg/constants.py")):
-        assert "v7.0.0" not in p.read_text(encoding="utf-8")
+def test_v7_version_consistency():
+    import tomllib
+
+    from raveneye import __version__
+    from raveneye_pkg.constants import TOOL_VERSION
+
+    manifest = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+    assert manifest["tool"]["poetry"]["version"] == __version__ == TOOL_VERSION == "7.0.0"
+    assert "RavenEye v7.0.0" in Path("RavenEye.py").read_text(encoding="utf-8")
+    assert "RavenEye 7.0.0" in Path("installer/install.sh").read_text(encoding="utf-8")
 
 def test_poetry_has_legacy_and_async_dependencies():
     text=Path("pyproject.toml").read_text(encoding="utf-8")

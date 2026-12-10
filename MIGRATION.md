@@ -1,6 +1,6 @@
-# RavenEye 6.6.6 — migration notes
+# RavenEye 6.6.6 — historical migration notes
 
-This release line remains **6.6.6** and preserves the `I see you` identity.
+Historical notes for the **6.6.6** release line; these do not describe the current V7 candidate.
 
 ## Completed architecture work
 - Async HTTP session with centralized timeout, rate limiting, SSRF validation and scope enforcement.

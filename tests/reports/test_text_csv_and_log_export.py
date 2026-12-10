@@ -6,7 +6,7 @@ import json
 
 def test_report_and_score(tmp_path):
     fs=[{'name':'A','severity':'CRITICAL','confidence':'HIGH','url':'https://example.test','evidence':'x'*700,'remediation':'fix'}]
-    t=render('example.test',fs); assert 'RAVENEYE v6.6.6' in t and '10.0/10' in t and len(t)>0
+    t=render('example.test',fs); assert 'RAVENEYE v7.0.0' in t and '10.0/10' in t and len(t)>0
     assert 'CRITICAL' in csv_render(fs)
 
 def test_repo(tmp_path):

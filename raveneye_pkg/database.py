@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Persistência leve e cache local da RavenEye 6.6.6.
+"""Persistência leve e cache local da RavenEye 7.0.0.
 
 O módulo usa somente a biblioteca padrão. O banco é criado/migrado no startup
 e guarda apenas metadados/cache, nunca credenciais em claro.

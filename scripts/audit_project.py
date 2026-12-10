@@ -8,7 +8,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-VERSION = "6.6.6"
+VERSION = "7.0.0"
 FORBIDDEN = re.compile(r"\b(eval|exec|pickle)\s*\(|\bshell\s*=\s*True|\bos\.system\s*\(")
 BAD_NAME = re.compile(r"(?i)(?:^|[_-])(stage|loop|part|audit_stage|test_stage|test_loop)(?:[_-]|\d|$)")
 
@@ -34,16 +34,15 @@ def scan_tree(root: Path) -> list[str]:
                 ast.parse(text, filename=str(rel))
             except SyntaxError as exc:
                 errors.append(f"syntax error in {rel}: {exc}")
-    version_hits = 0
-    for p in root.rglob("*"):
-        if p.is_file() and p.suffix.lower() in {".py", ".md", ".txt", ".toml", ".yml", ".yaml"}:
-            text = p.read_text(encoding="utf-8", errors="replace")
-            if "tests" not in p.relative_to(root).parts and re.search(r"(?<![\d.])(?:v)?7\.0\.0(?![\d.])", text):
-                errors.append(f"forbidden version reference in {p.relative_to(root)}")
-            if VERSION in text:
-                version_hits += 1
-    if version_hits == 0:
-        errors.append("no 6.6.6 version marker found")
+    version_markers = {
+        "pyproject.toml": f'version = "{VERSION}"',
+        "raveneye/__init__.py": f'__version__ = "{VERSION}"',
+        "raveneye_pkg/constants.py": f'TOOL_VERSION = "{VERSION}"',
+    }
+    for relative, marker in version_markers.items():
+        path = root / relative
+        if not path.is_file() or path.is_symlink() or marker not in path.read_text(encoding="utf-8").splitlines():
+            errors.append(f"missing expected {VERSION} version marker in {relative}")
     return errors
 
 

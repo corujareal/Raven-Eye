@@ -6,7 +6,7 @@ from __future__ import annotations
 # ==================================================================
 # CONSTANTES — versão e arquivos
 # ==================================================================
-TOOL_VERSION = "6.6.6"
+TOOL_VERSION = "7.0.0"
 
 
 TOOL_NAME = "RavenEye"

@@ -13,7 +13,7 @@ console=Console()
 
 @click.group(context_settings={"help_option_names": ["-h", "--help"]})
 def main():
-    """RavenEye 6.6.6 — reconhecimento e auditoria autorizada."""
+    """RavenEye 7.0.0 — reconhecimento e auditoria autorizada."""
 
 @main.command()
 @click.argument('urls', nargs=-1, required=True)
@@ -103,6 +103,6 @@ def log_export(path, category, output):
     console.print("Exportado: " + strip_terminal_controls(str(dest)), markup=False, highlight=False)
 
 @main.command('version')
-def version(): console.print('RavenEye 6.6.6 — See Beyond the Surface')
+def version(): console.print('RavenEye 7.0.0 — See Beyond the Surface')
 
 if __name__=='__main__': main()

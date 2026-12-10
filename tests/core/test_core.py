@@ -60,7 +60,7 @@ def test_release_audit(tmp_path):
         "executados": 5, "aprovados": 5, "falhos": 0, "cobertura": "N/A"
     })
     text = out.read_text()
-    assert "RELATÓRIO RAVENEYE 6.6.6" in text
+    assert "RELATÓRIO RAVENEYE 7.0.0" in text
     assert "MATRIZ DE REGRESSÃO" in text
 
 

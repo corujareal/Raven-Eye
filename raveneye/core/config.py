@@ -44,8 +44,8 @@ class ScopeConfig(BaseModel):
 
 class RavenConfig(BaseModel):
     model_config = ConfigDict(extra='ignore')
-    version: str = '6.6.6'
-    user_agent: str = 'RavenEye/6.6.6'
+    version: str = '7.0.0'
+    user_agent: str = 'RavenEye/7.0.0'
     concurrency: int = Field(default=50, ge=1, le=1000)
     requests_per_second: float = Field(default=10.0, gt=0, le=10000)
     timeout_seconds: float = Field(default=30.0, gt=0, le=300)
@@ -146,6 +146,6 @@ def load_config(path: str | Path | None = None) -> RavenConfig:
             raise ValueError('Configuração deve conter um objeto/mapeamento')
     data.update(_env_overrides())
     # Never permit configuration files/env to silently change the public release line.
-    data['version'] = '6.6.6'
-    data.setdefault('user_agent', 'RavenEye/6.6.6')
+    data['version'] = '7.0.0'
+    data.setdefault('user_agent', 'RavenEye/7.0.0')
     return RavenConfig.model_validate(data)

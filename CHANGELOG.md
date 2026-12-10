@@ -2,7 +2,7 @@
 
 ## Unreleased — V7 / beta em preparação
 
-Nenhuma beta V7 publicada. A versão interna permanece 6.6.6.
+Nenhuma beta V7 publicada. A versão interna foi atualizada para 7.0.0.
 
 - Fundação Python/Rust opcional, fallback e lockfile auditado.
 - Descontinuação do scanner dedicado, com leitura de relatórios históricos.

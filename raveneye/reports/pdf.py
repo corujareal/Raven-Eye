@@ -358,12 +358,12 @@ def render_pdf(report: dict, filename: str) -> str:
 
     out = Path(filename); out.parent.mkdir(parents=True, exist_ok=True)
     frame = Frame(15 * mm, 15 * mm, A4[0] - 30 * mm, A4[1] - 40 * mm, id="normal", leftPadding=0, rightPadding=0, topPadding=4 * mm, bottomPadding=4 * mm)
-    doc = BaseDocTemplate(str(out), pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=22 * mm, bottomMargin=15 * mm, title=f"RavenEye 6.6.6 — {target_name}", author="Thiago · Tandai Sec")
+    doc = BaseDocTemplate(str(out), pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=22 * mm, bottomMargin=15 * mm, title=f"RavenEye 7.0.0 — {target_name}", author="Thiago · Tandai Sec")
     doc.addPageTemplates([PageTemplate(id="raven", frames=frame, onPage=_draw_header)])
 
     story = []
     # Cover
-    cover = Table([[Paragraph("RAVENEYE 6.6.6", styles["cover"])], [Paragraph("I see you", styles["cover_sub"])],
+    cover = Table([[Paragraph("RAVENEYE 7.0.0", styles["cover"])], [Paragraph("I see you", styles["cover_sub"])],
                    [Paragraph(f"<b>Alvo:</b> {_safe_text(target_name)}<br/><b>IP:</b> {_safe_text(ip)}<br/><b>Data:</b> {_safe_text(scan_time)}", styles["cover_sub"])],
                    [Paragraph(f"<b>RISK SCORE</b> &nbsp; {risk_score(findings):.1f}/10", ParagraphStyle(name="score", parent=styles["cover"], fontSize=19, textColor=RED))]],
                   colWidths=[160 * mm], rowHeights=[42 * mm, 22 * mm, 40 * mm, 35 * mm])

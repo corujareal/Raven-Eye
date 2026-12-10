@@ -2,7 +2,7 @@
 
 **SEE BEYOND THE SURFACE.**
 
-Estado: **não publicada**. Texto preparado para uma futura apresentação; nenhum número de beta definitivo, tag, pacote ou release foi criado. A linha de desenvolvimento V7 ainda utiliza a versão interna 6.6.6. Referência funcional validada: [`fe6cf7da99f65100db6a1bf8a1c28c8cfb31d8ab`](https://github.com/corujareal/Raven-Eye/commit/fe6cf7da99f65100db6a1bf8a1c28c8cfb31d8ab), [PR #7](https://github.com/corujareal/Raven-Eye/pull/7).
+Estado: **não publicada**. Texto preparado para uma futura apresentação; nenhum número de beta definitivo, tag, pacote ou release foi criado. A linha de desenvolvimento V7 utiliza a versão interna 7.0.0. Referência funcional validada: [`fe6cf7da99f65100db6a1bf8a1c28c8cfb31d8ab`](https://github.com/corujareal/Raven-Eye/commit/fe6cf7da99f65100db6a1bf8a1c28c8cfb31d8ab), [PR #7](https://github.com/corujareal/Raven-Eye/pull/7).
 
 ## Escopo de plataformas — decisão do mantenedor (2026-12-11)
 
@@ -52,7 +52,7 @@ O hash do Cargo.lock aprovado é `edacb10eef482b537af18d424b2e4e26b8d75f2be499eb
 - Android/Termux: descontinuado e fora dos critérios de lançamento. Kali, Debian e Ubuntu exigem aceitação nativa individual; macOS permanece experimental, Windows e ACLs não validados.
 - Redação heurística não identifica segredos arbitrários, campos desconhecidos ou conteúdo sensível em caminhos de URL. Backups e logs históricos podem conter dados brutos; PDFs copiados não são sanitizados. Guardas POSIX não eliminam corridas hostis de filesystem nem fornecem criptografia.
 - Diagnósticos locais anteriores registraram linhas de progresso sobrepostas, classificação imprecisa de falhas de DNS e indicação de conclusão sem coleta bem-sucedida. Não houve correção ou validação nova nesta rodada.
-- Permanecem referências do scanner aposentado, revisão residual documentada e metadados/artefatos da versão 6.6.6. Não declarar versão final nem produção certificada.
+- Permanecem referências do scanner aposentado, revisão residual documentada e artefatos históricos da versão 6.6.6. Não declarar versão final nem produção certificada.
 - Licença não declarada; seleção explícita pelo mantenedor antes de apresentar o projeto como open source. Canal privado de segurança: ver [SECURITY.md](../SECURITY.md); disponibilidade do formulário privado não foi confirmada.
 
 ## Relatos
@@ -69,7 +69,7 @@ A maintainer-reported normal run on EndeavourOS produced uninventoried Python ca
 
 Esta seção complementa a referência histórica acima; não substitui os
 critérios de aceitação da versão final. A [PR #8](https://github.com/corujareal/Raven-Eye/pull/8)
-permanece em rascunho. A versão interna continua 6.6.6.
+permanece em rascunho. A versão interna é 7.0.0.
 
 | Plataforma | Evidência disponível | Aceitação integral |
 | --- | --- | --- |
@@ -108,7 +108,7 @@ As pendências de aceitação real de Termux, Arch/EndeavourOS, Debian, macOS, c
 - Doctor e smoke do Termux possuem seleção de idioma; o Doctor neutraliza controles de terminal na saída textual. JSON permanece independente do idioma e preserva o resultado estruturado.
 - A próxima matriz de smoke acrescenta Ubuntu 24.04 ARM64 e macOS 15 Intel com Python 3.13. Resultados novos ainda não confirmados. Os testes não equivalem à aceitação integral em Android/Termux ou macOS.
 
-A versão interna continua 6.6.6. A licença, localização integral, aceite real nas plataformas e publicação estável continuam pendentes.
+A versão interna é 7.0.0. A licença, localização integral, aceite real nas plataformas e publicação estável continuam pendentes.
 
 
 ## Atualização das evidências — PR #8, bd02aa4 (8 de dezembro de 2026)
@@ -146,7 +146,7 @@ A localização ganhou verificações de integridade do catálogo e de referênc
 - Escolha explícita de licença pelo mantenedor e verificação dos termos de distribuição.
 - Revisão final do candidato exato e autorização explícita para merge/tag/release.
 
-Nenhum desses portões é fechado apenas pelo número de testes. A versão interna continua 6.6.6; PR #8 permanece rascunho e a beta V7 não foi publicada.
+Nenhum desses portões é fechado apenas pelo número de testes. A versão interna é 7.0.0; PR #8 permanece rascunho e a beta V7 não foi publicada.
 
 ### Subsequent automated baseline — 559978b
 
