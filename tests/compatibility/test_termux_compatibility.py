@@ -42,10 +42,15 @@ def test_full_runtime_dependencies_and_playwright_browsers_are_installed():
     assert "optional = true" not in pyproject
     assert "[tool.poetry.extras]" not in pyproject
     assert "RAVENEYE_SKIP_DEPS" not in text
-    assert "playwright install --with-deps" in text
+    assert "-m playwright install chromium" in text
+    assert "-m playwright install --with-deps" not in text
     assert "PROTOCOL_DEPS=\"" in text
     assert "sys_platform == 'linux'" in text
-    assert "import os, requests, colorama" in text
+    # The staged probe must not import packages from the ambient interpreter.
+    assert '"$PYTHON" -I -S -B -c' in text
+    assert "sys.path.insert(0, sys.argv[1])" in text
+    assert "import bs4, requests, colorama" in text
+    assert "import Fernet" in text
 
 def test_xml_detector():
     from raveneye_pkg.crawler import RavenCrawler
