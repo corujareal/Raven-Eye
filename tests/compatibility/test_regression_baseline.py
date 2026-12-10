@@ -55,7 +55,9 @@ def test_full_runtime_dependencies_are_mandatory():
         assert distribution in dependencies
         assert distribution in installer
     assert "optional = true" not in Path("pyproject.toml").read_text(encoding="utf-8")
-    assert "playwright install --with-deps" in installer
+    # Browser binaries are optional; Debian-family setup must not mutate APT.
+    assert "-m playwright install chromium" in installer
+    assert "-m playwright install --with-deps" not in installer
 
 
 def test_installer_covers_runtime_without_dev_dependencies():
