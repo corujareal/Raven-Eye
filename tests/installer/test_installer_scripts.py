@@ -165,13 +165,18 @@ def test_termux_install_filters_uvloop_and_skips_unsupported_headless(tmp_path, 
     assert "Termux não usa o Chromium Linux do Playwright" in result.stderr
 
 
-def test_termux_rejects_empty_staged_vendor_before_replacing_install(tmp_path):
+@pytest.mark.parametrize("termux", [False, True])
+def test_rejects_empty_staged_vendor_before_replacing_install(tmp_path, termux):
     env = _env(tmp_path)
-    env["PREFIX"] = str(tmp_path / "com.termux" / "usr")
-    env["TERMUX_VERSION"] = "0.118"
-    pkg = Path(env["PATH"].split(os.pathsep)[0]) / "pkg"
-    pkg.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-    pkg.chmod(0o755)
+    if termux:
+        env["PREFIX"] = str(tmp_path / "com.termux" / "usr")
+        env["TERMUX_VERSION"] = "0.118"
+        pkg = Path(env["PATH"].split(os.pathsep)[0]) / "pkg"
+        pkg.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        pkg.chmod(0o755)
+    else:
+        env.pop("PREFIX", None)
+        Path(env["RAVENEYE_OS_RELEASE_FILE"]).write_text("ID=kali\nID_LIKE=debian\n", encoding="utf-8")
     assert _run("install.sh", env).returncode == 0
     lib = Path(env["RAVENEYE_LIB_DIR"])
     launcher = Path(env["RAVENEYE_BIN_DIR"]) / "raven"
@@ -509,6 +514,7 @@ def test_failed_playwright_install_keeps_core_install_and_preserves_old_browser(
     fake_python = tmp_path / "python-fail-playwright"
     fake_python.write_text(
         '#!/bin/sh\n'
+        'if [ "${1:-}" = "-I" ] && [ "${2:-}" = "-S" ] && [ "${3:-}" = "-B" ]; then exit 0; fi\n'
         'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "pip" ]; then exit 0; fi\n'
         'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "playwright" ]; then exit 42; fi\n'
         'if [ "${1:-}" = "-c" ]; then case "${2:-}" in *"chromium_runtime_smoke"*) exit 47 ;; esac; exit 0; fi\n'
@@ -548,6 +554,7 @@ def test_browser_launch_smoke_failure_keeps_core_install_and_old_browser(tmp_pat
     fake_python = tmp_path / "python-fail-browser-launch"
     fake_python.write_text(
         '#!/bin/sh\n'
+        'if [ "${1:-}" = "-I" ] && [ "${2:-}" = "-S" ] && [ "${3:-}" = "-B" ]; then exit 0; fi\n'
         'if [ "${1:-}" = "-m" ] && { [ "${2:-}" = "pip" ] || [ "${2:-}" = "playwright" ]; }; then exit 0; fi\n'
         'if [ "${1:-}" = "-c" ]; then case "${2:-}" in *"chromium_runtime_smoke"*) exit 47 ;; esac; exit 0; fi\n'
         'case "${1:-}" in "$RAVENEYE_LIB_DIR"/.raveneye-source.*/RavenEye.py) if [ "${2:-}" = "--version" ]; then echo "RavenEye 6.6.6"; exit 0; fi ;; esac\n'
@@ -594,6 +601,7 @@ def test_failed_final_launcher_smoke_rolls_back_entire_install(tmp_path):
     fake_python = tmp_path / "python-fail-final-smoke"
     fake_python.write_text(
         '#!/bin/sh\n'
+        'if [ "${1:-}" = "-I" ] && [ "${2:-}" = "-S" ] && [ "${3:-}" = "-B" ]; then exit 0; fi\n'
         'if [ "${1:-}" = "-m" ] && { [ "${2:-}" = "pip" ] || [ "${2:-}" = "playwright" ]; }; then exit 0; fi\n'
         'if [ "${1:-}" = "-c" ]; then exit 0; fi\n'
         'case "${1:-}" in "$RAVENEYE_LIB_DIR"/.raveneye-source.*/RavenEye.py) if [ "${2:-}" = "--version" ]; then exit 0; fi ;; esac\n'

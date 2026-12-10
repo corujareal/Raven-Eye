@@ -30,7 +30,7 @@ The installed launcher used to generate CPython bytecode outside the recorded in
 
 | Platform | Native installer acceptance |
 | --- | --- |
-| Kali Linux | NOT RUN on new candidate; prior legacy inventory/browser permission issues require retest |
+| Kali Linux | 11/11 manual user-level checks reported at `be67595`; revalidate changes as applicable |
 | Debian | NOT RUN on new candidate |
 | Ubuntu | NOT RUN on new candidate; historical CI does not establish native installation |
 | EndeavourOS | Historical 17/17 user-level checklist reported at `22aec9a`; revalidate changes as applicable |
@@ -38,6 +38,12 @@ The installed launcher used to generate CPython bytecode outside the recorded in
 | Android/Termux | NOT APPLICABLE — discontinued |
 
 Use a separate disposable instance per distribution. Retain prior user data, do not bypass inventory guards, and do not execute user-owned code as root. No live-target activity is needed. A new documentation revision does not inherit test approval.
+
+## Maintainer acceptance checkpoint: Kali rolling 2026.3
+
+The maintainer completed the 11-step user-level checklist on x86_64, CPython 3.14.8, exact revision `be67595708d5c406baf8ee16c0334084e8526798`: diagnostic, fresh install, dependencies/Chromium, launcher/Doctor in a private working directory, interface and EN/PT persistence, synthetic SQLite (0600 and symlink rejection), isolated Python parity, optional Rust parity in a separate venv, reinstall with matching synthetic hashes, dependency failure before activation (eight matching SHA-256 digests), and refusal of unknown data followed by clean user uninstall after manual fixture backup.
+
+These results apply only to that revision and test scope. The native extension is not integrated into the default launcher. Real post-activation rollback, native vault fallback and privileged wrapper removal were not established. The installer used Playwright's Ubuntu fallback on Kali and repeated a download; the initial APT invocation updated ten system packages. Isolated vendor imports passed 12/12, while the normal launcher still imported a system OpenSSL module. The follow-up staged dependency probe uses isolated Python for desktop as well as the historical Android path; it does not yet isolate the normal launcher or certify every runtime import. Debian and Ubuntu manual acceptance remains not run. The maintainer accepts deferring separate VM checklists for the merge; this is not a platform certification or release authorization.
 
 ## Native platform acceptance record (blank template)
 
