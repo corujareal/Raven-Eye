@@ -213,3 +213,17 @@ launcher behavior, inventory, reinstall, uninstall and rollback. Do not copy
 an arbitrary system site-packages tree, change package ownership, globally
 turn off build isolation, or relabel an incompatible wheel. The disposable
 Android installation acceptance gate remains BLOCKED.
+
+
+### Isolated Termux dependency validation
+
+The staged runtime import probe on Termux now starts Python with isolated
+mode, no site initialization and no bytecode writes, then adds only the
+staged vendor directory to its import search path alongside the standard
+library. The probe explicitly checks Beautiful Soup, pydantic-core and
+cryptography's Fernet import as well as the existing runtime list. An empty
+or incomplete candidate must fail before the active source and vendor swap,
+even when the caller has an ambient PYTHONPATH. Desktop import behavior and
+launcher behavior are unchanged. This is a staged import check, not a full
+transitive metadata audit or a guarantee of hermetic execution at runtime.
+It does not resolve the native build failure or enable system-package reuse.

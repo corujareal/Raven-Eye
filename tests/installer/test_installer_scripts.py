@@ -36,6 +36,7 @@ def _env(tmp_path: Path) -> dict[str, str]:
     fake_python = tmp_path / "fake-python"
     fake_python.write_text(
         '#!/bin/sh\n'
+        'if [ "${1:-}" = "-I" ] && [ "${2:-}" = "-S" ] && [ "${3:-}" = "-B" ]; then printf "%s\\n" "$*" >> "$PYTHON_LOG"; if [ "${REAL_VENDOR_PROBE:-0}" = "1" ]; then exec "$REAL_PYTHON" "$@"; fi; exit 0; fi\n'
         'if [ "${1:-}" = "-c" ]; then case "${2:-}" in *getandroidapilevel*) printf "%s\\n" "${FAKE_ANDROID_API:-}"; exit 0 ;; esac; fi\n'
         'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "pip" ]; then printf "%s|%s|%s|%s\\n" "${ANDROID_API_LEVEL:-}" "${CARGO_BUILD_JOBS:-}" "${MAKEFLAGS:-}" "${CMAKE_BUILD_PARALLEL_LEVEL:-}" >> "$PIP_BUILD_ENV_LOG"; printf "%s\\n" "$*" >> "$PYTHON_LOG"; requirement_file=0; for argument in "$@"; do if [ "$requirement_file" = 1 ]; then cat "$argument" >> "$PIP_REQUIREMENTS_LOG"; requirement_file=0; elif [ "$argument" = "-r" ]; then requirement_file=1; fi; done; exit 0; fi\n'
         'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "playwright" ]; then printf "%s\\n" "$*" >> "$PYTHON_LOG"; exit 0; fi\n'
@@ -155,12 +156,44 @@ def test_termux_install_filters_uvloop_and_skips_unsupported_headless(tmp_path, 
     assert not re.search(r"(?m)^uvloop[><=~]", requirements)
     assert not re.search(r"(?mi)^(pytest(?:-asyncio)?|coverage|testcontainers)[><=~]", requirements)
     python_calls = Path(env["PYTHON_LOG"]).read_text(encoding="utf-8")
+    assert "-I -S -B -c" in python_calls
     assert "-m playwright install chromium" not in python_calls
     assert "chromium_runtime_smoke" not in python_calls
     assert Path(prefix, "bin", "raven").is_file()
     assert Path(prefix, "share", "raveneye", ".raveneye-install").is_file()
     assert not Path(env["RAVENEYE_SYSTEM_BIN_DIR"], "raven").exists()
     assert "Termux não usa o Chromium Linux do Playwright" in result.stderr
+
+
+def test_termux_rejects_empty_staged_vendor_before_replacing_install(tmp_path):
+    env = _env(tmp_path)
+    env["PREFIX"] = str(tmp_path / "com.termux" / "usr")
+    env["TERMUX_VERSION"] = "0.118"
+    pkg = Path(env["PATH"].split(os.pathsep)[0]) / "pkg"
+    pkg.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    pkg.chmod(0o755)
+    assert _run("install.sh", env).returncode == 0
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    launcher = Path(env["RAVENEYE_BIN_DIR"]) / "raven"
+    before = {p: p.read_bytes() for p in (
+        lib / "RavenEye.py", lib / ".raveneye-install",
+        lib / ".raveneye-file-list", launcher, launcher.with_name("raven.home"),
+    )}
+    ambient = tmp_path / "ambient"
+    ambient.mkdir()
+    marker = tmp_path / "ambient-imported"
+    (ambient / "bs4.py").write_text(
+        "from pathlib import Path\nPath(" + repr(str(marker)) + ").touch()\n",
+        encoding="utf-8",
+    )
+    env["PYTHONPATH"] = str(ambient)
+    env["REAL_VENDOR_PROBE"] = "1"
+    result = _run("install.sh", env)
+    assert result.returncode != 0
+    assert "conjunto temporário" in result.stderr
+    assert not marker.exists()
+    assert all(p.read_bytes() == content for p, content in before.items())
+    assert not list(lib.glob(".raveneye-vendor.*"))
 
 
 def test_install_is_repeatable_and_launcher_sidecar_points_to_library(tmp_path):

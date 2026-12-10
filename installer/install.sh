@@ -294,6 +294,16 @@ install_runtime_dependencies() (
   "$PYTHON" -m pip install --disable-pip-version-check --upgrade --target "$VENDOR_STAGE" -r "$REQ"
 )
 
+# Android must validate the staged dependencies rather than accidentally
+# accepting packages from the user's experimental environment.
+validate_runtime_dependencies() {
+  if [ "$IS_TERMUX" = "1" ]; then
+    "$PYTHON" -I -S -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import bs4, requests, colorama, aiohttp, httpx, aiosqlite, rich, click, dotenv, keyring, socks, dns, whois, jwt, jsbeautifier, tqdm, shodan, pydantic, pydantic_core, pydantic_settings, yaml, lxml, sqlalchemy, reportlab, PIL, playwright, asyncssh, aioftp, aiosmtplib, motor, asyncpg, aiomysql, smbprotocol; from cryptography.fernet import Fernet' "$VENDOR_STAGE"
+  else
+    PYTHONPATH="$VENDOR_STAGE${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON" -c 'import os, requests, colorama, aiohttp, httpx, aiosqlite, rich, click, dotenv, keyring, socks, dns, whois, jwt, jsbeautifier, tqdm, shodan, pydantic, pydantic_settings, yaml, lxml, sqlalchemy, reportlab, PIL, playwright, asyncssh, aioftp, aiosmtplib, motor, asyncpg, aiomysql, smbprotocol; import sys; __import__("uvloop") if sys.platform == "linux" and "com.termux" not in os.environ.get("PREFIX", "") else None'
+  fi
+}
+
 install_arch_browser_dependencies() {
   # Never call Playwright --with-deps on Arch: it assumes an apt-based host.
   run_with_privilege pacman -S --needed chromium
@@ -814,7 +824,7 @@ fi
     echo "A instalação ativa não foi substituída." >&2
     exit 1
   }
-  PYTHONPATH="$VENDOR_STAGE${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON" -c 'import os, requests, colorama, aiohttp, httpx, aiosqlite, rich, click, dotenv, keyring, socks, dns, whois, jwt, jsbeautifier, tqdm, shodan, pydantic, pydantic_settings, yaml, lxml, sqlalchemy, reportlab, PIL, playwright, asyncssh, aioftp, aiosmtplib, motor, asyncpg, aiomysql, smbprotocol; import sys; __import__("uvloop") if sys.platform == "linux" and "com.termux" not in os.environ.get("PREFIX", "") else None' >/dev/null 2>&1 || {
+  validate_runtime_dependencies >/dev/null 2>&1 || {
     echo "O conjunto temporário não contém todas as dependências runtime obrigatórias; a instalação anterior foi mantida." >&2
     exit 1
   }
