@@ -4,6 +4,10 @@
 
 Estado: **não publicada**. Texto preparado para uma futura apresentação; nenhum número de beta definitivo, tag, pacote ou release foi criado. A linha de desenvolvimento V7 ainda utiliza a versão interna 6.6.6. Referência funcional validada: [`fe6cf7da99f65100db6a1bf8a1c28c8cfb31d8ab`](https://github.com/corujareal/Raven-Eye/commit/fe6cf7da99f65100db6a1bf8a1c28c8cfb31d8ab), [PR #7](https://github.com/corujareal/Raven-Eye/pull/7).
 
+## Escopo de plataformas — decisão do mantenedor (2026-12-11)
+
+Priorizar a aceitação nativa de Kali Linux, Debian e Ubuntu em ambientes descartáveis. Manter Arch/EndeavourOS no escopo de manutenção e macOS no escopo experimental existente. Descontinuar suporte Android/Termux: não é requisito da beta, não retomar compilação ou testes Android. Registros históricos abaixo não equivalem a suporte atual. A remoção de caminhos de instalação específicos exige revisão separada, preservando desinstalação segura e dados de instalações legadas. Nenhum novo teste, mudança de runtime, merge ou release é autorizado por esta atualização documental.
+
 ## Principais mudanças
 
 - Fundação modular Python com extensão Rust/PyO3 opcional dedicada à sanitização do terminal; equivalência Unicode e fallback Python testados. `native/Cargo.lock` versionado, build travado e PyO3 atualizado para 0.29.3 após alertas RustSec.
@@ -45,7 +49,7 @@ O hash do Cargo.lock aprovado é `edacb10eef482b537af18d424b2e4e26b8d75f2be499eb
 
 - KWallet/Secret Service real: backend, recuperação/remoção verificadas em perfil descartável, ausência em JSON/logs e fallback sem serviço ainda pendentes.
 - Linux: preservação de dados, instalação/desinstalação e wrapper com privilégios reais ainda não validados integralmente. Um destino antigo não reconhecido pode bloquear tanto instalação quanto desinstalação. Rollback não cobre transações de gerenciadores de pacotes.
-- Termux Android nativo: não validado. Caminho estático previsto, sem browser headless; não declarar suporte completo. Windows/macOS e ACLs não validados.
+- Android/Termux: descontinuado e fora dos critérios de lançamento. Kali, Debian e Ubuntu exigem aceitação nativa individual; macOS permanece experimental, Windows e ACLs não validados.
 - Redação heurística não identifica segredos arbitrários, campos desconhecidos ou conteúdo sensível em caminhos de URL. Backups e logs históricos podem conter dados brutos; PDFs copiados não são sanitizados. Guardas POSIX não eliminam corridas hostis de filesystem nem fornecem criptografia.
 - Diagnósticos locais anteriores registraram linhas de progresso sobrepostas, classificação imprecisa de falhas de DNS e indicação de conclusão sem coleta bem-sucedida. Não houve correção ou validação nova nesta rodada.
 - Permanecem referências do scanner aposentado, revisão residual documentada e metadados/artefatos da versão 6.6.6. Não declarar versão final nem produção certificada.
@@ -74,7 +78,7 @@ permanece em rascunho. A versão interna continua 6.6.6.
 | macOS, Python 3.13–3.14 | Mesmo smoke nativo e fallback aprovado; ARM64 confirmado na execução anterior | Suíte completa, instalador e cofre pendentes |
 | Debian 13 | Smoke Python isolado em revisão anterior; sem compilação Rust local | Aceitação integral pendente |
 | Arch/EndeavourOS | Relato histórico do mantenedor descrito acima | Aceitação da revisão atual pendente |
-| Termux Android | Fixtures Linux não equivalem a execução Android/Bionic | Aceitação nativa pendente |
+| Termux Android | Evidência histórica incompleta; fixtures Linux não equivalem a execução Android/Bionic | Fora do escopo atual |
 
 [A auditoria de dependências](https://github.com/corujareal/Raven-Eye/actions/runs/47965500747)
 e [a auditoria de histórico de segredos](https://github.com/corujareal/Raven-Eye/actions/runs/47965500815)

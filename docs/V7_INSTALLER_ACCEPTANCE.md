@@ -1,6 +1,6 @@
 # Installer and uninstaller defensive acceptance
 
-Scope: Linux and Termux shell scripts only. No credential vault or reconnaissance functionality changed.
+Current release acceptance scope: Kali Linux, Debian and Ubuntu first; Arch/EndeavourOS remains in maintenance scope and macOS remains experimental. Android/Termux support is discontinued by maintainer decision. Historical Termux implementation and evidence below are retained for traceability, not active release requirements. This scope update changes documentation only; no runtime behavior or legacy uninstall safeguards are changed.
 
 ## Paths and retention
 
@@ -11,11 +11,11 @@ Scope: Linux and Termux shell scripts only. No credential vault or reconnaissanc
 - Rollback attempts restore old source, marker, launcher, browser and vendor trees; if a restoration fails, it retains recovery backups/lock. Global wrapper updates stage both files and restore previous copies on a failed swap. Global setup is optional; its failure does not cancel a completed user install. System package managers/pip may have their own writes, caches and side effects; no transaction covers system packages. --all preflights both destinations but does not provide a cross-filesystem atomic removal.
 - Guards are conservative, not a sandbox against hostile concurrent path mutation, mount points, or a user editing the inventory/marker; existing user-owned code executed through a sudo wrapper is not a new trust boundary and is not certified by these tests.
 
-## Minimum native Termux acceptance (pending)
+## Historical native Termux acceptance procedure (retired — not a release gate)
 
 Use a disposable Android/Termux instance; do not use a personal installation. Obtain the exact revision and dependencies before testing; do not invoke Raven's interactive or offensive modules. Run the installer with disposable absolute RAVENEYE_BIN_DIR and RAVENEYE_LIB_DIR, and check the default prefix with --dry-run. Use synthetic runtime data and an outside sentinel; record their SHA-256 digests before and after reinstall and refused uninstall. Verify clean uninstall in a separate clean installation, and use a deliberately failing local package/Python stub to test a partial failure without downloading or executing Raven. Preserve the fixture files; do not remove them to force a successful uninstall. Record Android/Termux version, uname, shell and exact commit, results and diagnostics. Linux shell tests with mocked pkg/Python/sudo do not certify Bionic, real Termux packages or Android storage semantics.
 
-Real Linux desktop package installation, real privileged wrapper setup, native Android/Termux and real credential vault remain separate acceptance gates. The automated suite uses temporary synthetic paths and stubs; no live targets are required.
+Real Linux desktop package installation, real privileged wrapper setup and real credential vault remain separate acceptance gates. Android/Termux is NOT APPLICABLE to V7 release acceptance. The preceding procedure is historical and should not be resumed. The automated suite uses temporary synthetic paths and stubs; no live targets are required.
 
 ## Regression found during local EndeavourOS use
 
@@ -25,6 +25,19 @@ The installed launcher used to generate CPython bytecode outside the recorded in
 
 [Regression CI](https://github.com/corujareal/Raven-Eye/actions/runs/47929038568) completed all six jobs successfully on Python 3.11–3.13; 70 installer cases were collected per version and selected/full suites passed. The fixtures explicitly exercise generated caches, unknown/unsafe files, runtime data, failed pip preservation and rollback. Maintainer-provided EndeavourOS output at this revision showed successful uninstall dry-runs both as the ordinary user and through sudo, selecting the same user paths and reporting no mutation. Actual local removal and native Termux/vault acceptance are not established by that output.
 
+
+## Priority platform matrix (new candidate)
+
+| Platform | Native installer acceptance |
+| --- | --- |
+| Kali Linux | NOT RUN on new candidate; prior legacy inventory/browser permission issues require retest |
+| Debian | NOT RUN on new candidate |
+| Ubuntu | NOT RUN on new candidate; historical CI does not establish native installation |
+| EndeavourOS | Historical 17/17 user-level checklist reported at `22aec9a`; revalidate changes as applicable |
+| macOS | Experimental; historical native smoke only |
+| Android/Termux | NOT APPLICABLE — discontinued |
+
+Use a separate disposable instance per distribution. Retain prior user data, do not bypass inventory guards, and do not execute user-owned code as root. No live-target activity is needed. A new documentation revision does not inherit test approval.
 
 ## Native platform acceptance record (blank template)
 
@@ -39,7 +52,7 @@ Never share raw configuration, logs, database contents, or credential values.
 | Candidate commit SHA | NOT RECORDED |
 | OS/distribution and version | NOT RECORDED |
 | Architecture and Python version | NOT RECORDED |
-| Shell and Termux version (if applicable) | NOT RECORDED |
+| Shell version | NOT RECORDED |
 | Backend actually loaded (Python or Rust) | NOT RECORDED |
 | Disposable install and data paths | NOT RECORDED (use redacted aliases) |
 | Tester and date | NOT RECORDED |
@@ -186,7 +199,7 @@ environment is detected, matching the installer selection. Native Android
 behavior remains subject to real acceptance testing.
 
 
-## Termux dependency probe — 7b798d4 (2026-12-10)
+## Historical Termux dependency probe — 7b798d4 (2026-12-10; retired scope)
 
 Maintainer-reported Android ARM64 / CPython 3.14.10 evidence: clean native
 pydantic-core 2.50.5 build with Maturin 1.16.0, targeting Python Android API
@@ -212,7 +225,7 @@ native system packages has validated dependency resolution, provenance,
 launcher behavior, inventory, reinstall, uninstall and rollback. Do not copy
 an arbitrary system site-packages tree, change package ownership, globally
 turn off build isolation, or relabel an incompatible wheel. The disposable
-Android installation acceptance gate remains BLOCKED.
+Android installation was BLOCKED at that checkpoint; it is now NOT APPLICABLE to the V7 release scope.
 
 
 ### Isolated Termux dependency validation
@@ -227,3 +240,8 @@ even when the caller has an ambient PYTHONPATH. Desktop import behavior and
 launcher behavior are unchanged. This is a staged import check, not a full
 transitive metadata audit or a guarantee of hermetic execution at runtime.
 It does not resolve the native build failure or enable system-package reuse.
+
+
+## Termux discontinuation — 2026-12-11
+
+Historical maintainer evidence: a subsequent native Cryptography 51.0.1 wheel build succeeded for CPython 3.14 ABI3, Android API 24 ARM64 in 4m04s. Isolated wheel import and complete installation were not demonstrated. Do not resume Android build or acceptance work as a release requirement. Keep legacy user-data protection and diagnostics intact until a separately reviewed retirement/migration plan is implemented. No automatic deletion of previous installations or test artifacts.

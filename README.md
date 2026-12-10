@@ -51,7 +51,7 @@ O Raven Eye é uma ferramenta de terminal para estudantes de segurança, pesquis
 | Disponível nesta branch | Experimental ou em transição |
 | --- | --- |
 | Interface de terminal, relatórios TXT/JSON/HTML/Markdown/CSV/PDF, leitura de logs e Doctor | Engine assíncrona e renderização headless dependente do ambiente |
-| Persistência SQLite, caches e configurações locais | Integração real de cofres em diferentes desktops; instalação com privilégios e Termux nativo |
+| Persistência SQLite, caches e configurações locais | Integração real de cofres em diferentes desktops; instalação com privilégios |
 | Leitura de relatórios históricos e integrações opcionais | Limpeza de referências e dependências legadas do scanner aposentado |
 
 O scanner de vulnerabilidades dedicado foi descontinuado nesta branch: os pontos de entrada aposentados recusam execução. Resultados históricos e heurísticos não são comprovação de vulnerabilidade. Não é uma certificação de segurança, nem substitui revisão humana.
@@ -65,8 +65,12 @@ O scanner de vulnerabilidades dedicado foi descontinuado nesta branch: os pontos
 | Linux x86-64 (Ubuntu CI), CPython 3.11–3.13 | Suíte integral e build Rust travado aprovados |
 | EndeavourOS, CPython 3.14.10 | Inicialização, dependências, Doctor e navegação observados em relato local; instalação informada como bem-sucedida após preservar a antiga; em `fe6cf7d`, dry-run do desinstalador com e sem sudo aceitou o destino do usuário, sem alterações |
 | Cofres Linux e instalação privilegiada | Testes automatizados com mocks/fixtures; persistência de chave observada localmente, mas backend, isolamento e ciclo completo não comprovados |
-| Android/Termux nativo | Experimental; caminho estático previsto, teste em Android ainda pendente |
-| Windows, macOS e demais combinações | Não validados para esta beta |
+| Kali Linux, Debian e Ubuntu | Prioridade de aceitação da V7; instalação nativa no candidato atual ainda pendente por distribuição |
+| Android/Termux | Suporte descontinuado na V7 por decisão do mantenedor; fora dos critérios de lançamento |
+| macOS | Smoke nativo em CI histórico; instalação integral não validada |
+| Windows e demais combinações | Não validados para esta beta |
+
+**Escopo atual:** Kali Linux, Debian e Ubuntu são as prioridades. Arch/EndeavourOS permanece no escopo de manutenção; macOS mantém o escopo experimental existente. Não recomendamos novas instalações Android/Termux. As evidências anteriores permanecem históricas; a presença de código legado não implica suporte. Consulte [a matriz de aceitação](docs/V7_INSTALLER_ACCEPTANCE.md).
 
 Requisito declarado: Python >=3.11 e <3.15. A extensão Rust e a renderização headless são opcionais. Não confunda disponibilidade de código com suporte verificado.
 
@@ -139,7 +143,7 @@ Veja / See [integrações de API](docs/api-integrations.md), [política de dados
 
 Raven Eye is a terminal-based web assessment and reconnaissance tool for security students and practitioners working in owned labs or explicitly authorized engagements. It combines web mapping, optional integrations, local SQLite storage, reporting and runtime diagnostics. The V7 branch is a **draft for a future public beta**, not a published release. The runtime and package still identify as 6.6.6. The dedicated vulnerability scanner has been retired; historical reports remain readable. The async engine, optional headless rendering and real platform integrations remain in transition.
 
-**Verified:** Linux x86-64 CI on Python 3.11–3.13 (including locked Rust sanitizer builds and Python fallback). **Observed:** EndeavourOS Python 3.14.10 local startup and a maintainer-reported successful user installation; no complete privileged-install or native-vault acceptance. The maintainer's `fe6cf7d` uninstall dry-run succeeded both with and without sudo, targeting the user installation without modifying files. **Pending:** native Android/Termux, full real credential-vault lifecycle, privileged Linux installation/removal, and other platforms. See [CI at fe6cf7d](https://github.com/corujareal/Raven-Eye/actions/runs/47929038568), [Python/Rust audits](https://github.com/corujareal/Raven-Eye/actions/runs/47929038437) and [secret-history audit](https://github.com/corujareal/Raven-Eye/actions/runs/47929038268). The full offline suite passed 695 tests per Python version; the selected suite passed 461, including installer fixtures. These results do not establish native Termux or vault support.
+**Verified:** Linux x86-64 CI on Python 3.11–3.13 (including locked Rust sanitizer builds and Python fallback). **Observed:** EndeavourOS Python 3.14.10 local startup and a maintainer-reported successful user installation; no complete privileged-install or native-vault acceptance. The maintainer's `fe6cf7d` uninstall dry-run succeeded both with and without sudo, targeting the user installation without modifying files. **Current V7 scope:** Kali Linux, Debian and Ubuntu are the priority for native acceptance. Arch/EndeavourOS remains in maintenance scope; macOS remains experimental. Android/Termux support is discontinued and excluded from release acceptance; legacy code may remain temporarily for safe maintenance. **Pending:** native acceptance on each priority distribution, remaining credential-vault checks, privileged Linux installation/removal, and other platforms. See [CI at fe6cf7d](https://github.com/corujareal/Raven-Eye/actions/runs/47929038568), [Python/Rust audits](https://github.com/corujareal/Raven-Eye/actions/runs/47929038437) and [secret-history audit](https://github.com/corujareal/Raven-Eye/actions/runs/47929038268). The full offline suite passed 695 tests per Python version; the selected suite passed 461, including installer fixtures. These results do not establish native Termux or vault support.
 
 Back up local data privately before upgrades. Do not force deletion of unrecognized installations, migrate old secrets automatically or remove live SQLite sidecars. See [draft beta notes](docs/V7_RELEASE_DRAFT.md), [local data policy](docs/LOCAL_DATA.md) and [changelog](CHANGELOG.md). Report ordinary bugs through [Issues](https://github.com/corujareal/Raven-Eye/issues) and security concerns via [SECURITY.md](SECURITY.md). No license has been declared; public visibility is not an open-source license.
 
