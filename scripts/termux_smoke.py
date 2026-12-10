@@ -27,12 +27,12 @@ def shareable_summary(result):
         }
 
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "ok": result.get("ok") if type(result.get("ok")) is bool else None,
         "python": flags("python", ("supported",)),
         "environment": flags("environment", ("termux", "venv")),
         "headless_rendering": flags("headless_rendering", ("configured", "available", "optional")),
-        "filesystem": flags("filesystem", ("cwd_writable", "database_parent_writable")),
+        "filesystem": flags("filesystem", ("cwd_writable", "database_parent_writable", "database_path_ready")),
         "playwright_browsers": flags("playwright_browsers", ("chromium", "firefox", "webkit")),
     }
 

@@ -38,7 +38,9 @@ def test_doctor_treats_headless_browser_as_optional_unless_configured(monkeypatc
     )
     monkeypatch.setattr(doctor_module, "chromium_runtime_smoke", lambda: (False, "fixture launch failed"))
 
-    result = run_doctor({"database_path": str(tmp_path / "raveneye.db")})
+    private = tmp_path.resolve() / "private"
+    private.mkdir(mode=0o700)
+    result = run_doctor({"database_path": str(private / "raveneye.db")})
 
     assert result["ok"] is True
     assert result["required_playwright_browsers"] == []
@@ -52,7 +54,7 @@ def test_doctor_treats_headless_browser_as_optional_unless_configured(monkeypatc
     assert "crawler estático permanece disponível" in render_doctor(result, language="pt")
 
     configured = run_doctor({
-        "database_path": str(tmp_path / "raveneye.db"),
+        "database_path": str(private / "raveneye.db"),
         "headless_rendering": True,
     })
     assert configured["ok"] is False
@@ -321,3 +323,58 @@ def test_doctor_venv_tracks_interpreter_not_environment_variable(monkeypatch, tm
     result = run_doctor({"database_path": str(tmp_path / "fixture.db")})
     assert result["environment"]["venv"] is isolated
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX privacy modes")
+@pytest.mark.parametrize("kind,ready", [
+    ("missing", True), ("private", True), ("public-parent", False),
+    ("public-file", False), ("orphan-sidecar", False), ("symlink", False),
+    ("private-existing-file", True),
+])
+def test_doctor_default_sqlite_path_readiness_is_nonmutating(tmp_path, monkeypatch, kind, ready):
+    base = tmp_path.resolve()
+    monkeypatch.chdir(base)
+    monkeypatch.setattr(doctor_module, "_available", lambda name: True)
+    monkeypatch.setattr(doctor_module, "_browser_inventory", lambda: {})
+    monkeypatch.setattr(doctor_module, "chromium_runtime_smoke", lambda: (False, "fixture"))
+    monkeypatch.setattr(doctor_module, "system_chromium_executable", lambda: None)
+    monkeypatch.delenv("RAVENEYE_HEADLESS_RENDERING", raising=False)
+    data = base / "data"
+    db = data / "raveneye.db"
+    if kind == "symlink":
+        real = base / "elsewhere"
+        real.mkdir(mode=0o700)
+        data.symlink_to(real, target_is_directory=True)
+    elif kind != "missing":
+        data.mkdir(mode=0o700)
+        if kind == "public-parent":
+            data.chmod(0o755)
+        if kind in {"public-file", "private-existing-file"}:
+            db.write_bytes(b"synthetic fixture")
+            db.chmod(0o644 if kind == "public-file" else 0o600)
+        if kind == "orphan-sidecar":
+            wal = data / "raveneye.db-wal"
+            wal.write_bytes(b"synthetic recovery data")
+            wal.chmod(0o600)
+    def snapshot():
+        return {str(path.relative_to(base)): (path.lstat().st_mode,
+                path.read_bytes() if path.is_file() and not path.is_symlink() else None)
+                for path in base.rglob("*")}
+    before = snapshot()
+    result = run_doctor()
+    assert result["filesystem"]["database_path_ready"] is ready
+    assert result["ok"] is ready
+    assert snapshot() == before
+
+
+def test_doctor_termux_excludes_linux_only_uvloop_requirement(tmp_path, monkeypatch):
+    monkeypatch.setenv("PREFIX", "/data/data/com.termux/files/usr")
+    monkeypatch.setattr(doctor_module.sys, "platform", "linux")
+    monkeypatch.setattr(doctor_module, "_available", lambda name: name != "uvloop")
+    monkeypatch.setattr(doctor_module, "_browser_inventory", lambda: {})
+    monkeypatch.setattr(doctor_module, "chromium_runtime_smoke", lambda: (False, "fixture"))
+    monkeypatch.setattr(doctor_module, "system_chromium_executable", lambda: None)
+    monkeypatch.delenv("RAVENEYE_HEADLESS_RENDERING", raising=False)
+    result = run_doctor({"database_path": str(tmp_path.resolve() / "private" / "fixture.db")})
+    assert result["environment"]["termux"]
+    assert "uvloop" not in result["runtime_dependencies"]

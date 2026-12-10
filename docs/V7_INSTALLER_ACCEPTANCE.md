@@ -167,3 +167,20 @@ destination or reviewed backup rather than editing the inventory. No
 automatic adoption, deletion, permission changes or data migration occurs.
 Tests cover the default dependency list, Termux dependency list and
 non-destructive refusal of an incomplete legacy inventory.
+
+
+## Read-only SQLite destination diagnosis
+
+Doctor retains the existing database-parent writability hint and adds
+database_path_ready. Overall readiness requires both, along with the prior
+checks. The new status checks existing private directory/file policy,
+ordinary access, ambiguous paths, symlinks and orphan sidecars without
+creating or opening a database. It is an advisory check, not an integrity
+test or guarantee against concurrent filesystem changes. The default path
+is unchanged; existing data is not moved, deleted or chmodded. A writable
+but non-private existing data directory must be reviewed by its owner.
+The reduced Doctor JSON schema is now version 2: it adds only the
+boolean/null database_path_ready field, with no paths or exception text.
+Termux Doctor no longer requires Linux-only uvloop when the Termux
+environment is detected, matching the installer selection. Native Android
+behavior remains subject to real acceptance testing.

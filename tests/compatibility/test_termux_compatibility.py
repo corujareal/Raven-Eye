@@ -154,7 +154,7 @@ def test_termux_shareable_json_omits_free_text(monkeypatch, capsys, tmp_path, la
         "python": {"supported": True, "version": private},
         "environment": {"termux": True, "venv": False, "executable": private},
         "headless_rendering": {"configured": False, "available": True, "optional": True, "diagnostic": private},
-        "filesystem": {"cwd_writable": True, "database_parent_writable": False, "browser_locations": [private]},
+        "filesystem": {"cwd_writable": True, "database_parent_writable": False, "database_path_ready": private, "browser_locations": [private]},
         "playwright_browsers": {"chromium": True, "firefox": False, "webkit": private, private: True},
         "runtime_dependencies": {private: False},
         "system_chromium": private,
@@ -167,12 +167,12 @@ def test_termux_shareable_json_omits_free_text(monkeypatch, capsys, tmp_path, la
     captured = capsys.readouterr()
     assert private not in captured.out
     assert json.loads(captured.out) == {
-        "schema_version": 1,
+        "schema_version": 2,
         "ok": ok,
         "python": {"supported": True},
         "environment": {"termux": True, "venv": False},
         "headless_rendering": {"configured": False, "available": True, "optional": True},
-        "filesystem": {"cwd_writable": True, "database_parent_writable": False},
+        "filesystem": {"cwd_writable": True, "database_parent_writable": False, "database_path_ready": None},
         "playwright_browsers": {"chromium": True, "firefox": False, "webkit": None},
     }
     assert fixture == original
@@ -205,7 +205,7 @@ def test_termux_shareable_json_marks_missing_status_unknown():
     ("python", ("supported",)),
     ("environment", ("termux", "venv")),
     ("headless_rendering", ("configured", "available", "optional")),
-    ("filesystem", ("cwd_writable", "database_parent_writable")),
+    ("filesystem", ("cwd_writable", "database_parent_writable", "database_path_ready")),
     ("playwright_browsers", ("chromium", "firefox", "webkit")),
 ])
 @pytest.mark.parametrize("value", [None, "synthetic-private-value", [], 42])

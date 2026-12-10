@@ -12,6 +12,7 @@ from typing import Any
 
 from raveneye.core.browser import chromium_runtime_smoke, system_chromium_executable
 from raveneye.core.terminal_safety import strip_terminal_controls
+from raveneye.database.local_storage import sqlite_path_ready
 from raveneye_pkg.constants import TOOL_VERSION
 from raveneye_pkg.i18n import translate
 
@@ -152,8 +153,9 @@ def _database_parent_writable(parent: Path) -> bool:
 def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
     cfg = config or {}
     db = Path(str(cfg.get("database_path", "data/raveneye.db"))).expanduser()
+    termux = bool(os.environ.get("TERMUX_VERSION") or "com.termux" in os.environ.get("PREFIX", ""))
     dependencies = {name: _available(name) for name in REQUIRED_DEPENDENCIES}
-    if sys.platform == "linux":
+    if sys.platform == "linux" and not termux:
         dependencies["uvloop"] = _available("uvloop")
     browsers = _browser_inventory()
     headless_configured = bool(cfg.get("headless_rendering", False)) or (
@@ -167,7 +169,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
             "supported": (3, 11) <= sys.version_info[:2] < (3, 15),
         },
         "environment": {
-            "termux": bool(os.environ.get("TERMUX_VERSION") or "com.termux" in os.environ.get("PREFIX", "")),
+            "termux": termux,
             "venv": sys.prefix != sys.base_prefix,
             "executable": sys.executable,
         },
@@ -185,6 +187,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         "filesystem": {
             "cwd_writable": os.access(Path.cwd(), os.W_OK),
             "database_parent_writable": _database_parent_writable(db.parent),
+            "database_path_ready": sqlite_path_ready(db),
             "browser_locations": [str(path) for path in _browser_locations()],
         },
         "tools": {"python3": shutil.which("python3"), "git": shutil.which("git"), "nmap": shutil.which("nmap")},
@@ -195,6 +198,8 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         and all(browsers.get(engine, False) for engine in REQUIRED_PLAYWRIGHT_BROWSERS)
         and (headless_available or not headless_configured)
         and checks["filesystem"]["cwd_writable"]
+        and checks["filesystem"]["database_parent_writable"]
+        and checks["filesystem"]["database_path_ready"]
     )
     return checks
 
@@ -229,5 +234,7 @@ def render_doctor(result: dict[str, Any], *, language: object = "en") -> str:
     fs = result["filesystem"]
     lines.append(t("Current directory writable: {status}").format(status="OK" if fs["cwd_writable"] else t("NO")))
     lines.append(t("Database parent writable: {status}").format(status="OK" if fs["database_parent_writable"] else t("NO")))
+    if "database_path_ready" in fs:
+        lines.append(t("Database path ready: {status}").format(status="OK" if fs["database_path_ready"] else t("NO")))
     lines.append(t("Browser cache: {paths}").format(paths=", ".join(fs["browser_locations"])))
     return "\n".join(strip_terminal_controls(line) for line in lines)

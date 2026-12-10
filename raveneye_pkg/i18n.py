@@ -183,6 +183,7 @@ CATALOG = {
     "Chromium headless: optional and unavailable; static crawler remains available": ("Chromium headless: opcional e indisponível; crawler estático permanece disponível", "Chromium headless: opcional y no disponible; el rastreador estático sigue disponible", "Chromium headless: необязателен и недоступен; статический краулер остаётся доступным"),
     "Current directory writable: {status}": ("Diretório atual gravável: {status}", "Directorio actual escribible: {status}", "Текущий каталог доступен для записи: {status}"),
     "Database parent writable: {status}": ("Diretório pai do banco gravável: {status}", "Directorio padre de la base de datos escribible: {status}", "Родительский каталог базы данных доступен для записи: {status}"),
+    "Database path ready: {status}": ("Caminho do banco pronto: {status}", "Ruta de la base de datos preparada: {status}", "Путь к базе данных готов: {status}"),
     "NO": ("NÃO", "NO", "НЕТ"),
     "Browser cache: {paths}": ("Cache de browsers: {paths}", "Caché de navegadores: {paths}", "Кэш браузеров: {paths}"),
     "configured": ("configurada", "configurada", "настроено"),
