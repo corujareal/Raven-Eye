@@ -193,6 +193,27 @@ confirm() {
   case "$reply" in [yY]|[yY][eE][sS]) return 0 ;; *) return 1 ;; esac
 }
 
+# Check ordinary directory permissions before any removal. This is not a
+# guarantee against ACL/sticky-bit/mount changes or concurrent mutations.
+check_writable_directory() {
+  if [ ! -w "$1" ] || [ ! -x "$1" ]; then
+    echo "Permissões insuficientes para remover arquivos em: $1" >&2
+    return 1
+  fi
+}
+
+check_removal_permissions() (
+  check_writable_directory "$(dirname "$1")" || return 1
+  find "$1" -type d -exec sh -c '
+    for directory do
+      if [ ! -w "$directory" ] || [ ! -x "$directory" ]; then
+        printf "Permissões insuficientes para remover arquivos em: %s\n" "$directory" >&2
+        exit 1
+      fi
+    done
+  ' sh {} + || return 1
+)
+
 # Do not silently erase runtime data if it was saved inside the code tree.
 # The user can move the named paths to a trusted backup and retry.
 check_removal_data() (
@@ -234,6 +255,7 @@ check_removal_data() (
   fi
   current_entries=$(cd "$removal_dir" && find . -mindepth 1 -print) || return 1
   check_inventory_entries "$removal_dir" "$inventory" "$current_entries" || return 1
+  check_removal_permissions "$removal_dir" || return 1
   return 0
 )
 
@@ -303,6 +325,9 @@ remove_user_install() {
     echo "Nenhuma instalação RavenEye encontrada em $BIN_DIR / $LIB_DIR."
     return 0
   fi
+  if [ "$remove_launcher" = 1 ]; then
+    check_writable_directory "$BIN_DIR" || return 1
+  fi
   echo "Ações de remoção:"
   [ "$remove_launcher" = 0 ] || echo "  remover $launcher e o arquivo lateral RavenEye correspondente"
   [ "$remove_library" = 0 ] || echo "  remover $LIB_DIR (código e dependências da instalação)"
@@ -320,10 +345,20 @@ remove_user_install() {
   reject_unsafe_tree "$launcher" || return 1
   reject_unsafe_tree "$sidecar" || return 1
   if [ "$remove_launcher" = 1 ]; then
+    check_writable_directory "$BIN_DIR" || return 1
+  fi
+  # Keep the launcher and its sidecar if library removal fails. A recursive
+  # removal can still partially succeed; never report it as an atomic operation.
+  if [ "$remove_library" = 1 ]; then
+    if ! rm -rf "$LIB_DIR"; then
+      echo "Remoção da biblioteca incompleta; launcher preservado. Revise o estado restante antes de tentar novamente." >&2
+      return 1
+    fi
+  fi
+  if [ "$remove_launcher" = 1 ]; then
     rm -f "$launcher"
     [ ! -f "$sidecar" ] || rm -f "$sidecar"
   fi
-  if [ "$remove_library" = 1 ]; then rm -rf "$LIB_DIR"; fi
   echo "Instalação de usuário removida."
 }
 

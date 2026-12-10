@@ -244,6 +244,9 @@ def test_apt_system_uses_playwright_with_deps(tmp_path, os_release):
     assert result.returncode == 0, result.stderr
     python_calls = Path(env["PYTHON_LOG"]).read_text(encoding="utf-8")
     assert "-m playwright install --with-deps chromium\n" in python_calls
+    sudo_log = Path(env["SUDO_LOG"])
+    if sudo_log.exists():
+        assert "-m playwright" not in sudo_log.read_text(encoding="utf-8")
 
 
 def test_fedora_uses_dnf_for_native_chromium_and_never_calls_apt(tmp_path):
@@ -414,7 +417,8 @@ def test_install_handles_spaces_and_apostrophes_without_shell_interpolation(tmp_
     assert (special / "bin" / "raven.home").read_text(encoding="utf-8").strip() == str(special / "share" / "raveneye")
 
 
-def test_failed_pip_keeps_previously_active_vendor_tree(tmp_path):
+@pytest.mark.parametrize("pip_status", [42, 137])
+def test_failed_pip_keeps_previously_active_vendor_tree(tmp_path, pip_status):
     env = _env(tmp_path)
     lib_dir = Path(env["RAVENEYE_LIB_DIR"])
     vendor = lib_dir / "_vendor"
@@ -426,7 +430,7 @@ def test_failed_pip_keeps_previously_active_vendor_tree(tmp_path):
     old_source.write_text("previous source revision\n", encoding="utf-8")
     fake_python = tmp_path / "python-fail-pip"
     fake_python.write_text(
-        '#!/bin/sh\nif [ "${1:-}" = "-m" ] && [ "${2:-}" = "pip" ]; then exit 42; fi\nexec "$REAL_PYTHON" "$@"\n',
+        f'#!/bin/sh\nif [ "${{1:-}}" = "-m" ] && [ "${{2:-}}" = "pip" ]; then exit {pip_status}; fi\nexec "$REAL_PYTHON" "$@"\n',
         encoding="utf-8",
     )
     fake_python.chmod(0o755)
@@ -436,6 +440,9 @@ def test_failed_pip_keeps_previously_active_vendor_tree(tmp_path):
     assert result.returncode != 0
     assert sentinel.read_text(encoding="utf-8") == "previous"
     assert old_source.read_text(encoding="utf-8") == "previous source revision\n"
+    assert f"pip terminou com status {pip_status}" in result.stderr
+    assert ("SIGKILL" in result.stderr) == (pip_status == 137)
+    assert "Verifique a resolução DNS" not in result.stderr
 
 
 def test_failed_playwright_install_keeps_core_install_and_preserves_old_browser(tmp_path):
@@ -1082,3 +1089,46 @@ def test_install_under_sudo_refuses_before_mutation(tmp_path):
     assert "sem sudo" in result.stderr
     assert not Path(env["RAVENEYE_LIB_DIR"]).exists()
     assert not Path(env["PYTHON_LOG"]).exists()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="directory mode checks require non-root")
+def test_uninstall_refuses_nonwritable_managed_directory_before_removal(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    library = Path(env["RAVENEYE_LIB_DIR"])
+    vendor = library / "_vendor"
+    launcher = Path(env["RAVENEYE_BIN_DIR"]) / "raven"
+    inventory = library / ".raveneye-file-list"
+    before = inventory.read_bytes()
+    vendor.chmod(0o500)
+    try:
+        for args in (("--dry-run",), ("-y",)):
+            result = _run("uninstall.sh", env, *args)
+            assert result.returncode != 0
+            assert "Permissões insuficientes" in result.stderr
+            assert launcher.is_file()
+            assert (library / "RavenEye.py").is_file()
+            assert inventory.read_bytes() == before
+    finally:
+        vendor.chmod(0o700)
+
+
+def test_failed_library_removal_preserves_launcher_and_sidecar(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    fake_bin = Path(env["PATH"].split(os.pathsep)[0])
+    fake_rm = fake_bin / "rm"
+    fake_rm.write_text(
+        '#!/bin/sh\n'
+        'if [ "${1:-}" = "-rf" ] && [ "${2:-}" = "$RAVENEYE_LIB_DIR" ]; then exit 42; fi\n'
+        'exec "$REAL_RM" "$@"\n',
+        encoding="utf-8",
+    )
+    fake_rm.chmod(0o755)
+    env["REAL_RM"] = shutil.which("rm")
+    result = _run("uninstall.sh", env, "-y")
+    assert result.returncode != 0
+    assert "Remoção da biblioteca incompleta" in result.stderr
+    assert (Path(env["RAVENEYE_BIN_DIR"]) / "raven").is_file()
+    assert (Path(env["RAVENEYE_BIN_DIR"]) / "raven.home").is_file()
+    assert (Path(env["RAVENEYE_LIB_DIR"]) / "RavenEye.py").is_file()

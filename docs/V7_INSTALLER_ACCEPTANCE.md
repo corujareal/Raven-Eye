@@ -130,3 +130,24 @@ The exact tested revision is [c7d889c](https://github.com/corujareal/Raven-Eye/c
 For each manual gate, record the exact tested SHA, platform, result, observed exit status (when applicable), expected versus observed behavior and a sanitized evidence reference. Record the fixture and outside sentinel as aliases, never absolute personal paths. Use synthetic data only. For retained ordinary fixture files, compare digests before and after the operation; for SQLite, verify logical data preservation and integrity as described above. For vault checks, record only the selected backend and lifecycle outcomes, never stored values. Distinguish application failures from unavailable test infrastructure. A skipped, blocked or unknown required gate is not a pass. Do not copy automated results into the manual matrix.
 
 All native acceptance rows remain NOT RUN at this checkpoint. This documentation revision does not inherit the CI result of the tested revision.
+
+
+## Native test follow-up — candidate a8c3b3c
+
+Maintainer evidence: EndeavourOS clean install/removal succeeded; Kali legacy
+inventory and browser directory permissions require review; Termux stopped
+twice during pydantic-core build-dependency preparation, including a retry
+with reduced build parallelism. The signal cause is not established by the
+available memory snapshot. Do not retry the same candidate or assume DNS.
+The Python dependency set and actual Android compatibility remain unverified.
+
+Defensive follow-up: do not invoke staged Playwright Python through sudo/doas;
+let its own dependency installer request OS-package privileges. Existing
+root-owned files are not automatically chmod/chowned. Removal now checks
+directory permissions before deletion and keeps the launcher if recursive
+library deletion fails. This is a conservative preflight, not transactional
+deletion: ACLs, sticky directories, mounts, concurrent mutation and I/O
+errors may still cause partial library removal. A failed pip invocation
+reports its observed status instead of attributing every failure to DNS.
+Retest with synthetic fixtures and a disposable native account; do not
+override inventory checks or change ownership of existing user data.

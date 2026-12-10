@@ -347,21 +347,11 @@ install_playwright_chromium() {
 }
 
 install_playwright_chromium_with_deps() {
-  if [ "$(id -u)" -eq 0 ]; then
-    PYTHONPATH="$VENDOR_STAGE${PYTHONPATH:+:$PYTHONPATH}" \
-      PLAYWRIGHT_BROWSERS_PATH="$BROWSER_STAGE" \
-      "$PYTHON" -m playwright install --with-deps chromium
-  elif command -v sudo >/dev/null 2>&1; then
-    sudo env "PYTHONPATH=$VENDOR_STAGE${PYTHONPATH:+:$PYTHONPATH}" \
-      "PLAYWRIGHT_BROWSERS_PATH=$BROWSER_STAGE" "$PYTHON" \
-      -m playwright install --with-deps chromium
-  elif command -v doas >/dev/null 2>&1; then
-    doas env "PYTHONPATH=$VENDOR_STAGE${PYTHONPATH:+:$PYTHONPATH}" \
-      "PLAYWRIGHT_BROWSERS_PATH=$BROWSER_STAGE" "$PYTHON" \
-      -m playwright install --with-deps chromium
-  else
-    install_playwright_chromium
-  fi
+  # Let Playwright request elevation for OS dependencies itself. Never run
+  # Python from the user-writable staged vendor tree through sudo/doas.
+  PYTHONPATH="$VENDOR_STAGE${PYTHONPATH:+:$PYTHONPATH}" \
+    PLAYWRIGHT_BROWSERS_PATH="$BROWSER_STAGE" \
+    "$PYTHON" -m playwright install --with-deps chromium
 }
 
 run_chromium_smoke_test() {
@@ -799,8 +789,12 @@ fi
     exit 1
   }
   "$PYTHON" -m pip install --disable-pip-version-check --upgrade --target "$VENDOR_STAGE" -r "$REQ" || {
+    pip_status=$?
     echo "Não foi possível instalar as dependências em $VENDOR_DIR." >&2
-    echo "Verifique a resolução DNS de pypi.org e files.pythonhosted.org, e tente novamente sem sudo." >&2
+    echo "pip terminou com status $pip_status; consulte a mensagem anterior para identificar falha de rede, resolução, compilação ou encerramento do processo." >&2
+    if [ "$pip_status" -eq 137 ]; then
+      echo "Status compatível com SIGKILL; a causa não foi determinada. Não repita automaticamente a instalação." >&2
+    fi
     echo "A instalação ativa não foi substituída." >&2
     exit 1
   }
