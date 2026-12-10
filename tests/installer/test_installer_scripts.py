@@ -602,12 +602,12 @@ def test_installer_archive_excludes_runtime_secrets_and_dork_files():
         assert script.count(excluded) == 2
 
 
-def test_installer_includes_every_declared_dependency_and_chromium_smoke():
+def test_installer_includes_every_runtime_dependency_and_chromium_smoke():
     script = (ROOT / "installer" / "install.sh").read_text(encoding="utf-8")
     project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     declared: set[str] = set()
     for section_name in (
-        "tool.poetry.dependencies", "tool.poetry.group.dev.dependencies",
+        "tool.poetry.dependencies",
     ):
         start = project.index(f"[{section_name}]")
         section = project[start:].split("\n[", 1)[0]
