@@ -64,7 +64,7 @@ def source_inventory():
         if kind != b'blob' or mode not in {b'100644', b'100755'}:
             raise ValueError('Selected source contains a link or unsupported Git entry')
         files.append(path)
-    if not {'RavenEye.py', 'pyproject.toml', 'installer/install.sh', 'installer/uninstall.sh'} <= set(files):
+    if not {'RavenEye.py', 'pyproject.toml', 'installer/install.sh', 'installer/uninstall.sh', 'LICENSE', 'NOTICE'} <= set(files):
         raise ValueError('Incomplete committed source inventory')
     return revision, sorted(files)
 
@@ -124,7 +124,7 @@ def build(output):
 
 def main():
     parser = argparse.ArgumentParser(description='Build a clean ZIP from committed RavenEye source (Git checkout required).')
-    parser.add_argument('name', nargs='?', default='RavenEye_v6_6_6_RELEASE')
+    parser.add_argument('name', nargs='?', default='RavenEye_v7_0_0_RELEASE')
     parser.add_argument('--output', '-o', help='ZIP output path outside the checkout')
     args = parser.parse_args()
     if not args.output and (Path(args.name).name != args.name or args.name in {'.', '..'} or '\\' in args.name):

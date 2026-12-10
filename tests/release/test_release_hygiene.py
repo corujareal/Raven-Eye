@@ -23,7 +23,7 @@ def checkout(tmp_path):
     (root / 'installer').mkdir()
     (root / 'docs').mkdir()
     for name in ['RavenEye.py', 'pyproject.toml', 'installer/install.sh',
-                 'installer/uninstall.sh', 'docs/example.md']:
+                 'installer/uninstall.sh', 'docs/example.md', 'LICENSE', 'NOTICE']:
         (root / name).write_text('committed synthetic source', encoding='utf-8')
     git(root, 'init', '-q')
     git(root, 'add', '.')
@@ -58,6 +58,8 @@ def test_release_excludes_private_local_files_and_uses_committed_source(checkout
         assert 'RavenEye.py' in names
         assert 'pyproject.toml' in names
         assert 'installer/install.sh' in names
+        assert archive.read('LICENSE') == b'committed synthetic source'
+        assert archive.read('NOTICE') == b'committed synthetic source'
         assert not any(n.startswith(('.git/', 'reports/', root.name + '/')) for n in names)
         assert not {'.env', 'docs/local-private.txt', 'docs/external'} & set(names)
         assert not any(n.endswith(('.pyc', 'raveneye.db', 'raven_eye_config.json')) for n in names)
@@ -133,3 +135,24 @@ def test_export_substitution_refused_and_previous_archive_preserved(checkout, tm
     assert run_builder(checkout, output).returncode != 0
     assert output.read_bytes() == b'previous archive marker'
     assert not list(tmp_path.glob('.raveneye-release-*'))
+
+
+@pytest.mark.parametrize('missing', ['LICENSE', 'NOTICE'])
+def test_missing_committed_license_files_preserve_previous_archive(checkout, tmp_path, missing):
+    git(checkout, 'rm', missing)
+    git(checkout, 'commit', '-qm', 'missing license fixture')
+    # An uncommitted replacement cannot satisfy the committed-source requirement.
+    (checkout / missing).write_text('uncommitted substitute', encoding='utf-8')
+    output = tmp_path / 'candidate.zip'
+    output.write_bytes(b'previous archive marker')
+    assert run_builder(checkout, output).returncode != 0
+    assert output.read_bytes() == b'previous archive marker'
+    assert not list(tmp_path.glob('.raveneye-release-*'))
+
+
+def test_default_release_name_matches_v7(checkout, tmp_path):
+    result = subprocess.run([sys.executable, str(checkout / 'scripts/build_release.py')],
+                            capture_output=True)
+    assert result.returncode == 0
+    assert (tmp_path / 'RavenEye_v7_0_0_RELEASE.zip').is_file()
+    assert not (tmp_path / 'RavenEye_v6_6_6_RELEASE.zip').exists()
