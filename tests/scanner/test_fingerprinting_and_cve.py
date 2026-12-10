@@ -18,4 +18,4 @@ def test_cve_nvd_normalization_requires_exact_version():
 def test_html_is_self_contained():
     out=render("https://e.test",[{"severity":"INFO","name":"x","url":"u","confidence":"LOW"}])
     assert "self-contained report" in out
-    assert "RavenEye v6.6.6" in out
+    assert "RavenEye v7.0.0" in out
