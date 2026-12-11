@@ -1,0 +1,7 @@
+Raven Eye v7.0.0 — licensing scope
+
+The project's original code and other original materials covered by the maintainer's authorization are licensed under GNU GPL version 3 only (SPDX: GPL-3.0-only). See LICENSE. The maintainer has confirmed the rights necessary to license those materials.
+
+Third-party packages, tools, fonts, artwork and other third-party materials retain their own licenses and copyright notices. The project's license does not relicense third-party works or grant rights beyond those provided by their respective holders. Preserve applicable notices and terms when redistributing them.
+
+Dependencies declared in pyproject.toml and native/Cargo.toml, including the resolved Rust dependencies in native/Cargo.lock, are not asserted to be uniformly GPL-3.0-only. This notice is not a complete third-party attribution inventory or a certification of compatibility. Before publishing a distribution, inventory the actual resolved dependencies and bundled assets, verify their applicable licenses and compatibility, retain required notices and fulfill applicable source-code obligations. A vulnerability audit is not a license audit.
