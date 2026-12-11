@@ -6,7 +6,7 @@ build-backend = "maturin"
 name = "raveneye-native"
 dynamic = ["version"]
 license = "GPL-3.0-only"
-license-files = ["LICENSE", "NOTICE"]
+license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_LICENSES/*"]
 
 [tool.maturin]
 bindings = "pyo3"

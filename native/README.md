@@ -179,3 +179,5 @@ name, version and license expression. This does not certify third-party
 attribution, binary redistribution or corresponding-source obligations.
 
 Reference: [PEP 639](https://peps.python.org/pep-0639/).
+
+The [third-party license inventory](THIRD_PARTY_LICENSES/NOTICE.md) maps locked crates to their exact preserved texts. CI compares inventory and hashes against resolved Cargo sources and checks inclusion in the native wheel. Update inventory and texts together when the lockfile changes. This is not a complete redistribution compliance review.

@@ -110,6 +110,8 @@ jobs:
           expected = {(p["name"], p["version"]) for p in lock["package"] if "source" in p}
           packages = json.loads((work / "metadata.json").read_text())["packages"]
           observed = set()
+          committed = json.loads(Path("native/THIRD_PARTY_LICENSES/index.json").read_text())
+          records = []
           for p in sorted(packages, key=lambda x: (x["name"], x["version"])):
               if not p["source"]:
                   continue
@@ -125,11 +127,23 @@ jobs:
               for f in sorted(set(names)):
                   if f.is_file() and not f.is_symlink() and f.resolve().is_relative_to(root):
                       files.append({"file": str(f.relative_to(root)), "sha256": hashlib.sha256(f.read_bytes()).hexdigest()})
-              print(json.dumps({"crate": p["name"], "version": p["version"],
-                                "license": p["license"], "license_file": p["license_file"],
-                                "legal_files": files}, ensure_ascii=True))
+              record = {"crate": p["name"], "version": p["version"],
+                        "license": p["license"], "license_file": p["license_file"],
+                        "legal_files": files}
+              records.append(record)
+              print(json.dumps(record, ensure_ascii=True))
           if observed != expected:
               raise SystemExit("Metadata inventory differs from lockfile")
+          if records != committed["crates"]:
+              raise SystemExit("Committed third-party license inventory differs from resolved crates")
+          expected_hashes = {f["sha256"] for c in records for f in c["legal_files"]}
+          legal_dir = Path("native/THIRD_PARTY_LICENSES")
+          if {p.stem for p in legal_dir.glob("*.txt")} != expected_hashes:
+              raise SystemExit("Committed license text inventory differs")
+          for digest in expected_hashes:
+              if hashlib.sha256((legal_dir / (digest + ".txt")).read_bytes()).hexdigest() != digest:
+                  raise SystemExit("Committed third-party license text differs: " + digest)
+          print("Third-party text hashes verified:", len(expected_hashes))
           print("Locked third-party crates inventoried:", len(observed))
           print("Inventory covers resolved crates, not proof of binary linkage or license compliance.")
           PY
@@ -181,6 +195,18 @@ jobs:
                          if not any(PurePosixPath(n).name == name and archive.read(n) == Path(name).read_bytes() for n in legal_entries)]
               if missing:
                   raise SystemExit("Missing or altered project legal files: " + ", ".join(missing))
+              dist_info = metadata[0].rsplit("/", 1)[0]
+              legal_dir = Path("native/THIRD_PARTY_LICENSES")
+              for f in sorted(legal_dir.iterdir()):
+                  if not f.is_file() or f.is_symlink():
+                      raise SystemExit("Unexpected third-party license directory entry")
+                  rel = "THIRD_PARTY_LICENSES/" + f.name
+                  member = dist_info + "/licenses/" + rel
+                  if member not in names or archive.read(member) != f.read_bytes():
+                      raise SystemExit("Missing or altered third-party file in native wheel: " + rel)
+                  if rel not in info.get_all("License-File", []):
+                      raise SystemExit("Missing License-File metadata: " + rel)
+              print("Native wheel third-party notice files verified.")
               print("Native wheel project legal checks passed; third-party attribution review remains separate.")
           PY
       - name: Remove temporary native build and packages
