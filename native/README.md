@@ -167,3 +167,17 @@ No change to the Python package, native manifest or deployment requirements
 is made by this documentation clarification.
 
 Reference: [Maturin 1.16.0 distribution guide](https://github.com/pyo3/maturin/blob/v1.16.0/guide/src/distribution.md).
+
+### Native wheel legal metadata
+
+The standalone native project has its own `pyproject.toml`, using Maturin
+and the version from Cargo.toml. The root Python project still uses Poetry.
+The native LICENSE and NOTICE are exact copies of the repository-root
+files; update them together. The release package inspection workflow checks
+the embedded copies against the root files and checks the native wheel
+name, version and license expression. This does not certify third-party
+attribution, binary redistribution or corresponding-source obligations.
+
+Reference: [PEP 639](https://peps.python.org/pep-0639/).
+
+The [third-party license inventory](THIRD_PARTY_LICENSES/NOTICE.md) maps locked crates to their exact preserved texts. CI compares inventory and hashes against resolved Cargo sources and checks inclusion in the native wheel. Update inventory and texts together when the lockfile changes. This is not a complete redistribution compliance review.

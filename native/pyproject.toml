@@ -1,0 +1,13 @@
+[build-system]
+requires = ["maturin==1.16.0"]
+build-backend = "maturin"
+
+[project]
+name = "raveneye-native"
+dynamic = ["version"]
+license = "GPL-3.0-only"
+license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_LICENSES/*"]
+
+[tool.maturin]
+bindings = "pyo3"
+module-name = "raveneye_native"

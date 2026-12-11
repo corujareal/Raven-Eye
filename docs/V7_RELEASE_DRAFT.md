@@ -1,5 +1,36 @@
 # Raven Eye V7 — notas da beta pública (rascunho)
 
+## Estado atual — 11 de dezembro de 2026
+
+**Versão interna: 7.0.0. Merge concluído; release ainda não publicada.**
+
+O [PR #8](https://github.com/corujareal/Raven-Eye/pull/8) foi integrado à main em 10 de dezembro de 2026, no [SHA 6672fa7](https://github.com/corujareal/Raven-Eye/commit/6672fa7de5236d4d5f232c05f0780da7cf648599). O mantenedor relatou mais de quatro horas de validação manual de instalação e portabilidade; esse relato não substitui evidência individual de cada ambiente ou teste.
+
+| Verificação pós-merge | Evidência |
+| --- | --- |
+| Regressão de segurança | [6/6 jobs aprovados](https://github.com/corujareal/Raven-Eye/actions/runs/48624534486); em cada suíte offline Python 3.11, 3.12 e 3.13: 1.176 aprovados, 3 skips, 5 avisos |
+| Dependências Python e Rust | [Aprovadas](https://github.com/corujareal/Raven-Eye/actions/runs/48624534388) |
+| Histórico de segredos | [Aprovado](https://github.com/corujareal/Raven-Eye/actions/runs/48624534371) |
+| Portabilidade nativa | [3/5 jobs aprovados; 2 macOS na fila na consulta](https://github.com/corujareal/Raven-Eye/actions/runs/48624534459) |
+
+### Licenciamento e distribuição
+
+O código e materiais próprios abrangidos pela autorização do mantenedor estão sob GPL-3.0-only. Consulte [LICENSE](../LICENSE) e [NOTICE](../NOTICE). Os metadados de Python e Rust declaram a mesma licença; a extensão Rust conserva a versão interna 0.1.0. Componentes de terceiros conservam suas licenças e avisos.
+
+Antes de publicar:
+
+- Confirmar o resultado final da matriz de portabilidade.
+- Inspecionar o ZIP de fonte, o wheel Python e qualquer wheel nativo que efetivamente seja distribuído: metadados, licença, avisos, inventário, ausência de dados locais e checksums.
+- Conferir direitos e avisos de terceiros nos artefatos efetivos, incluindo dependências incorporadas e ativos visuais. Auditoria de vulnerabilidades não equivale à auditoria de licenças.
+- Registrar o SHA exato e as limitações restantes; não apresentar smoke tests como certificação de suporte integral.
+- Obter autorização final de publicação. Nenhuma tag, pacote ou release é criada por esta atualização.
+
+Os registros seguintes são históricos, preservados para rastreabilidade. Declarações antigas de PR em rascunho, licença ausente ou plataforma pendente representam o estado na data registrada, não o estado atual. Esta atualização documental não herda automaticamente a aprovação do SHA testado.
+
+---
+
+## Histórico de preparação
+
 **SEE BEYOND THE SURFACE.**
 
 Estado: **não publicada**. Texto preparado para uma futura apresentação; nenhum número de beta definitivo, tag, pacote ou release foi criado. A linha de desenvolvimento V7 utiliza a versão interna 7.0.0. Referência funcional validada: [`fe6cf7da99f65100db6a1bf8a1c28c8cfb31d8ab`](https://github.com/corujareal/Raven-Eye/commit/fe6cf7da99f65100db6a1bf8a1c28c8cfb31d8ab), [PR #7](https://github.com/corujareal/Raven-Eye/pull/7).

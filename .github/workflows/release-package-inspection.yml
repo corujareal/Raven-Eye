@@ -1,0 +1,214 @@
+name: Release package inspection
+on:
+  push:
+    branches: [main, v7-release-docs]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.13'
+      - name: Build temporary source ZIP and Python wheel (no publication)
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/raveneye-release-check"
+          python scripts/build_release.py --output "$RUNNER_TEMP/raveneye-release-check/source.zip"
+          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/raveneye-release-check" .
+      - name: Inspect exact license files and wheel metadata
+        run: |
+          python - <<'PY'
+          import hashlib
+          import os
+          import subprocess
+          import zipfile
+          from email.parser import BytesParser
+          from pathlib import Path, PurePosixPath
+
+          directory = Path(os.environ["RUNNER_TEMP"]) / "raveneye-release-check"
+          legal = {name: Path(name).read_bytes() for name in ("LICENSE", "NOTICE")}
+          wheels = list(directory.glob("*.whl"))
+          if len(wheels) != 1:
+              raise SystemExit("Expected exactly one Python wheel")
+          print("Inspected checkout:", subprocess.check_output(
+              ["git", "rev-parse", "HEAD"], text=True).strip())
+          for package in (directory / "source.zip", wheels[0]):
+              with zipfile.ZipFile(package) as archive:
+                  names = archive.namelist()
+                  if len(set(names)) != len(names) or archive.testzip() is not None:
+                      raise SystemExit("Invalid archive")
+                  for name in names:
+                      path = PurePosixPath(name)
+                      if path.is_absolute() or ".." in path.parts or chr(92) in name:
+                          raise SystemExit("Unsafe archive path")
+                  if package.suffix == ".zip":
+                      for name, expected in legal.items():
+                          if name not in names or archive.read(name) != expected:
+                              raise SystemExit("Missing or altered source legal file: " + name)
+                  else:
+                      metadata = [n for n in names if n.endswith(".dist-info/METADATA")]
+                      if len(metadata) != 1:
+                          raise SystemExit("Expected one wheel METADATA")
+                      info = BytesParser().parsebytes(archive.read(metadata[0]))
+                      if info.get("Name", "").lower() != "raveneye" or info.get("Version") != "7.0.0":
+                          raise SystemExit("Unexpected wheel name or version")
+                      expression = info.get("License-Expression") or info.get("License")
+                      if expression != "GPL-3.0-only":
+                          raise SystemExit("Unexpected wheel license metadata")
+                      dist_info = metadata[0].rsplit("/", 1)[0]
+                      for name, expected in legal.items():
+                          candidates = [dist_info + "/licenses/" + name, dist_info + "/" + name]
+                          if not any(n in names and archive.read(n) == expected for n in candidates):
+                              raise SystemExit("Missing or altered wheel legal file: " + name)
+                      print("Python wheel metadata: raveneye 7.0.0 GPL-3.0-only")
+                  print(package.name, "entries:", len(names))
+              with package.open("rb") as stream:
+                  print(package.name, "sha256:", hashlib.file_digest(stream, "sha256").hexdigest())
+          print("Own license and notice checks passed; third-party attribution review remains separate.")
+          PY
+      - name: Remove temporary packages
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/raveneye-release-check"
+  inspect-native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.13'
+      - run: python -m pip install 'maturin==1.16.0'
+      - name: Fetch locked crates and inventory declared licenses
+        env:
+          CARGO_HOME: ${{ runner.temp }}/raveneye-license-cargo
+          CARGO_TARGET_DIR: ${{ runner.temp }}/raveneye-license-target
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/raveneye-native-inspection"
+          cargo fetch --locked --manifest-path native/Cargo.toml
+          cargo metadata --format-version 1 --locked --offline --manifest-path native/Cargo.toml > "$RUNNER_TEMP/raveneye-native-inspection/metadata.json"
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          import tomllib
+          from pathlib import Path
+
+          work = Path(os.environ["RUNNER_TEMP"]) / "raveneye-native-inspection"
+          cargo_home = Path(os.environ["CARGO_HOME"]).resolve()
+          lock = tomllib.loads(Path("native/Cargo.lock").read_text())
+          expected = {(p["name"], p["version"]) for p in lock["package"] if "source" in p}
+          packages = json.loads((work / "metadata.json").read_text())["packages"]
+          observed = set()
+          committed = json.loads(Path("native/THIRD_PARTY_LICENSES/index.json").read_text())
+          records = []
+          for p in sorted(packages, key=lambda x: (x["name"], x["version"])):
+              if not p["source"]:
+                  continue
+              observed.add((p["name"], p["version"]))
+              root = Path(p["manifest_path"]).resolve().parent
+              if not root.is_relative_to(cargo_home):
+                  raise SystemExit("Unexpected crate directory")
+              names = [f for f in root.iterdir()
+                       if f.name.upper().startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE", "COPYRIGHT"))]
+              if p["license_file"]:
+                  names.append(root / p["license_file"])
+              files = []
+              for f in sorted(set(names)):
+                  if f.is_file() and not f.is_symlink() and f.resolve().is_relative_to(root):
+                      files.append({"file": str(f.relative_to(root)), "sha256": hashlib.sha256(f.read_bytes()).hexdigest()})
+              record = {"crate": p["name"], "version": p["version"],
+                        "license": p["license"], "license_file": p["license_file"],
+                        "legal_files": files}
+              records.append(record)
+              print(json.dumps(record, ensure_ascii=True))
+          if observed != expected:
+              raise SystemExit("Metadata inventory differs from lockfile")
+          if records != committed["crates"]:
+              raise SystemExit("Committed third-party license inventory differs from resolved crates")
+          expected_hashes = {f["sha256"] for c in records for f in c["legal_files"]}
+          legal_dir = Path("native/THIRD_PARTY_LICENSES")
+          if {p.stem for p in legal_dir.glob("*.txt")} != expected_hashes:
+              raise SystemExit("Committed license text inventory differs")
+          for digest in expected_hashes:
+              if hashlib.sha256((legal_dir / (digest + ".txt")).read_bytes()).hexdigest() != digest:
+                  raise SystemExit("Committed third-party license text differs: " + digest)
+          print("Third-party text hashes verified:", len(expected_hashes))
+          print("Locked third-party crates inventoried:", len(observed))
+          print("Inventory covers resolved crates, not proof of binary linkage or license compliance.")
+          PY
+      - name: Build temporary native wheel
+        env:
+          CARGO_HOME: ${{ runner.temp }}/raveneye-license-cargo
+          CARGO_TARGET_DIR: ${{ runner.temp }}/raveneye-license-target
+        run: |
+          set -euo pipefail
+          python -m maturin build --manifest-path native/Cargo.toml --locked --offline --release --out "$RUNNER_TEMP/raveneye-native-inspection"
+          git diff --exit-code -- native/Cargo.lock
+      - name: Inspect native wheel metadata and legal files
+        run: |
+          python - <<'PY'
+          import hashlib
+          import os
+          import re
+          import zipfile
+          from email.parser import BytesParser
+          from pathlib import Path, PurePosixPath
+
+          work = Path(os.environ["RUNNER_TEMP"]) / "raveneye-native-inspection"
+          wheels = list(work.glob("*.whl"))
+          if len(wheels) != 1:
+              raise SystemExit("Expected one native wheel")
+          wheel = wheels[0]
+          with zipfile.ZipFile(wheel) as archive:
+              names = archive.namelist()
+              if len(set(names)) != len(names) or archive.testzip() is not None:
+                  raise SystemExit("Invalid native wheel")
+              for name in names:
+                  path = PurePosixPath(name)
+                  if path.is_absolute() or ".." in path.parts or chr(92) in name:
+                      raise SystemExit("Unsafe archive path")
+              metadata = [n for n in names if n.endswith(".dist-info/METADATA")]
+              if len(metadata) != 1:
+                  raise SystemExit("Expected one native wheel METADATA")
+              info = BytesParser().parsebytes(archive.read(metadata[0]))
+              expression = info.get("License-Expression") or info.get("License")
+              version = re.search(r'^version\s*=\s*"([^"]+)"', Path("native/Cargo.toml").read_text(), re.M).group(1)
+              print("Native wheel metadata:", info.get("Name"), info.get("Version"), expression)
+              print("Native wheel entries:", len(names))
+              print("Native wheel SHA256:", hashlib.sha256(wheel.read_bytes()).hexdigest())
+              if re.sub(r"[-_.]+", "-", info.get("Name", "").lower()) != "raveneye-native" or info.get("Version") != version or expression != "GPL-3.0-only":
+                  raise SystemExit("Unexpected native wheel metadata")
+              legal_entries = [n for n in names if PurePosixPath(n).name.upper().startswith(("LICENSE", "LICENCE", "NOTICE", "COPYING", "COPYRIGHT"))]
+              print("Native wheel legal entries:", legal_entries)
+              missing = [name for name in ("LICENSE", "NOTICE")
+                         if not any(PurePosixPath(n).name == name and archive.read(n) == Path(name).read_bytes() for n in legal_entries)]
+              if missing:
+                  raise SystemExit("Missing or altered project legal files: " + ", ".join(missing))
+              dist_info = metadata[0].rsplit("/", 1)[0]
+              legal_dir = Path("native/THIRD_PARTY_LICENSES")
+              for f in sorted(legal_dir.iterdir()):
+                  if not f.is_file() or f.is_symlink():
+                      raise SystemExit("Unexpected third-party license directory entry")
+                  rel = "THIRD_PARTY_LICENSES/" + f.name
+                  member = dist_info + "/licenses/" + rel
+                  if member not in names or archive.read(member) != f.read_bytes():
+                      raise SystemExit("Missing or altered third-party file in native wheel: " + rel)
+                  if rel not in info.get_all("License-File", []):
+                      raise SystemExit("Missing License-File metadata: " + rel)
+              print("Native wheel third-party notice files verified.")
+              print("Native wheel project legal checks passed; third-party attribution review remains separate.")
+          PY
+      - name: Remove temporary native build and packages
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/raveneye-native-inspection" "$RUNNER_TEMP/raveneye-license-cargo" "$RUNNER_TEMP/raveneye-license-target"
