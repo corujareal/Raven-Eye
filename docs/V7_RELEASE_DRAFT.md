@@ -1,29 +1,42 @@
 # Raven Eye V7 — notas da beta pública (rascunho)
 
-## Estado atual — 11 de dezembro de 2026
+## Estado atual — 12 de dezembro de 2026
 
-**Versão interna: 7.0.0. Merge concluído; release ainda não publicada.**
+**Versão interna: 7.0.0. PRs #8 e #9 integrados; release ainda não publicada.**
 
-O [PR #8](https://github.com/corujareal/Raven-Eye/pull/8) foi integrado à main em 10 de dezembro de 2026, no [SHA 6672fa7](https://github.com/corujareal/Raven-Eye/commit/6672fa7de5236d4d5f232c05f0780da7cf648599). O mantenedor relatou mais de quatro horas de validação manual de instalação e portabilidade; esse relato não substitui evidência individual de cada ambiente ou teste.
+Baseline das evidências: [d7139d21](https://github.com/corujareal/Raven-Eye/commit/d7139d21cdaab64327aedf097f854e071a3c17fc). O [PR #8](https://github.com/corujareal/Raven-Eye/pull/8) integrou a fundação híbrida; o [PR #9](https://github.com/corujareal/Raven-Eye/pull/9) integrou a preparação documental e a inspeção de pacotes. O mantenedor relatou mais de quatro horas de validação manual de instalação e portabilidade; esse relato não substitui evidência individual de cada ambiente ou teste.
 
 | Verificação pós-merge | Evidência |
 | --- | --- |
-| Regressão de segurança | [6/6 jobs aprovados](https://github.com/corujareal/Raven-Eye/actions/runs/48624534486); em cada suíte offline Python 3.11, 3.12 e 3.13: 1.176 aprovados, 3 skips, 5 avisos |
-| Dependências Python e Rust | [Aprovadas](https://github.com/corujareal/Raven-Eye/actions/runs/48624534388) |
-| Histórico de segredos | [Aprovado](https://github.com/corujareal/Raven-Eye/actions/runs/48624534371) |
-| Portabilidade nativa | [3/5 jobs aprovados; 2 macOS na fila na consulta](https://github.com/corujareal/Raven-Eye/actions/runs/48624534459) |
+| Regressão de segurança | [6/6 jobs aprovados](https://github.com/corujareal/Raven-Eye/actions/runs/48900144766); em cada suíte offline Python 3.11, 3.12 e 3.13: 1.176 aprovados, 3 skips, 5 avisos |
+| Dependências Python e Rust | [2/2 jobs aprovados](https://github.com/corujareal/Raven-Eye/actions/runs/48900144925) |
+| Histórico de segredos | [1/1 job aprovado](https://github.com/corujareal/Raven-Eye/actions/runs/48900144820) |
+| Portabilidade nativa | [5/5 jobs aprovados](https://github.com/corujareal/Raven-Eye/actions/runs/48900144876); smoke tests Linux x86_64/ARM e macOS Intel/ARM, não certificação de suporte integral |
+| Inspeção de distribuição | [2/2 jobs aprovados](https://github.com/corujareal/Raven-Eye/actions/runs/48900144830) |
+
+Total: 5 workflows e 16 jobs aprovados nesse SHA. As três suítes offline somam 3.528 execuções aprovadas, 9 skips e 15 avisos, não contagens de testes distintos.
 
 ### Licenciamento e distribuição
 
 O código e materiais próprios abrangidos pela autorização do mantenedor estão sob GPL-3.0-only. Consulte [LICENSE](../LICENSE) e [NOTICE](../NOTICE). Os metadados de Python e Rust declaram a mesma licença; a extensão Rust conserva a versão interna 0.1.0. Componentes de terceiros conservam suas licenças e avisos.
 
+| Pacote temporário inspecionado | Entradas | SHA-256 |
+| --- | ---: | --- |
+| [ZIP de fonte](https://github.com/corujareal/Raven-Eye/actions/runs/48900144830/job/150388789589) | 346 | `eb74aebc0d394345538b890213e8cda4cad716119e1bb29f0f4f4e5e398a5e72` |
+| [Wheel Python 7.0.0](https://github.com/corujareal/Raven-Eye/actions/runs/48900144830/job/150388789589) | 129 | `1efa81edf778fc25fe1d89930a775c79027cb7cde57ac54726e3ee442a4f2d81` |
+| [Wheel Rust 0.1.0, Linux x86_64, CPython 3.13](https://github.com/corujareal/Raven-Eye/actions/runs/48900144830/job/150388790078) | 20 | `a5fff31539ea785c64e9c28d2f2d003d25543e610b6280807c7c53b78e0b63f8` |
+
+O CI conferiu os avisos do projeto e os metadados de licença, inventariou 14 crates travados e verificou os hashes de 10 textos legais de terceiros. O inventário Rust está em [native/THIRD_PARTY_LICENSES](../native/THIRD_PARTY_LICENSES/). Os hashes acima são de builds temporários, não de arquivos disponibilizados para download; não se aplicam automaticamente a outros builds ou plataformas.
+
+A triagem textual dos 16 SVGs em assets/ não detectou scripts, atributos de eventos, imagens ou fontes incorporadas, imports de CSS ou referências externas; os históricos por caminho retornaram commits associados a corujareal. Não é validação XML completa nem prova de titularidade. O PDF de exemplo ainda necessita de revisão de conteúdo e proveniência. As atribuições e os direitos efetivos de distribuição devem ser confirmados.
+
 Antes de publicar:
 
-- Confirmar o resultado final da matriz de portabilidade.
-- Inspecionar o ZIP de fonte, o wheel Python e qualquer wheel nativo que efetivamente seja distribuído: metadados, licença, avisos, inventário, ausência de dados locais e checksums.
-- Conferir direitos e avisos de terceiros nos artefatos efetivos, incluindo dependências incorporadas e ativos visuais. Auditoria de vulnerabilidades não equivale à auditoria de licenças.
-- Registrar o SHA exato e as limitações restantes; não apresentar smoke tests como certificação de suporte integral.
-- Obter autorização final de publicação. Nenhuma tag, pacote ou release é criada por esta atualização.
+- Confirmar a proveniência e os direitos dos materiais distribuídos, incluindo o PDF de exemplo; preservar os avisos aplicáveis.
+- Definir e aprovar o escopo dos artefatos. A distribuição inicial em código-fonte, sem anexar wheels nativos pré-compilados, é uma proposta, não uma decisão já aprovada.
+- Inspecionar e calcular checksums dos arquivos efetivamente destinados à publicação, no SHA final. Se forem distribuídos binários, verificar os componentes incorporados por plataforma e as obrigações de disponibilização do código-fonte correspondente.
+- Registrar a revisão independente de segurança e as limitações restantes. Auditoria de vulnerabilidades não equivale à auditoria de licenças.
+- Obter autorização final de publicação. Nenhuma tag, pacote público ou release é criada por esta atualização.
 
 Os registros seguintes são históricos, preservados para rastreabilidade. Declarações antigas de PR em rascunho, licença ausente ou plataforma pendente representam o estado na data registrada, não o estado atual. Esta atualização documental não herda automaticamente a aprovação do SHA testado.
 
