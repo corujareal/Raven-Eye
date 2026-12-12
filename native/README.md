@@ -1,3 +1,17 @@
+<div align="center">
+
+## Select your language // Selecione seu idioma
+
+[![English](../assets/readme-lang/en.svg)](README.EN.md) [![Português](../assets/readme-lang/pt.svg)](README.PT-BR.md)
+
+<img src="../assets/nightwatch-raven.svg" width="880" alt="Raven Eye">
+
+[![GPL-3.0-only](../assets/readme-lang/license.svg)](LICENSE)
+
+[Project / Projeto](../README.md)
+
+</div>
+
 # Optional Rust backend (v7 groundwork)
 
 This is an experimental, local-only PyO3 extension for terminal text sanitization
