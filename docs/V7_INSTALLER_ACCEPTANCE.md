@@ -2,6 +2,10 @@
 
 Current release acceptance scope: Kali Linux, Debian and Ubuntu first; Arch/EndeavourOS remains in maintenance scope and macOS remains experimental. Android/Termux support is discontinued by maintainer decision. Historical Termux implementation and evidence below are retained for traceability, not active release requirements. This scope update changes documentation only; no runtime behavior or legacy uninstall safeguards are changed.
 
+## Beta classification — 12 December 2026
+
+The maintainer accepts classifying Debian and Ubuntu as not manually validated on the current beta candidate rather than presenting them as certified platforms. Keep both as priority acceptance targets. Prior Kali and EndeavourOS manual results apply to the recorded revisions only; macOS remains experimental. This scope decision does not turn NOT RUN into PASS or waive unresolved defects. No new native installation test is claimed.
+
 ## Paths and retention
 
 Current Debian-family browser policy: prefer existing Chromium; otherwise attempt the unprivileged Playwright browser download without `--with-deps`. Missing system libraries are a separate maintainer/user operation; a failed local browser fixture leaves headless optional. Historical APT evidence below is not validation of this revised path.
