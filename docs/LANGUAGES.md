@@ -1,5 +1,16 @@
 # Language settings (V7 development)
 
+## Current release scope
+
+The language selector supports English (default), Portuguese, Spanish and Russian for the localized surfaces listed below. This is partial interface localization, not a fully translated application. The current platform scope is Kali Linux, Debian and Ubuntu first; Arch/EndeavourOS remains in maintenance scope and macOS is experimental. Android/Termux support is discontinued. The historical Termux diagnostic notes below document retained code, not a supported installation path or a V7 acceptance requirement. See [installer acceptance](V7_INSTALLER_ACCEPTANCE.md).
+
+### Localization release acceptance
+
+At [fadb937](https://github.com/corujareal/Raven-Eye/commit/fadb937054465fba5813f72b70fc5c46bd72fdc4), a static review of the 207 literal catalog rows found no duplicate keys or differences in literal replacement-field tokens across the 621 non-English translations. The [full offline regression](https://github.com/corujareal/Raven-Eye/actions/runs/48902340641) passed on Python 3.11–3.13. The [native smoke matrix](https://github.com/corujareal/Raven-Eye/actions/runs/48900144876) passed on d7139d21 in both backend modes across all five jobs; the comparison to fadb937 changed release documentation only. These are structural checks, not a native-speaker review or visual acceptance.
+
+The remaining surfaces are general settings editing prompts, non-localized context manuals, CLI help, installer/uninstaller diagnostics, credits integrity warnings and legacy module text. Their deferral for the first beta is proposed, not approved by this document. Keep English fallback, unchanged numeric options, command tokens, structured keys, official credits, and safety warnings. Narrow terminal rendering and final maintainer acceptance remain open. No new localization service or network access is required.
+
+
 English is the default interface language. Open Settings (2), then Language (33). Choose English (1), Português (2), Español (3), or Русский (4). The selection takes effect immediately on localized screens; use option 32 or the normal exit flow to attempt to persist it; check the resulting save status. Option 00 cancels selection. Invalid or missing language codes fall back to English.
 
 Localization covers the main menu, general settings display, language selector, main hall, log reader navigation, and guided export. The log viewer interface (including local errors and format help) is also localized. Local settings prompts for logging, SQLite, report link limits and verbosity are also localized. The main menu, general settings, guided export, log viewer and credential-management manuals are localized. The settings manual lists options 1–33 and explains language selection and saving. Log contents, legacy module menus, other editing prompts and manuals, installer messages and some diagnostics retain their original language. Full localization is tracked as remaining V7 work. Numeric menu choices, command tokens, structured data and authorization requirements are unchanged. Translations are local and require no network service.
@@ -62,7 +73,7 @@ Source inspection at [12c2635](https://github.com/corujareal/Raven-Eye/commit/12
 | Credential settings | `raveneye_pkg/menus.py`, `raveneye_pkg/config_io.py` | Covered menu and generic vault-read failure warning | Review wording and native vault acceptance without exposing credential values |
 | Configuration loading and saving | `raveneye_pkg/config_io.py` | Explicit configuration, environment rejection and vault-read warning text uses the catalog | Review warning visibility and language during startup |
 | Local Doctor | `raveneye_pkg/doctor.py` | Covered text renderer; machine-readable output unchanged | Review four languages and fallback |
-| Termux diagnostic | `scripts/termux_smoke.py` | Partial: localized report, English argument-parser help | Document independent language selection and output boundaries |
+| Termux diagnostic (historical) | `scripts/termux_smoke.py` | Partial: localized report, English argument-parser help | Retained for traceability; outside current Android/Termux release acceptance |
 | Local log setup and write warning | `raveneye_pkg/state.py`, `raveneye/core/logger.py` | Covered explicit setup-failure and generic write-failure warnings | Verify language fallback and unchanged warning visibility |
 | CLI help | `raveneye/cli/main.py` | Partial: Portuguese help strings remain | Review local maintenance help |
 | Installer, launcher, uninstaller | `installer/install.sh`, `installer/raven`, `installer/uninstall.sh` | Portuguese diagnostics remain | Review safety messages in an independent installer-language scope |
