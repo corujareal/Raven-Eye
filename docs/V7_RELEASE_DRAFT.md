@@ -1,6 +1,14 @@
 # Raven Eye V7 — notas da beta pública (rascunho)
 
-## Estado atual — 12 de dezembro de 2026
+## Escopo da beta — decisão do mantenedor (12 de dezembro de 2026)
+
+- Aceitar a localização parcial existente em EN (padrão), PT, ES e RU. A tradução integral das telas legadas, ajuda CLI e instalador fica fora da primeira beta; revisão visual e linguística completa permanece pendente.
+- Debian e Ubuntu: instalação manual do candidato não validada; não anunciar suporte certificado. Kali e EndeavourOS têm relatos de aceitação em revisões anteriores. macOS experimental; Android/Termux descontinuado.
+- Distribuição inicial exclusivamente em código-fonte, sem anexar wheels, binários nativos ou dependências pré-empacotadas. Preservar LICENSE, NOTICE, textos de terceiros e lockfile Rust. A extensão nativa continua opcional.
+- Retirar `examples/sample_report.pdf` da árvore candidata e dos arquivos de distribuição, por proveniência não confirmada; histórico Git preservado. O TXT de exemplo legado permanece identificado como material histórico da v6.6.6.
+- Confirmar o conteúdo e SHA-256 do arquivo efetivamente destinado à distribuição, revisar os avisos aplicáveis e obter aprovação de publicação após essa conferência. Não confundir CI com auditoria independente. Nenhuma publicação é realizada nesta alteração.
+
+## Evidências anteriores — 12 de dezembro de 2026
 
 **Versão interna: 7.0.0. PRs #8 e #9 integrados; release ainda não publicada.**
 
@@ -28,15 +36,15 @@ O código e materiais próprios abrangidos pela autorização do mantenedor est�
 
 O CI conferiu os avisos do projeto e os metadados de licença, inventariou 14 crates travados e verificou os hashes de 10 textos legais de terceiros. O inventário Rust está em [native/THIRD_PARTY_LICENSES](../native/THIRD_PARTY_LICENSES/). Os hashes acima são de builds temporários, não de arquivos disponibilizados para download; não se aplicam automaticamente a outros builds ou plataformas.
 
-A triagem textual dos 16 SVGs em assets/ não detectou scripts, atributos de eventos, imagens ou fontes incorporadas, imports de CSS ou referências externas; os históricos por caminho retornaram commits associados a corujareal. Não é validação XML completa nem prova de titularidade. O PDF de exemplo ainda necessita de revisão de conteúdo e proveniência. As atribuições e os direitos efetivos de distribuição devem ser confirmados.
+A triagem textual dos 16 SVGs em assets/ não detectou scripts, atributos de eventos, imagens ou fontes incorporadas, imports de CSS ou referências externas; os históricos por caminho retornaram commits associados a corujareal. Não é validação XML completa nem prova de titularidade. O PDF de exemplo tinha proveniência não confirmada e é removido da árvore candidata nesta revisão. A exclusão não comprova autoria ou direitos sobre outros materiais.
 
 Antes de publicar:
 
-- Confirmar a proveniência e os direitos dos materiais distribuídos, incluindo o PDF de exemplo; preservar os avisos aplicáveis.
-- Definir e aprovar o escopo dos artefatos. A distribuição inicial em código-fonte, sem anexar wheels nativos pré-compilados, é uma proposta, não uma decisão já aprovada.
+- Confirmar os direitos dos materiais efetivamente distribuídos e preservar os avisos aplicáveis; o PDF legado deve estar ausente.
+- Manter o escopo aprovado de distribuição inicial em código-fonte; não anexar wheels ou binários.
 - Inspecionar e calcular checksums dos arquivos efetivamente destinados à publicação, no SHA final. Se forem distribuídos binários, verificar os componentes incorporados por plataforma e as obrigações de disponibilização do código-fonte correspondente.
 - Registrar a revisão independente de segurança e as limitações restantes. Auditoria de vulnerabilidades não equivale à auditoria de licenças.
-- Obter autorização final de publicação. Nenhuma tag, pacote público ou release é criada por esta atualização.
+- Confirmar os artefatos finais e a autorização de publicação. Nenhuma tag, pacote público ou release é criada por esta atualização.
 
 Os registros seguintes são históricos, preservados para rastreabilidade. Declarações antigas de PR em rascunho, licença ausente ou plataforma pendente representam o estado na data registrada, não o estado atual. Esta atualização documental não herda automaticamente a aprovação do SHA testado.
 

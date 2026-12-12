@@ -8,6 +8,8 @@
 
 **SEE BEYOND THE SURFACE.**
 
+**Beta em preparação / Beta in preparation:** distribuição inicial somente em código-fonte; interface EN/PT/ES/RU parcialmente localizada; Debian e Ubuntu ainda não validados manualmente no candidato. / Initial source-only distribution; partial EN/PT/ES/RU localization; Debian and Ubuntu manual candidate acceptance not yet validated.
+
 ![Runtime version](assets/hud-tech-version.svg)
 ![Python](assets/hud-tech-python.svg)
 ![Linux](assets/hud-tech-linux.svg)
@@ -65,7 +67,7 @@ O scanner de vulnerabilidades dedicado foi descontinuado nesta branch: os pontos
 | Linux x86-64 (Ubuntu CI), CPython 3.11–3.13 | Suíte integral e build Rust travado aprovados |
 | EndeavourOS, CPython 3.14.10 | Inicialização, dependências, Doctor e navegação observados em relato local; instalação informada como bem-sucedida após preservar a antiga; em `fe6cf7d`, dry-run do desinstalador com e sem sudo aceitou o destino do usuário, sem alterações |
 | Cofres Linux e instalação privilegiada | Testes automatizados com mocks/fixtures; persistência de chave observada localmente, mas backend, isolamento e ciclo completo não comprovados |
-| Kali Linux, Debian e Ubuntu | Prioridade de aceitação da V7; instalação nativa no candidato atual ainda pendente por distribuição |
+| Kali Linux, Debian e Ubuntu | Prioridades de aceitação; Debian e Ubuntu ainda não validados manualmente no candidato da beta; relatos Kali referem-se a revisões anteriores |
 | Android/Termux | Suporte descontinuado na V7 por decisão do mantenedor; fora dos critérios de lançamento |
 | macOS | Smoke nativo em CI histórico; instalação integral não validada |
 | Windows e demais combinações | Não validados para esta beta |
