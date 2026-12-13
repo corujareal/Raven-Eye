@@ -9,6 +9,18 @@ LANGUAGE_NAMES = {"en": "English", "pt": "Português", "es": "Español", "ru": "
 
 # English source keys; translations in Portuguese, Spanish and Russian order.
 CATALOG = {
+    "Choose CSV, JSONL or PDF.": ("Escolha CSV, JSONL ou PDF.", "Elige CSV, JSONL o PDF.", "Выберите CSV, JSONL или PDF."),
+    "Choose a new output file distinct from the source.": ("Escolha um novo arquivo de saída diferente da origem.", "Elige un archivo de destino nuevo y distinto del original.", "Выберите новый выходной файл, отличный от исходного."),
+    "A PDF can only be copied to another PDF.": ("Um PDF só pode ser copiado para outro PDF.", "Un PDF solo se puede copiar a otro PDF.", "PDF можно скопировать только в другой файл PDF."),
+    "The PDF signature is missing.": ("O cabeçalho do PDF está ausente.", "Falta la cabecera del PDF.", "Отсутствует заголовок PDF."),
+    "The PDF was saved to {path}, but the extra copy could not be updated.": ("O PDF foi salvo em {path}, mas não foi possível atualizar a cópia adicional.", "El PDF se guardó en {path}, pero no se pudo actualizar la copia adicional.", "PDF сохранён в {path}, но обновить дополнительную копию не удалось."),
+    "The JSON file is incomplete or invalid.": ("O arquivo JSON está incompleto ou inválido.", "El archivo JSON está incompleto o no es válido.", "Файл JSON неполный или содержит ошибки."),
+    "The output file already exists. Choose another name.": ("O arquivo de saída já existe. Escolha outro nome.", "El archivo de destino ya existe. Elige otro nombre.", "Выходной файл уже существует. Выберите другое имя."),
+    "PDF export requires ReportLab and Pillow.": ("A exportação em PDF exige ReportLab e Pillow.", "La exportación a PDF requiere ReportLab y Pillow.", "Для экспорта в PDF нужны ReportLab и Pillow."),
+    "Untitled": ("Sem título", "Sin título", "Без названия"),
+    "Log": ("Log", "Registro", "Журнал"),
+    "SCAN": ("VARREDURA", "ESCANEO", "СКАНИРОВАНИЕ"),
+    "CRAWL": ("RASTREAMENTO", "RASTREO", "ОБХОД"),
     "Interrupted by user.": ("Operação interrompida pelo usuário.", "Operación interrumpida por el usuario.", "Операция прервана пользователем."),
     "Missing packages: {names}": ("Faltam pacotes: {names}", "Faltan paquetes: {names}", "Отсутствуют пакеты: {names}"),
     "Check the local environment with raven doctor.": ("Confira o ambiente local com raven doctor.", "Comprueba el entorno local con raven doctor.", "Проверьте локальное окружение командой raven doctor."),
@@ -212,7 +224,7 @@ CATALOG = {
     "Exported successfully: {path}": ("Exportado com sucesso: {path}", "Exportado correctamente: {path}", "Успешно экспортировано: {path}"),
     "PDF validation: %PDF signature confirmed.": ("Validação PDF: assinatura %PDF confirmada.", "Validación PDF: firma %PDF confirmada.", "Проверка PDF: сигнатура %PDF подтверждена."),
     "Export failed ({error}).": ("Falha na exportação ({error}).", "Error de exportación ({error}).", "Ошибка экспорта ({error})."),
-    "{count} lines | Enter a command or 'sair'": ("{count} linhas | Digite um comando ou 'sair'", "{count} líneas | Introduce un comando o 'sair'", "Строк: {count} | Введите команду или 'sair'"),
+    "{count} lines | Enter a command or 00 to exit": ("{count} linhas | Digite um comando ou 00 para sair", "{count} líneas | Introduce un comando o 00 para salir", "Строк: {count} | Введите команду или 00 для выхода"),
     "Error opening file ({error}).": ("Erro ao abrir arquivo ({error}).", "Error al abrir el archivo ({error}).", "Ошибка открытия файла ({error})."),
     "pattern": ("padrão", "patrón", "шаблон"),
     "Export formats: CSV | JSONL | PDF": ("Exportação: CSV | JSONL | PDF", "Formatos de exportación: CSV | JSONL | PDF", "Форматы экспорта: CSV | JSONL | PDF"),

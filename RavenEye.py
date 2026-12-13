@@ -365,6 +365,8 @@ def main(args=None) -> None:
         import sqlite3
         try:
             _run_command(args)
+        except FileExistsError:
+            raise SystemExit(_t("The output file already exists. Choose another name.")) from None
         except LocalDisplayError as exc:
             raise SystemExit(str(exc)) from None
         except (OSError, ValueError, TypeError, RuntimeError, sqlite3.Error) as exc:

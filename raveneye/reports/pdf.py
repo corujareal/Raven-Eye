@@ -204,11 +204,10 @@ if _REPORTLAB_AVAILABLE:
 
 def render_pdf(report: dict, filename: str, *, language: str | None = None) -> str:
     """Render a polished, self-contained PDF and return its path."""
+    locale = language or saved_language()
+    t = partial(translate, locale)
     if not _REPORTLAB_AVAILABLE:
-        raise RuntimeError(
-            "PDF indisponível: o runtime RavenEye está incompleto. Execute installer/install.sh "
-            "para instalar reportlab e Pillow junto às dependências obrigatórias."
-        )
+        raise LocalDisplayError(t("PDF export requires ReportLab and Pillow."))
     from raveneye.core.logger import redact_data
     from .dork_results import sanitize_dork_results
 
@@ -239,8 +238,6 @@ def render_pdf(report: dict, filename: str, *, language: str | None = None) -> s
     if not isinstance(api_results, dict):
         api_results = {}
 
-    locale = language or saved_language()
-    t = partial(translate, locale)
     normal, bold = _font_pair()
     if normal == "Helvetica" and locale == "ru":
         raise LocalDisplayError(t("PDF requires a local font with Cyrillic characters."))
@@ -377,7 +374,7 @@ def render_pdf(report: dict, filename: str, *, language: str | None = None) -> s
             Paragraph(t("Response"), styles["small"]),
         ]]
         for item in dork_results.get("interessantes", [])[:40]:
-            detail_text = f"<b>{_safe_text(item.get('titulo', 'Resultado sem título'), 240)}</b><br/>{_safe_text(item.get('link', ''), 500)}"
+            detail_text = f"<b>{_safe_text(item.get('titulo') or t('Untitled'), 240)}</b><br/>{_safe_text(item.get('link', ''), 500)}"
             if item.get("snippet"):
                 detail_text += f"<br/>{_safe_text(item.get('snippet'), 500)}"
             if item.get("engines"):

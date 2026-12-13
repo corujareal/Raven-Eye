@@ -18,7 +18,7 @@ def test_export_report_accepts_report_catalog_extensions(tmp_path: Path):
     for suffix in (".txt", ".json", ".jsonl", ".html", ".csv", ".md"):
         src = tmp_path / f"RavenEye_sample{suffix}"
         src.write_text("category,content\nINFO,fixture\n", encoding="utf-8")
-        out = export_report_file(str(src), str(tmp_path / f"out{suffix}"), "jsonl")
+        out = export_report_file(str(src), str(tmp_path / f"out_{suffix[1:]}.jsonl"), "jsonl")
         assert out.suffix == ".jsonl"
         assert out.read_text(encoding="utf-8").strip()
 
@@ -44,7 +44,7 @@ def test_json_scan_report_pdf_keeps_scan_sections_and_omits_dork_payload(tmp_pat
     }, ensure_ascii=False, indent=2), encoding="utf-8")
     rendered = {}
 
-    def fake_render(report, filename):
+    def fake_render(report, filename, *, language=None):
         rendered.update(report)
         Path(filename).write_bytes(b"%PDF-1.4\nfixture\n")
 

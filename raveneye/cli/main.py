@@ -84,6 +84,8 @@ class _LogCommand(_LocalHelp, click.Command):
     def invoke(self, ctx):
         try:
             return super().invoke(ctx)
+        except FileExistsError:
+            raise click.ClickException(_t("The output file already exists. Choose another name.")) from None
         except LocalDisplayError as exc:
             raise click.ClickException(str(exc)) from None
         except (OSError, ValueError, RuntimeError) as exc:

@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 from raveneye.reports.local import (
-    finite_number as _finite_number, read_saved_report, report_time as _report_time, search_fields,
+    finite_number as _finite_number, new_export, read_saved_report, report_time as _report_time, search_fields,
 )
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
@@ -1043,9 +1043,7 @@ def convert_report(source: str, destination: str, fmt: str) -> Path:
     data = read_saved_report(json.loads(source_path.read_text(encoding="utf-8")))
     if data is None or not isinstance(data.get("target"), dict):
         raise ValueError("Expected a RavenEye report")
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=output.parent) as folder:
-        staged = Path(folder) / ("report" + suffix)
+    with new_export(output) as staged:
         try:
             if fmt == "txt":
                 save_report(data, str(staged), state.config.get("report_link_limit", 200))
@@ -1060,8 +1058,6 @@ def convert_report(source: str, destination: str, fmt: str) -> Path:
             raise ValueError("Invalid report data") from exc
         if not staged.is_file() or not staged.stat().st_size:
             raise OSError("Empty output")
-        staged.chmod(0o600)
-        os.link(staged, output)
     return output
 
 
