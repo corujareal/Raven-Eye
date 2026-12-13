@@ -1,5 +1,6 @@
 from __future__ import annotations
 import asyncio
+from copy import copy
 
 import click
 from rich.console import Console
@@ -23,8 +24,48 @@ def _t(key: str) -> str:
     return translate(ctx.meta["raveneye.language"], key)
 
 
+class _LocalFormatter(click.HelpFormatter):
+    def write_heading(self, heading):
+        labels = {"Commands": _t("Commands"), "Options": _t("Options")}
+        super().write_heading(labels.get(heading, heading))
+
+    def write_usage(self, prog, args="", prefix=None):
+        labels = {
+            "[OPTIONS]": f"[{_t('Options').upper()}]",
+            "COMMAND": _t("COMMAND"), "[ARGS]...": f"[{_t('ARGS')}]...",
+            "PATH": _t("PATH"), "CATEGORY": _t("CATEGORY"),
+        }
+        pieces = (labels.get(word, word) for word in args.split())
+        super().write_usage(prog, " ".join(pieces), prefix or _t("Usage") + ": ")
+
+
+class _LocalContext(click.Context):
+    formatter_class = _LocalFormatter
+
+
+class _LocalOption(click.Option):
+    def get_help_record(self, ctx):
+        record = super().get_help_record(ctx)
+        if record is None:
+            return None
+        flags, description = record
+        label = _t("FILE") if self.name == "output" else _t("TEXT")
+        if self.required:
+            description = description.replace("[required]", "[" + _t("required") + "]")
+        return flags.replace(" TEXT", " " + label), description
+
+
 class _LocalHelp:
     """Resolve descriptions when Click renders help for this invocation."""
+
+    context_class = _LocalContext
+
+    def get_help_option(self, ctx):
+        option = super().get_help_option(ctx)
+        if option is not None:
+            option = copy(option)
+            option.help = _t("Show this message and exit.")
+        return option
 
     @property
     def help(self):
@@ -93,7 +134,7 @@ def log_watch(path):
 
 @main.command("log-delete", cls=_LogCommand)
 @click.argument("path")
-@click.option("--confirm")
+@click.option("--confirm", cls=_LocalOption)
 def log_delete(path, confirm):
     """Move a log to .raveneye_trash without permanently deleting it."""
     if confirm is None:
@@ -105,7 +146,7 @@ def log_delete(path, confirm):
 @main.command("log-export", cls=_LogCommand)
 @click.argument("path")
 @click.argument("category")
-@click.option("--output", required=True)
+@click.option("--output", required=True, cls=_LocalOption)
 def log_export(path, category, output):
     """Export records from a JSONL category to CSV, JSONL or PDF."""
     dest = export_category(path, category, output)

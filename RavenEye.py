@@ -73,6 +73,24 @@ def _add_common_target_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("-q", "--quiet", action="store_true", help="Suprime ASCII art e mensagens decorativas")
 
 
+class _LocalFormatter(argparse.HelpFormatter):
+    """Keep diagnostic help translated even without third-party dependencies."""
+
+    def add_usage(self, usage, actions, groups, prefix=None):
+        super().add_usage(usage, actions, groups, prefix or _t("Usage") + ": ")
+
+    def start_section(self, heading):
+        titles = {"options": _t("Options"), "positional arguments": _t("Positional arguments")}
+        super().start_section(titles.get(heading, heading))
+
+
+def _local_parser(sub, name: str, description: str) -> argparse.ArgumentParser:
+    command = sub.add_parser(name, help=description, description=description, add_help=False,
+                             formatter_class=_LocalFormatter)
+    command.add_argument("-h", "--help", action="help", help=_t("Show this message and exit."))
+    return command
+
+
 def _build_argparser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="raven",
@@ -109,24 +127,24 @@ def _build_argparser() -> argparse.ArgumentParser:
     _add_common_target_options(p)
     p.add_argument("-r", "--root", action="store_true", help="Solicita modo privilegiado autorizado")
 
-    p = sub.add_parser("report", help=_t("Local reports"))
+    p = _local_parser(sub, "report", _t("Local reports"))
     p.add_argument("source", nargs="?", metavar="JSON", help=_t("Existing JSON report"))
     p.add_argument("--version", action="store_true", help=_t("List formats"))
     p.add_argument("-f", "--format", choices=["txt", "json", "html", "csv", "markdown", "pdf"], default="pdf", help=_t("Report format"))
-    p.add_argument("-o", "--output", default="report", help=_t("Output file"))
+    p.add_argument("-o", "--output", default="report", metavar=_t("FILE"), help=_t("Output file"))
 
-    p = sub.add_parser("database", help=_t("Check the local database"))
+    p = _local_parser(sub, "database", _t("Check the local database"))
     p.add_argument("-i", "--integrity", action="store_true", help=_t("Integrity check"))
 
-    p = sub.add_parser("logs", help=_t("Local logs"))
+    p = _local_parser(sub, "logs", _t("Local logs"))
     actions = p.add_mutually_exclusive_group()
-    actions.add_argument("-w", "--watch", metavar=_t("FILE"))
-    actions.add_argument("-d", "--delete", metavar=_t("FILE"))
-    actions.add_argument("-e", "--export", metavar=_t("FILE"))
-    p.add_argument("-c", "--category", metavar=_t("NAME"))
-    p.add_argument("-o", "--output", metavar=_t("FILE"))
+    actions.add_argument("-w", "--watch", metavar=_t("FILE"), help=_t("Watch a log for new entries"))
+    actions.add_argument("-d", "--delete", metavar=_t("FILE"), help=_t("Move a file to the trash after confirmation"))
+    actions.add_argument("-e", "--export", metavar=_t("FILE"), help=_t("Export entries from a JSONL file"))
+    p.add_argument("-c", "--category", metavar=_t("NAME"), help=_t("Category to export"))
+    p.add_argument("-o", "--output", metavar=_t("FILE"), help=_t("Output file"))
 
-    p = sub.add_parser("doctor", help=_t("Local diagnostics"))
+    p = _local_parser(sub, "doctor", _t("Local diagnostics"))
     p.add_argument("-j", "--json", action="store_true", help=_t("Show JSON"))
 
     # Compatibilidade 100% com a CLI antiga: estes argumentos continuam válidos sem subcomando.

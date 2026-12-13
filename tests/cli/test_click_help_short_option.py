@@ -3,7 +3,9 @@ from click.testing import CliRunner
 from raveneye.cli.main import main
 
 
-def test_click_cli_accepts_short_help_at_root_and_subcommand():
+def test_click_cli_accepts_short_help_at_root_and_subcommand(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "raven_eye_config.json").write_text('{"language":"en"}')
     runner = CliRunner()
 
     root = runner.invoke(main, ["-h"])
