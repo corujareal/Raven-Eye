@@ -73,7 +73,7 @@ def test_asset_integrations_send_provider_auth_and_return_compact_summaries(monk
     assert results["censys"]["data"]["ports"] == [443]
     assert results["netlas"]["data"]["ports"] == [8443]
     assert results["netlas"]["data"]["software"] == ["Azure CDN", "azure_cdn"]
-    assert results["leakix"]["data"]["leaks_count"] == 1
+    assert set(results["leakix"]["data"]) == {"services_count", "services"}
     serialized = json.dumps(results)
     for secret in ("test-secret", "private raw", "private leak body"):
         assert secret not in serialized

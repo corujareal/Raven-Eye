@@ -18,21 +18,6 @@ _SENSITIVE_PARAMETER = re.compile(
     re.I,
 )
 _SAFE_PROVIDERS = {"SearXNG local (Docker)", "Google CSE"}
-_SAFE_MOTIVES = {
-    "arquivo potencialmente sensível", "possível segredo exposto",
-    "listagem de diretório", "documentação ou endpoint de API",
-    "superfície de diagnóstico", "possível divulgação de erro",
-    "superfície administrativa", "resultado em escopo para revisão",
-}
-_SAFE_EVIDENCE = {
-    "extensão ou caminho sensível na URL",
-    "padrão de credencial ou chave privada no resultado",
-    "URL ou título indica listagem de diretório",
-    "caminho de API reconhecível", "caminho de diagnóstico reconhecível",
-    "título ou trecho contém marcador de erro",
-    "caminho de autenticação ou administração",
-    "sem marcador específico; mantido para reduzir falsos negativos",
-}
 
 
 def _safe_response_text(value: object, limit: int = 500) -> str:
@@ -123,38 +108,19 @@ def sanitize_dork_results(report: dict) -> dict | None:
         link = _in_scope_url(item.get("link", ""), domain) if domain else None
         if not link or _contains_query(link, queries):
             continue
-        confidence = item.get("confidence")
-        if not isinstance(confidence, str) or confidence not in {"alta", "média", "baixa"}:
-            confidence = "baixa"
-        try:
-            score = max(0, min(10, int(item.get("score", 0) or 0)))
-        except (TypeError, ValueError, OverflowError):
-            score = 0
-        evidence = item.get("evidencias", [])
-        safe_evidence = [value for value in evidence if isinstance(value, str) and value in _SAFE_EVIDENCE] if isinstance(evidence, list) else []
         row_provider = item.get("provider")
         if not isinstance(row_provider, str) or row_provider not in _SAFE_PROVIDERS:
             row_provider = provider
-        motive = item.get("motivo")
-        if not isinstance(motive, str) or motive not in _SAFE_MOTIVES:
-            motive = "resultado em escopo para revisão"
         row = {
             "titulo": _omit_queries(item.get("titulo", ""), queries, 240),
             "link": link,
             "snippet": _omit_queries(item.get("snippet", ""), queries, 500),
             "provider": row_provider,
-            "motivo": motive,
-            "confidence": confidence,
-            "score": score,
-            "evidencias": safe_evidence,
-            # A search result is never proof that a vulnerability exists.
-            "confirmed": False,
         }
         if row_provider == "SearXNG local (Docker)" and isinstance(item.get("engines"), str):
             row["engines"] = _omit_queries(item["engines"], queries, 160)
         rows.append(row)
 
-    confidence_counts = {level: sum(row["confidence"] == level for row in rows) for level in ("alta", "média", "baixa")}
     errors = source.get("erros", [])
     return {
         "provider": provider,
@@ -165,7 +131,6 @@ def sanitize_dork_results(report: dict) -> dict | None:
         "total_fora_de_escopo": count("total_fora_de_escopo"),
         "total_duplicados": count("total_duplicados"),
         "total_payload_echoes_omitidos": count("total_payload_echoes_omitidos"),
-        "confidence_counts": confidence_counts,
         "interessantes": rows,
         "erros": [f"{min(len(errors), 1000)} aviso(s); detalhes omitidos"] if isinstance(errors, list) and errors else [],
     }

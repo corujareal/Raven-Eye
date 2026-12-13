@@ -20,9 +20,6 @@ Registro consolidado das revisões, correções e ciclos de QA.
 This document describes the modular architecture and migration decisions. It is documentation, not a scan report.
 
 - Version remains 6.6.6.
-- Scanner findings are stored separately from crawler/recon artifacts.
-- Reports contain findings and evidence, never source code or implementation notes.
-- NUKE/C4 is an orchestration mode; vulnerability scanning remains a distinct module.
 
 ---
 
@@ -88,10 +85,8 @@ Verificar → Forçar → Encontrar erro → Corrigir → Testar → Aumentar a 
 
 - Adicionado gerador PDF local em `raveneye/reports/pdf.py`.
 - Paleta visual: preto, roxo e vermelho.
-- Capa, resumo executivo, tabela de severidade, risk score, findings, anexos e evidências visuais.
 - Imagens locais de screenshots/evidências são incorporadas quando presentes no resultado do scan.
 - `save_all_reports()` agora gera PDF junto aos demais formatos.
-- CLI `scan --report pdf` disponível.
 - Leitor de Logs: `export` agora aceita CSV, JSONL e PDF e informa os formatos disponíveis quando o comando é digitado sem argumentos.
 - Dependências `reportlab` e `Pillow` adicionadas ao runtime.
 - Testes de geração PDF, exportação PDF de logs e incorporação de imagem local adicionados.
@@ -177,7 +172,7 @@ Cross-cutting hardening pass.
 - Runtime SQLite databases are excluded from releases.
 - Python bytecode and test/cache directories are excluded.
 
-## Finding
+## Issue
 auditoria anterior still contained `data/raveneye.db` despite the release manifest stating that runtime databases were excluded.
 
 ## Fix
@@ -212,7 +207,6 @@ Ciclo aplicado: verificar → forçar em ambiente controlado → encontrar falha
 - Parser de sitemap/XML mantém processamento XML sem `XMLParsedAsHTMLWarning`.
 - `AsyncSession` ganhou resolver DNS pinado, atualizado por hostname após validação SSRF, reduzindo risco de DNS rebinding entre validação e conexão.
 - Compatibilidade da sessão: referência fechada permanece disponível para inspeção via `.closed`.
-- CLI `scan --report` agora oferece TXT, JSON, HTML, CSV, Markdown e PDF.
 - Regressões de exportação e release hygiene ganharam cobertura automatizada.
 - Release builder continua excluindo banco runtime, caches e bytecode.
 
@@ -310,11 +304,8 @@ segurança ofensiva devem permanecer sujeitos a autorização e controles de esc
 ## Loop executed
 Verify → Force → Find failure → Fix → Retest → Harden → package → inspect final artifact.
 
-## Findings fixed
-- Scanner scope exclusions now consume `ScopeConfig.exclude`; the previous `exclude_patterns` lookup could silently skip configured exclusions.
+## Fixes
 - ScopeGuard path exclusions now support glob patterns such as `/private*` while keeping explicit domain wildcards.
-- Passive cookie analysis can inspect multiple `Set-Cookie` values when the response mapping provides `getall()`.
-- Added malformed-input stress checks for passive scanner parsing and bounded URL parameter extraction.
 - Termux instructions in README now consistently point to `requirements-termux.txt` for the core profile.
 - Release manifest synchronized to auditoria de escopo.
 
@@ -404,10 +395,7 @@ usuário precisa rodar manualmente. `README.md` atualizado de acordo.
   cobrem ação relativa, token de formulário não relacionado, formulário GET e
   ação cross-origin. Uma fixture HTTP efêmera em loopback também passou com CSRF
   de uso único rotativo.
-- O scanner de CSRF reconhece `_token`, `__RequestVerificationToken` e meta
-  tokens preenchidos. Ausência de marcador caiu para `BAIXO` / `LOW` / `POSSIBLE`,
-  pois não prova ausência de outras defesas.
-- 93 testes focados do scanner passaram. O comparador Hydra ganhou casos
+- O comparador Hydra ganhou casos
   positivos e negativos com token rotativo, mas ainda requer reconstrução do
   binário temporário para publicar métricas desses casos.
 - O crawler JavaScript deixou de procurar rotas com regex sobre o texto bruto:

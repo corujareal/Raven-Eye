@@ -1,0 +1,36 @@
+[← Raven Eye](README.PT-BR.md)
+
+# Raven Eye 6.6.6 · Documentação
+
+## Instalação e diagnóstico
+
+O projeto usa Python 3.11 a 3.14. Na raiz da cópia local, confira os destinos e as dependências com `sh installer/install.sh --dry-run`. O instalador de usuário é `sh installer/install.sh`. Ele pode solicitar autorização para instalar dependências do sistema e o comando global. A disponibilidade de um comando global não garante privilégios administrativos.
+
+| Comando | Resultado |
+| --- | --- |
+| `raven` | Abre o menu principal |
+| `raven --version` | Mostra a versão |
+| `raven doctor` | Verifica o ambiente local |
+| `raven doctor --json` | Mostra o diagnóstico em JSON |
+| `raven database --integrity` | Confere a integridade do banco local |
+| `raven report --version` | Lista os formatos disponíveis |
+
+## Idioma e preferências
+
+Abra **2 → 33**. Escolha **1** para inglês, **2** para português, **3** para espanhol ou **4** para russo. **00** cancela. Use **32** para gravar a configuração. A saída normal também tenta salvar e informa o resultado. O idioma muda imediatamente nos menus traduzidos. Os nomes dos comandos e as chaves dos arquivos estruturados permanecem estáveis.
+
+## Relatórios e logs
+
+Em **1 → 6**, use `export` para escolher um arquivo, o formato e o destino. Para converter um JSON do Raven Eye em HTML, use `raven report resultado.json -f html -o resumo.html`. Escolha um arquivo de saída novo. A conversão não faz requisições de rede. O leitor reconhece `grep`, `head`, `tail`, `watch` e `delete`. A confirmação literal `SIM` move o arquivo para `.raveneye_trash/`.
+
+Os títulos principais dos relatórios TXT, HTML, Markdown e PDF usam o idioma salvo. As colunas do CSV e as chaves do JSON permanecem estáveis. Para russo, é necessária uma fonte local com caracteres cirílicos, como DejaVu Sans ou Noto Sans, nas versões normal e negrito. A geração do PDF funciona offline.
+
+## Dados locais
+
+A pasta de trabalho determina onde ficam `raven_eye_config.json`, `data/raveneye.db` e `reports/`. Use um diretório privado. O arquivo de configuração usa Base64 para chaves salvas e não oferece criptografia. Prefira [variáveis de ambiente](docs/api-integrations.md) e revise os relatórios antes de compartilhá-los.
+
+Para conferir o que a desinstalação removeria, use `sh installer/uninstall.sh --dry-run`. Para remover a instalação do usuário, use `sh installer/uninstall.sh`.
+
+O desinstalador lê o idioma salvo quando o Python 3 está disponível. Para escolher outro idioma, use `RAVENEYE_LANG=pt sh installer/uninstall.sh --dry-run` com `pt`, `en`, `es` ou `ru`. Ele preserva cópias Git e pastas sem um marcador de instalação válido.
+
+[Eventos JSONL](docs/scan-event-log-v1.md) · [Estrutura e atualização](MIGRATION.md)

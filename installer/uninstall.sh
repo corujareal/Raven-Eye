@@ -2,21 +2,93 @@
 # RavenEye — remove only an installation identified as RavenEye.
 set -eu
 
+# Keep removal available if the application or its dependencies are damaged.
+language=${RAVENEYE_LANG:-}
+if [ -z "$language" ] && [ -f raven_eye_config.json ] && [ ! -L raven_eye_config.json ] &&
+   command -v python3 >/dev/null 2>&1; then
+  language=$(python3 -IS -c '
+import json
+with open("raven_eye_config.json", encoding="utf-8") as stream:
+    code = json.loads(stream.read(1048576)).get("language", "")
+    print(code.strip().lower() if isinstance(code, str) and code.strip().lower() in ("pt", "en", "es", "ru") else "pt")
+' 2>/dev/null) || language=pt
+fi
+
+# Strings are literal arguments. Never use user input as shell code or a format.
+choose() {
+  case "$language" in
+    en) printf '%s' "$2" ;;
+    es) printf '%s' "$3" ;;
+    ru) printf '%s' "$4" ;;
+    *)  printf '%s' "$1" ;;
+  esac
+}
+
+msg() {
+  case "$1" in
+    usage) choose 'Uso' 'Usage' 'Uso' 'Использование' ;;
+    options) choose 'Opções' 'Options' 'Opciones' 'Параметры' ;;
+    default) choose 'Por padrão' 'By default' 'Por defecto' 'По умолчанию' ;;
+    user) choose 'Remove a instalação do usuário.' 'Remove the user installation.' 'Elimina la instalación del usuario.' 'Удалить пользовательскую установку.' ;;
+    system) choose 'Remove o comando global do RavenEye com root.' 'Remove the system command as root.' 'Elimina el comando global como root.' 'Удалить системную команду от имени root.' ;;
+    all) choose 'Remove a instalação do usuário e, com root, o comando global.' 'Remove the user installation and, as root, the system command.' 'Elimina la instalación del usuario y, como root, el comando global.' 'Удалить пользовательскую установку и, от имени root, системную команду.' ;;
+    preview) choose 'Mostra o que seria removido, sem alterar arquivos.' 'Preview removals without changing any files.' 'Muestra lo que se eliminaría sin modificar archivos.' 'Показать план удаления без изменения файлов.' ;;
+    yes) choose 'Dispensa a confirmação.' 'Skip confirmation.' 'Omite la confirmación.' 'Не запрашивать подтверждение.' ;;
+    help) choose 'Mostra esta ajuda.' 'Show this help.' 'Muestra esta ayuda.' 'Показать эту справку.' ;;
+    environment) choose 'Variáveis de ambiente' 'Environment variables' 'Variables de entorno' 'Переменные окружения' ;;
+    invalid) choose 'Opção desconhecida' 'Unknown option' 'Opción desconocida' 'Неизвестный параметр' ;;
+    missing) choose 'não detectado' 'not detected' 'no detectado' 'не обнаружен' ;;
+    ordinary) choose 'sem root' 'non-root' 'sin root' 'без прав root' ;;
+    os) choose 'Ambiente' 'Environment' 'Entorno' 'Среда' ;;
+    privilege) choose 'Privilégio' 'Privileges' 'Privilegios' 'Права' ;;
+    manager) choose 'Gerenciador de pacotes' 'Package manager' 'Gestor de paquetes' 'Менеджер пакетов' ;;
+    absolute) choose 'O caminho precisa ser absoluto.' 'The path must be absolute.' 'La ruta debe ser absoluta.' 'Требуется абсолютный путь.' ;;
+    unsafe) choose 'O caminho deve ser direto, sem links simbólicos nem componentes relativos.' 'Use a direct path without symbolic links or relative components.' 'Usa una ruta directa sin enlaces simbólicos ni componentes relativos.' 'Укажите прямой путь без символических ссылок и относительных компонентов.' ;;
+    newline) choose 'O caminho contém uma quebra de linha.' 'The path contains a line break.' 'La ruta contiene un salto de línea.' 'Путь содержит перевод строки.' ;;
+    protected) choose 'Diretório protegido. Remoção cancelada.' 'Protected directory. Removal cancelled.' 'Directorio protegido. Eliminación cancelada.' 'Защищённый каталог. Удаление отменено.' ;;
+    link) choose 'Link simbólico encontrado. Remoção cancelada.' 'Symbolic link found. Removal cancelled.' 'Se encontró un enlace simbólico. Eliminación cancelada.' 'Обнаружена символическая ссылка. Удаление отменено.' ;;
+    foreign) choose 'O comando existente não foi identificado como RavenEye e será preservado.' 'The existing command could not be identified as RavenEye and will be kept.' 'El comando existente no se identificó como RavenEye y se conservará.' 'Не удалось подтвердить принадлежность команды RavenEye. Файл сохранён.' ;;
+    unknown) choose 'Instalação não confirmada. A pasta será preservada.' 'Installation not verified. The directory will be kept.' 'No se verificó la instalación. Se conservará el directorio.' 'Установка не подтверждена. Каталог сохранён.' ;;
+    mismatch) choose 'O comando aponta para outra instalação. Remoção cancelada.' 'The command refers to another installation. Removal cancelled.' 'El comando apunta a otra instalación. Eliminación cancelada.' 'Команда указывает на другую установку. Удаление отменено.' ;;
+    absent) choose 'Nenhuma instalação do RavenEye encontrada.' 'No RavenEye installation found.' 'No se encontró ninguna instalación de RavenEye.' 'Установка RavenEye не найдена.' ;;
+    plan) choose 'Arquivos que serão removidos' 'Files to remove' 'Archivos que se eliminarán' 'Файлы для удаления' ;;
+    launcher) choose 'Comando e arquivo de localização associado' 'Command and its location file' 'Comando y archivo de ubicación asociado' 'Команда и файл пути' ;;
+    library) choose 'Código e dependências da instalação' 'Installed code and dependencies' 'Código y dependencias de la instalación' 'Установленный код и зависимости' ;;
+    dry) choose 'Simulação concluída, nenhum arquivo foi alterado.' 'Preview complete, no files changed.' 'Simulación completada, no se modificó ningún archivo.' 'Предварительный просмотр завершён. Файлы не изменены.' ;;
+    confirm_user) choose 'Remover a instalação do usuário?' 'Remove the user installation?' '¿Eliminar la instalación del usuario?' 'Удалить пользовательскую установку?' ;;
+    cancel) choose 'Cancelado.' 'Cancelled.' 'Cancelado.' 'Отменено.' ;;
+    removed) choose 'Instalação de usuário removida.' 'User installation removed.' 'Instalación del usuario eliminada.' 'Пользовательская установка удалена.' ;;
+    absent_system) choose 'Nenhum comando global encontrado.' 'No system command found.' 'No se encontró el comando global.' 'Системная команда не найдена.' ;;
+    need_root) choose 'A remoção do comando global requer root.' 'Removing the system command requires root.' 'Se requiere root para eliminar el comando global.' 'Для удаления системной команды нужны права root.' ;;
+    confirm_system) choose 'Remover o comando global do RavenEye?' 'Remove the RavenEye system command?' '¿Eliminar el comando global de RavenEye?' 'Удалить системную команду RavenEye?' ;;
+    removed_system) choose 'Comando global removido.' 'System command removed.' 'Comando global eliminado.' 'Системная команда удалена.' ;;
+    kept) choose 'O comando global foi preservado por falta de privilégios.' 'The system command was kept due to insufficient privileges.' 'Se conservó el comando global por falta de privilegios.' 'Системная команда сохранена из-за недостатка прав.' ;;
+  esac
+}
+
+notice() {
+  key=$1
+  shift
+  printf '%s' "$(msg "$key")"
+  for value in "$@"; do printf '  %s' "$value"; done
+  printf '\n'
+}
+
 usage() {
-  cat <<'EOF'
-Uso: sh installer/uninstall.sh [opções]
+  cat <<EOF
+$(msg usage)  sh installer/uninstall.sh
 
-Opções:
-  (nenhuma)          Remove a instalação de usuário identificada como RavenEye.
-  --system-wrapper    Remove o wrapper RavenEye em /usr/local/bin (requer root).
-  --all               Remove a instalação de usuário e, com root, o wrapper global.
-  --dry-run           Mostra ações sem remover arquivos ou pedir confirmação.
-  -y, --yes           Não pede confirmação.
-  -h, --help          Mostra esta ajuda.
+$(msg options)
+  $(msg default)  $(msg user)
+  --system-wrapper    $(msg system)
+  --all               $(msg all)
+  --dry-run           $(msg preview)
+  -y, --yes           $(msg yes)
+  -h, --help          $(msg help)
 
-Variáveis de ambiente:
+$(msg environment)
   RAVENEYE_BIN_DIR, RAVENEYE_LIB_DIR, RAVENEYE_SYSTEM_BIN_DIR
-      Mesmas variáveis aceitas por install.sh, para destinos customizados.
+  RAVENEYE_LANG  (pt, en, es, ru)
 EOF
 }
 
@@ -30,7 +102,7 @@ for arg in "$@"; do
     --all) MODE=all ;;
     --dry-run) DRY_RUN=1 ;;
     -y|--yes) ASSUME_YES=1 ;;
-    *) echo "Opção desconhecida: $arg" >&2; usage >&2; exit 2 ;;
+    *) notice invalid "$arg" >&2; usage >&2; exit 2 ;;
   esac
 done
 
@@ -52,14 +124,16 @@ read_os_release_field() {
 detect_environment() {
   if is_termux_env; then distro=Termux; else distro=$(read_os_release_field PRETTY_NAME); fi
   [ -n "$distro" ] || distro=$(uname -s 2>/dev/null || printf 'Unix')
-  manager='não detectado'
+  manager=$(msg missing)
   if is_termux_env && command -v pkg >/dev/null 2>&1; then manager='pkg (Termux)'; else
     for candidate in apt-get dnf yum pacman zypper apk brew pkg; do
       if command -v "$candidate" >/dev/null 2>&1; then manager=$candidate; break; fi
     done
   fi
-  if [ "$(id -u)" -eq 0 ]; then privilege=root; else privilege=sem-root; fi
-  printf 'Ambiente: %s\nPrivilégio: %s\nGerenciador detectado: %s\n' "$distro" "$privilege" "$manager"
+  if [ "$(id -u)" -eq 0 ]; then privilege=root; else privilege=$(msg ordinary); fi
+  notice os "$distro"
+  notice privilege "$privilege"
+  notice manager "$manager"
 }
 
 validate_absolute_path() {
@@ -67,15 +141,24 @@ validate_absolute_path() {
   candidate=$2
   case "$candidate" in
     /*) ;;
-    *) echo "$label precisa ser absoluto: $candidate" >&2; return 1 ;;
+    *) notice absolute "$label" "$candidate" >&2; return 1 ;;
   esac
-  case "$candidate" in */../*|*/..|*/./*|*/.)
-    echo "$label não pode conter componentes '.' ou '..': $candidate" >&2
+  case "$candidate" in *//*|*/../*|*/..|*/./*|*/.|*/)
+    notice unsafe "$label" "$candidate" >&2
     return 1
     ;;
   esac
   case "$candidate" in *'
-'*) echo "$label não pode conter quebra de linha." >&2; return 1 ;; esac
+'*) notice newline "$label" >&2; return 1 ;; esac
+  # Refuse links anywhere in the directory chain, including a linked parent.
+  component=$candidate
+  while [ -n "$component" ] && [ "$component" != / ]; do
+    if [ -L "$component" ]; then
+      notice link "$component" >&2
+      return 1
+    fi
+    component=${component%/*}
+  done
 }
 
 resolve_target_home() {
@@ -93,17 +176,20 @@ resolve_target_home() {
 launcher_is_raveneye() {
   candidate=$1
   [ -f "$candidate" ] && [ ! -L "$candidate" ] || return 1
-  grep -F 'RAVENEYE_LAUNCHER=1' "$candidate" >/dev/null 2>&1 ||
-    grep -F 'RAVENEYE_HOME=' "$candidate" >/dev/null 2>&1
+  grep -Fx 'RAVENEYE_LAUNCHER=1' "$candidate" >/dev/null 2>&1
 }
 
 install_is_raveneye() {
   directory=$1
   [ -d "$directory" ] && [ ! -L "$directory" ] || return 1
-  if [ -f "$directory/.raveneye-install" ] && [ ! -L "$directory/.raveneye-install" ]; then
-    grep -F 'RavenEye' "$directory/.raveneye-install" >/dev/null 2>&1 && return 0
-  fi
-  [ -f "$directory/RavenEye.py" ] && [ -f "$directory/raveneye_pkg/constants.py" ]
+  # A source checkout also has RavenEye.py. Only the installer writes this marker.
+  marker="$directory/.raveneye-install"
+  [ ! -e "$directory/.git" ] && [ ! -L "$directory/.git" ] || return 1
+  [ ! -e "$directory/.raveneye-install.lock" ] || return 1
+  [ -f "$marker" ] && [ ! -L "$marker" ] || return 1
+  # A marker is a single version line, not an arbitrary document mentioning RavenEye.
+  [ "$(sed -n '$=' "$marker")" = 1 ] &&
+    grep -Eq '^RavenEye [0-9]+[.][0-9]+[.][0-9]+$' "$marker"
 }
 
 confirm() {
@@ -116,7 +202,7 @@ confirm() {
 
 remove_user_install() {
   TARGET_HOME=$(resolve_target_home)
-  validate_absolute_path 'HOME do usuário' "$TARGET_HOME"
+  validate_absolute_path HOME "$TARGET_HOME"
   BIN_DIR=${RAVENEYE_BIN_DIR:-$TARGET_HOME/.local/bin}
   LIB_DIR=${RAVENEYE_LIB_DIR:-$TARGET_HOME/.local/share/raveneye}
   if is_termux_env; then
@@ -127,12 +213,12 @@ remove_user_install() {
   validate_absolute_path 'RAVENEYE_LIB_DIR' "$LIB_DIR"
   case "$LIB_DIR" in
     /|"$TARGET_HOME"|"$TARGET_HOME/"|"${PREFIX:-/non-termux}"|"${PREFIX:-/non-termux}/")
-      echo "RAVENEYE_LIB_DIR aponta para um diretório protegido: $LIB_DIR" >&2
+      notice protected "$LIB_DIR" >&2
       return 1
       ;;
   esac
-  [ ! -L "$BIN_DIR" ] || { echo "Diretório de binários é link simbólico; nada será removido: $BIN_DIR" >&2; return 1; }
-  [ ! -L "$LIB_DIR" ] || { echo "Diretório de instalação é link simbólico; nada será removido: $LIB_DIR" >&2; return 1; }
+  [ ! -L "$BIN_DIR" ] || { notice link "$BIN_DIR" >&2; return 1; }
+  [ ! -L "$LIB_DIR" ] || { notice link "$LIB_DIR" >&2; return 1; }
 
   launcher="$BIN_DIR/raven"
   sidecar="$BIN_DIR/raven.home"
@@ -142,41 +228,41 @@ remove_user_install() {
     if launcher_is_raveneye "$launcher"; then
       remove_launcher=1
     else
-      echo "O comando existente não foi identificado como RavenEye e será preservado: $launcher" >&2
+      notice foreign "$launcher" >&2
       return 1
     fi
   fi
   if [ -d "$LIB_DIR" ]; then
     install_is_raveneye "$LIB_DIR" || {
-      echo "O destino existe, mas não foi identificado como instalação RavenEye; nada será removido: $LIB_DIR" >&2
+      notice unknown "$LIB_DIR" >&2
       return 1
     }
     remove_library=1
   elif [ -e "$LIB_DIR" ]; then
-    echo "O destino não é um diretório RavenEye seguro; nada será removido: $LIB_DIR" >&2
+    notice unknown "$LIB_DIR" >&2
     return 1
   fi
   if [ -L "$sidecar" ]; then
-    echo "O arquivo lateral do launcher é link simbólico; nada será removido: $sidecar" >&2
+    notice link "$sidecar" >&2
     return 1
   fi
   if [ -f "$sidecar" ] && [ "$remove_launcher" = 1 ]; then
     sidecar_home=$(sed -n '1p' "$sidecar")
     [ "$sidecar_home" = "$LIB_DIR" ] || {
-      echo "O launcher aponta para outra instalação; o arquivo lateral será preservado: $sidecar" >&2
+      notice mismatch "$sidecar" >&2
       return 1
     }
   fi
   if [ "$remove_launcher" = 0 ] && [ "$remove_library" = 0 ]; then
-    echo "Nenhuma instalação RavenEye encontrada em $BIN_DIR / $LIB_DIR."
+    notice absent "$BIN_DIR" "$LIB_DIR"
     return 0
   fi
-  echo "Ações de remoção:"
-  [ "$remove_launcher" = 0 ] || echo "  remover $launcher e o arquivo lateral RavenEye correspondente"
-  [ "$remove_library" = 0 ] || echo "  remover $LIB_DIR (código e dependências da instalação)"
-  if [ "$DRY_RUN" = 1 ]; then echo "Dry-run: nenhum arquivo foi alterado."; return 0; fi
-  if ! confirm "Confirmar remoção da instalação RavenEye de usuário?"; then
-    echo "Cancelado." >&2
+  notice plan
+  [ "$remove_launcher" = 0 ] || notice launcher "$launcher"
+  [ "$remove_library" = 0 ] || notice library "$LIB_DIR"
+  if [ "$DRY_RUN" = 1 ]; then notice dry; return 0; fi
+  if ! confirm "$(msg confirm_user)"; then
+    notice cancel >&2
     return 1
   fi
   if [ "$remove_launcher" = 1 ]; then
@@ -184,39 +270,40 @@ remove_user_install() {
     [ ! -f "$sidecar" ] || rm -f "$sidecar"
   fi
   if [ "$remove_library" = 1 ]; then rm -rf "$LIB_DIR"; fi
-  echo "Instalação de usuário removida."
+  notice removed
 }
 
 remove_system_wrapper() {
   SYSTEM_BIN_DIR=${RAVENEYE_SYSTEM_BIN_DIR:-/usr/local/bin}
   validate_absolute_path 'RAVENEYE_SYSTEM_BIN_DIR' "$SYSTEM_BIN_DIR"
   case "$SYSTEM_BIN_DIR" in /|"${HOME:-/non-home}"|"${PREFIX:-/non-termux}"|"${PREFIX:-/non-termux}/")
-    echo "RAVENEYE_SYSTEM_BIN_DIR aponta para um diretório protegido: $SYSTEM_BIN_DIR" >&2
+    notice protected "$SYSTEM_BIN_DIR" >&2
     return 1
     ;;
   esac
-  [ ! -L "$SYSTEM_BIN_DIR" ] || { echo "Diretório global de comandos é link simbólico; nada será removido: $SYSTEM_BIN_DIR" >&2; return 1; }
+  [ ! -L "$SYSTEM_BIN_DIR" ] || { notice link "$SYSTEM_BIN_DIR" >&2; return 1; }
   wrapper="$SYSTEM_BIN_DIR/raven"
   sidecar="$SYSTEM_BIN_DIR/raven.home"
   if [ ! -e "$wrapper" ] && [ ! -L "$wrapper" ]; then
-    echo "Nenhum wrapper de sistema encontrado em $SYSTEM_BIN_DIR."
+    notice absent_system "$SYSTEM_BIN_DIR"
     return 0
   fi
   launcher_is_raveneye "$wrapper" || {
-    echo "O comando de sistema não foi identificado como RavenEye e será preservado: $wrapper" >&2
+    notice foreign "$wrapper" >&2
     return 1
   }
-  [ ! -L "$sidecar" ] || { echo "O arquivo lateral do wrapper é link simbólico; nada será removido: $sidecar" >&2; return 1; }
-  printf 'Ações de remoção:\n  remover %s e o arquivo lateral correspondente\n' "$wrapper"
-  if [ "$DRY_RUN" = 1 ]; then echo "Dry-run: nenhum arquivo foi alterado."; return 0; fi
-  [ "$(id -u)" -eq 0 ] || { echo "Remoção do wrapper de sistema requer root." >&2; return 1; }
-  if ! confirm "Confirmar remoção do wrapper global?"; then
-    echo "Cancelado." >&2
+  [ ! -L "$sidecar" ] || { notice link "$sidecar" >&2; return 1; }
+  notice plan
+  notice launcher "$wrapper"
+  if [ "$DRY_RUN" = 1 ]; then notice dry; return 0; fi
+  [ "$(id -u)" -eq 0 ] || { notice need_root >&2; return 1; }
+  if ! confirm "$(msg confirm_system)"; then
+    notice cancel >&2
     return 1
   fi
   rm -f "$wrapper"
   [ ! -f "$sidecar" ] || rm -f "$sidecar"
-  echo "Wrapper de sistema removido."
+  notice removed_system
 }
 
 detect_environment
@@ -228,7 +315,7 @@ case "$MODE" in
     if [ "$(id -u)" -eq 0 ] || [ "$DRY_RUN" = 1 ]; then
       remove_system_wrapper
     else
-      echo "Wrapper de sistema preservado: requer root para remover."
+      notice kept
     fi
     ;;
 esac

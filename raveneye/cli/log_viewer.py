@@ -1,16 +1,23 @@
 from __future__ import annotations
 import asyncio, pathlib, shutil, time, json, csv
+import signal
+import threading
 import unicodedata
 from datetime import datetime, timezone
 from uuid import uuid4
+from raveneye_pkg.i18n import translate
 from raveneye.core.logger import redact_data, redact_text
+from raveneye.reports.local import read_saved_report, redact_event
 
 
-def _safe_log_line(line: str) -> str:
+def _safe_log_line(line: str, *, language: str = "pt") -> str:
+    def t(key):
+        return translate(language, key)
+
     try:
         value = json.loads(line)
     except json.JSONDecodeError:
-        return "".join(" " if unicodedata.category(char) == "Cc" else char for char in redact_text(line))
+        return "".join(" " if unicodedata.category(char) == "Cc" else char for char in redact_text(line.rstrip("\r\n"))) + "\n"
     value = redact_data(value)
 
     def terminal_safe(raw):
@@ -27,34 +34,30 @@ def _safe_log_line(line: str) -> str:
     data = value.get("data", {}) if isinstance(value, dict) else {}
     if isinstance(event, str) and isinstance(data, dict) and value.get("schema_version") == "1.0":
         timestamp = str(value.get("timestamp", ""))[:19].replace("T", " ")
-        target = str(value.get("target", "[target omitted]"))
+        target = str(value.get("target", t("[target omitted]")))
 
         def compact(raw, limit: int = 320) -> str:
             text = "".join(" " if unicodedata.category(char) == "Cc" else char for char in str(raw or ""))
             return " ".join(text.split())[:limit]
 
         if event == "scan.summary":
-            vulnerability_counts = data.get("vulnerability_findings", {})
-            by_stage = vulnerability_counts.get("by_stage", {}) if isinstance(vulnerability_counts, dict) else {}
             dorks = data.get("dork_search", {})
-            if not isinstance(by_stage, dict):
-                by_stage = {}
             if not isinstance(dorks, dict):
                 dorks = {}
             pages = data.get("pages_crawled", 0)
             endpoints = data.get("endpoints", 0)
-            message = (f"SCAN {compact(target, 260)} | {pages} páginas | {endpoints} endpoints | "
-                       f"{by_stage.get('CONFIRMED', 0)} confirmados / {by_stage.get('PROBABLE', 0)} prováveis / "
-                       f"{by_stage.get('POSSIBLE', 0)} possíveis | dorks {dorks.get('provider', 'off')}: "
-                       f"{dorks.get('unique_results', 0)} respostas")
-        elif event in {"vulnerability.confirmed", "vulnerability.candidate"}:
-            message = (f"VULNERABILIDADE {data.get('stage', 'POSSIBLE')} [{data.get('severity', 'INFO')}] "
-                       f"{compact(data.get('name'), 180)} | {compact(data.get('url'), 220)}")
+            summary = t("{pages} pages | {endpoints} endpoints").format(pages=pages, endpoints=endpoints)
+            responses = t("{count} responses").format(count=dorks.get("unique_results", 0))
+            provider = dorks.get("provider") or t("off")
+            message = f"SCAN {compact(target, 260)} | {summary} | dorks {provider}: {responses}"
         elif event == "search.summary":
-            message = (f"BUSCA {compact(data.get('provider'), 80)} | {data.get('dorks_executados', 0)} consultas | "
-                       f"{data.get('total_bruto', 0)} respostas brutas | {data.get('total_interessantes', 0)} resultados únicos")
+            summary = t("{queries} queries | {raw} raw responses | {unique} unique results").format(
+                queries=data.get("dorks_executados", 0), raw=data.get("total_bruto", 0),
+                unique=data.get("total_interessantes", 0),
+            )
+            message = f"{t('SEARCH')} {compact(data.get('provider'), 80)} | {summary}"
         elif event == "search.response":
-            message = (f"RESPOSTA {compact(data.get('provider'), 80)} [{data.get('confidence', 'baixa')}] "
+            message = (f"{t('RESPONSE')} {compact(data.get('provider'), 80)} "
                        f"{compact(data.get('titulo'), 180)} | {compact(data.get('link'), 220)} | "
                        f"{compact(data.get('snippet'), 320)}")
         elif event == "crawl.summary":
@@ -64,18 +67,17 @@ def _safe_log_line(line: str) -> str:
             js_count = len(js_urls) if isinstance(js_urls, list) else 0
             endpoint_count = len(endpoint_urls) if isinstance(endpoint_urls, list) else 0
             route_template_examples = len(route_templates) if isinstance(route_templates, list) else 0
-            message = (f"CRAWL | {data.get('pages', 0)} páginas | {data.get('endpoints', 0)} endpoints | "
-                       f"{data.get('javascript_files', 0)} arquivos JS | "
-                       f"{data.get('javascript_route_templates', 0)} rotas JS dinâmicas | "
-                       f"{data.get('javascript_secret_candidates', 0)} candidatos JS | {data.get('requests', 0)} requisições | "
-                       f"{data.get('errors', 0)} erros | exemplos: {endpoint_count} endpoints / {js_count} JS / "
-                       f"{route_template_examples} rotas dinâmicas")
-        elif event == "surface.hint":
-            message = (f"INDÍCIO DE ROTA [{compact(data.get('category'), 100)}] "
-                       f"{compact(data.get('url'), 220)} | não verificado")
-        elif event == "javascript.secret_hint":
-            message = (f"CANDIDATO A SEGREDO EM JS [{compact(data.get('type'), 100)}] "
-                       f"{compact(data.get('url'), 220)} | valor ocultado")
+            message = " | ".join((
+                "CRAWL",
+                t("{pages} pages | {endpoints} endpoints").format(
+                    pages=data.get("pages", 0), endpoints=data.get("endpoints", 0)),
+                t("{files} JS files | {routes} dynamic JS routes").format(
+                    files=data.get("javascript_files", 0), routes=data.get("javascript_route_templates", 0)),
+                t("{requests} requests | {errors} errors").format(
+                    requests=data.get("requests", 0), errors=data.get("errors", 0)),
+                t("examples: {endpoints} endpoints / {js} JS / {routes} dynamic routes").format(
+                    endpoints=endpoint_count, js=js_count, routes=route_template_examples),
+            ))
         elif event == "integration.status":
             status = f" HTTP {data['http_status']}" if isinstance(data.get("http_status"), int) else ""
             message = f"API {compact(data.get('provider'), 80)}: {compact(data.get('status'), 60)}{status} {compact(data.get('message'), 160)}"
@@ -90,57 +92,27 @@ def _matches_category(row: dict, category: str) -> bool:
     if not wanted:
         return True
     event = str(row.get("event", "")).casefold()
-    if wanted in {"scanner", "vulnerability", "vulnerabilities"}:
-        return event.startswith("vulnerability.") or event == "surface.hint" or wanted in str(row.get("category", "")).casefold()
     if wanted in {"dork", "dorks", "search", "busca"}:
         return event.startswith("search.") or wanted in str(row.get("category", "")).casefold()
     if wanted in {"api", "apis", "integration", "integrations"}:
         return event == "integration.status" or wanted in str(row.get("category", "")).casefold()
     if wanted in {"crawl", "crawler"}:
         return event.startswith("crawl.") or event.startswith("javascript.") or wanted in str(row.get("category", "")).casefold()
-    return any(wanted in str(row.get(key, "")).casefold() for key in ("category", "severity", "event", "logger"))
+    return any(wanted in str(row.get(key, "")).casefold() for key in ("category", "event", "logger"))
 
 
 def _pdf_report_from_events(rows: list[dict], fallback_target: str) -> dict:
-    """Keep scan/search/API telemetry out of the PDF's vulnerability findings."""
-    structured = any(isinstance(row.get("event"), str) and isinstance(row.get("data"), dict) for row in rows)
-    if not structured:
-        findings = [{
-            "name": row.get("event") or row.get("category") or "Log event",
-            "severity": str(row.get("severity", "INFO")).upper(),
-            "confidence": row.get("confidence", "INFO"),
-            "stage": row.get("stage", "POSSIBLE"),
-            "url": row.get("url", ""),
-            "description": json.dumps(row, ensure_ascii=False)[:1200],
-        } for row in rows]
-        return {"target": {"domain": fallback_target}, "findings": findings}
+    """Build a local report without inventing events for unstructured rows."""
+    if not any(row.get("schema_version") == "1.0" for row in rows):
+        return {"target": {"domain": fallback_target}, "records": rows}
 
     summary_row = next((row for row in rows if row.get("event") == "scan.summary"), {})
     summary = summary_row.get("data", {}) if isinstance(summary_row.get("data"), dict) else {}
     target = str(summary_row.get("target") or next((row.get("target") for row in rows if row.get("target")), fallback_target))
-    findings = []
-    for row in rows:
-        event = row.get("event")
-        data = row.get("data", {})
-        if event not in {"vulnerability.confirmed", "vulnerability.candidate"} or not isinstance(data, dict):
-            continue
-        findings.append({
-            "name": data.get("name", data.get("id", "Finding")),
-            "severity": data.get("severity", "INFO"),
-            "confidence": data.get("confidence", "LOW"),
-            "stage": data.get("stage", "POSSIBLE"),
-            "confidence_score": data.get("confidence_score", 0),
-            "url": data.get("url", ""),
-            "cwe": data.get("cwe", ""),
-            "cve": data.get("cve", ""),
-            "description": json.dumps(data.get("evidence", {}), ensure_ascii=False)[:1200],
-        })
-
     search_summary = next((row.get("data", {}) for row in rows if row.get("event") == "search.summary"), {})
     search_responses = [row.get("data", {}) for row in rows if row.get("event") == "search.response" and isinstance(row.get("data"), dict)]
     report = {
         "target": {"domain": target},
-        "findings": findings,
         "timestamp": summary_row.get("timestamp"),
         "surface": {
             "urls": summary.get("pages_crawled", 0),
@@ -162,14 +134,6 @@ def _pdf_report_from_events(rows: list[dict], fallback_target: str) -> dict:
         report["javascript_route_templates"] = [
             value for value in raw_templates if isinstance(value, str)
         ][:50] if isinstance(raw_templates, list) else []
-    report["surface_hints"] = [
-        row.get("data", {}) for row in rows
-        if row.get("event") == "surface.hint" and isinstance(row.get("data"), dict)
-    ]
-    report["javascript_secrets"] = [
-        row.get("data", {}) for row in rows
-        if row.get("event") == "javascript.secret_hint" and isinstance(row.get("data"), dict)
-    ]
     if search_summary or search_responses:
         report["google_dorks_results"] = {
             "provider": search_summary.get("provider", "SearXNG local (Docker)"),
@@ -194,7 +158,19 @@ def _pdf_report_from_events(rows: list[dict], fallback_target: str) -> dict:
     return report
 
 
-async def watch(path: str, interval: float = .5):
+def run_watch(path: str, *, language: str = "pt") -> None:
+    """Let Ctrl+C interrupt only this reader, then restore the caller's handler."""
+    main_thread = threading.current_thread() is threading.main_thread()
+    if main_thread:
+        previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        asyncio.run(watch(path, language=language))
+    finally:
+        if main_thread:
+            signal.signal(signal.SIGINT, previous)
+
+
+async def watch(path: str, interval: float = .5, *, language: str = "pt"):
     """Tail a log safely, including truncation/rotation detection."""
     if interval <= 0:
         raise ValueError("interval must be > 0")
@@ -216,7 +192,7 @@ async def watch(path: str, interval: float = .5):
             data = f.read()
             pos = f.tell()
         if data:
-            print("".join(_safe_log_line(line) for line in data.splitlines(keepends=True)), end="")
+            print("".join(_safe_log_line(line, language=language) for line in data.splitlines(keepends=True)), end="")
         await asyncio.sleep(interval)
 
 def safe_delete(path: str, trash: str = '.raveneye_trash', confirmation: str = ''):
@@ -249,11 +225,21 @@ EXPORT_FORMATS = {
     "3": ("pdf", ".pdf"),
 }
 
-def format_menu() -> None:
-    print("Formatos disponiveis:")
+def format_menu(*, heading: str = "Formatos disponíveis:") -> None:
+    print(heading)
     print("  1 - CSV   (.csv)")
     print("  2 - JSONL (.jsonl)")
     print("  3 - PDF   (.pdf)")
+
+
+def _write_csv(out: pathlib.Path, rows: list[dict]) -> None:
+    from raveneye_pkg.reports import _csv_safe_cell
+    keys = sorted({key for row in rows for key in row}) or ["content"]
+    with out.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.writer(stream)
+        writer.writerow([_csv_safe_cell(key) for key in keys])
+        for row in rows:
+            writer.writerow([_csv_safe_cell(row.get(key, "")) for key in keys])
 
 
 def export_category(path: str, category: str, output: str, fmt: str | None = None):
@@ -275,8 +261,8 @@ def export_category(path: str, category: str, output: str, fmt: str | None = Non
                 obj = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if _matches_category(obj, category):
-                rows.append(redact_data(obj))
+            if isinstance(obj, dict) and _matches_category(obj, category):
+                rows.append(redact_event(obj))
 
     requested = (fmt or pathlib.Path(output).suffix.lstrip(".")).lower()
     aliases = {"md": "markdown", "json": "jsonl", "jsonlines": "jsonl"}
@@ -290,21 +276,17 @@ def export_category(path: str, category: str, output: str, fmt: str | None = Non
     elif out.suffix.lower() != "." + requested:
         # Never silently write PDF bytes into a .txt/.log file.
         out = out.with_suffix("." + requested)
+    if out.is_symlink() or (out.exists() and out.samefile(src)):
+        raise ValueError("Invalid output path")
     out.parent.mkdir(parents=True, exist_ok=True)
 
     if requested == "csv":
-        keys = sorted({k for r in rows for k in r}) or ["category"]
-        with out.open("w", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=keys)
-            w.writeheader()
-            w.writerows(rows)
+        _write_csv(out, rows)
     elif requested == "pdf":
         from raveneye.reports.pdf import render_pdf
         report = _pdf_report_from_events(rows, src.name)
         report.setdefault("timestamp", datetime.now(timezone.utc).isoformat())
         render_pdf(report, str(out))
-        if not out.is_file() or out.stat().st_size == 0 or out.read_bytes()[:4] != b"%PDF":
-            raise IOError("O gerador nao produziu um PDF valido.")
         from raveneye_pkg.reports import _publish_pdf_for_easy_access
         _publish_pdf_for_easy_access(str(out))
     else:
@@ -329,33 +311,39 @@ def export_report_file(path: str, output: str, fmt: str):
     out = pathlib.Path(output)
     if out.suffix.lower() != suffix:
         out = out.with_suffix(suffix) if out.suffix else out.with_name(out.name + suffix)
+    if out.is_symlink() or (out.exists() and out.samefile(src)):
+        raise ValueError("Invalid output path")
     out.parent.mkdir(parents=True, exist_ok=True)
 
     if src.suffix.lower() == ".pdf":
         if requested == "pdf":
+            with src.open("rb") as stream:
+                if stream.read(4) != b"%PDF":
+                    raise ValueError("Invalid PDF")
             shutil.copy2(src, out)
-            if not out.is_file() or out.stat().st_size == 0 or out.read_bytes()[:4] != b"%PDF":
-                raise IOError("O arquivo PDF de origem nao possui uma assinatura PDF valida.")
             return out
         raise ValueError("Conversao direta de PDF para CSV/JSONL nao e suportada; use o PDF como origem apenas para exportacao PDF.")
 
     raw = src.read_text(encoding="utf-8", errors="replace")
     rows = []
-    full_scan_report = None
+    saved_report = None
     if src.suffix.lower() == ".json":
         try:
             parsed_report = json.loads(raw)
         except json.JSONDecodeError:
             parsed_report = None
-        report_markers = {"vulnerability_scan", "crawler", "google_dorks_results", "findings", "vulnerabilities", "asset_intelligence", "subdomains"}
-        if isinstance(parsed_report, dict) and "event" not in parsed_report and report_markers.intersection(parsed_report):
-            full_scan_report = parsed_report
-    if src.suffix.lower() in {".json", ".jsonl"}:
+        payload = read_saved_report(parsed_report)
+        if payload is not None:
+            from raveneye_pkg.reports import _safe_report_for_export
+            saved_report = _safe_report_for_export(payload)
+    if saved_report is not None:
+        rows = [saved_report]
+    elif src.suffix.lower() in {".json", ".jsonl"}:
         for line in raw.splitlines():
             try:
                 obj = json.loads(line)
                 if isinstance(obj, dict):
-                    rows.append(redact_data(obj))
+                    rows.append(redact_event(obj))
                 else:
                     rows.append({"value": redact_data(obj)})
             except json.JSONDecodeError:
@@ -364,38 +352,17 @@ def export_report_file(path: str, output: str, fmt: str):
         rows = [{"line": i, "content": redact_text(line)} for i, line in enumerate(raw.splitlines(), 1)]
 
     if requested == "csv":
-        keys = sorted({k for row in rows for k in row}) or ["content"]
-        with out.open("w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=keys, extrasaction="ignore")
-            writer.writeheader()
-            writer.writerows(rows)
+        _write_csv(out, rows)
     elif requested == "jsonl":
         out.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
     else:
         from raveneye.reports.pdf import render_pdf
-        if full_scan_report is not None:
-            from raveneye.reports.dork_results import sanitize_dork_results
-            safe_report = dict(full_scan_report)
-            safe_dorks = sanitize_dork_results(full_scan_report)
-            safe_report.pop("google_dorks", None)
-            safe_report.pop("dorks", None)
-            raw_js_secrets = safe_report.get("secrets_js", [])
-            if isinstance(raw_js_secrets, list):
-                safe_report["secrets_js"] = [
-                    {**item, "valor": "[REDACTED]"} if isinstance(item, dict) and "valor" in item else item
-                    for item in raw_js_secrets
-                ]
-            if safe_dorks:
-                safe_report["google_dorks_results"] = safe_dorks
-            else:
-                safe_report.pop("google_dorks_results", None)
-            report = redact_data(safe_report)
+        if saved_report is not None:
+            report = saved_report
         else:
             report = _pdf_report_from_events(rows[:1000], src.name)
         report.setdefault("timestamp", datetime.now(timezone.utc).isoformat())
         render_pdf(report, str(out))
-        if not out.is_file() or out.stat().st_size == 0 or out.read_bytes()[:4] != b"%PDF":
-            raise IOError("O gerador nao produziu um PDF valido.")
         from raveneye_pkg.reports import _publish_pdf_for_easy_access
         _publish_pdf_for_easy_access(str(out))
     return out

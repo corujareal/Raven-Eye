@@ -354,7 +354,7 @@ def test_browserless_unix_installs_static_runtime_when_headless_is_unavailable(t
     assert (lib_dir / ".raveneye-install").is_file()
     assert (lib_dir / "RavenEye.py").is_file()
     assert not (lib_dir / ".playwright-browsers").exists()
-    assert "estático, scanner e outros módulos continuam disponíveis" in result.stderr
+    assert "estático e outros módulos continuam disponíveis" in result.stderr
     assert "Renderização headless não disponível" in result.stdout
 
 
@@ -422,6 +422,9 @@ def test_failed_pip_keeps_previously_active_vendor_tree(tmp_path):
     (lib_dir / ".raveneye-install").write_text("RavenEye 6.6.6\n", encoding="utf-8")
     sentinel = vendor / "previous-install.txt"
     sentinel.write_text("previous", encoding="utf-8")
+    previous = lib_dir / "raveneye" / "core" / "orchestrator.py"
+    previous.parent.mkdir(parents=True, exist_ok=True)
+    previous.write_text("old source", encoding="utf-8")
     old_source = lib_dir / "RavenEye.py"
     old_source.write_text("previous source revision\n", encoding="utf-8")
     fake_python = tmp_path / "python-fail-pip"
@@ -435,6 +438,7 @@ def test_failed_pip_keeps_previously_active_vendor_tree(tmp_path):
     result = _run("install.sh", env)
     assert result.returncode != 0
     assert sentinel.read_text(encoding="utf-8") == "previous"
+    assert previous.read_text(encoding="utf-8") == "old source"
     assert old_source.read_text(encoding="utf-8") == "previous source revision\n"
 
 
@@ -522,6 +526,9 @@ def test_failed_final_launcher_smoke_rolls_back_entire_install(tmp_path):
     vendor.mkdir(parents=True)
     vendor_sentinel = vendor / "previous-install.txt"
     vendor_sentinel.write_text("previous vendor\n", encoding="utf-8")
+    previous = lib_dir / "raveneye" / "core" / "orchestrator.py"
+    previous.parent.mkdir(parents=True, exist_ok=True)
+    previous.write_text("old source", encoding="utf-8")
     old_source = lib_dir / "RavenEye.py"
     old_source.write_text("previous source revision\n", encoding="utf-8")
     marker = lib_dir / ".raveneye-install"
@@ -554,6 +561,7 @@ def test_failed_final_launcher_smoke_rolls_back_entire_install(tmp_path):
 
     assert result.returncode != 0
     assert "teste local de inicialização" in result.stderr
+    assert previous.read_text(encoding="utf-8") == "old source"
     assert old_source.read_text(encoding="utf-8") == "previous source revision\n"
     assert marker.read_text(encoding="utf-8") == "RavenEye previous\n"
     assert vendor_sentinel.read_text(encoding="utf-8") == "previous vendor\n"
@@ -618,7 +626,7 @@ def test_installer_includes_every_declared_dependency_and_chromium_smoke():
     assert 'playwright = ">=1.48,<2"' in project
     assert "playwright>=1.48,<2" in script
     for required in (
-        "pydantic", "pyyaml", "lxml", "sqlalchemy", "reportlab", "pillow",
+        "pydantic", "pyyaml", "lxml", "reportlab", "pillow",
         "playwright", "asyncssh", "aioftp", "aiosmtplib", "motor", "asyncpg",
         "aiomysql", "smbprotocol", "uvloop",
     ):
@@ -696,3 +704,17 @@ def test_uninstall_is_repeatable_and_refuses_symlinked_library(tmp_path):
     blocked = _run("uninstall.sh", env, "-y")
     assert blocked.returncode != 0
     assert (other / "keep.txt").read_text(encoding="utf-8") == "keep"
+
+
+def test_upgrade_removes_only_obsolete_distribution_files(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    root = Path(env["RAVENEYE_LIB_DIR"])
+    retired = root / "raveneye" / "core" / "orchestrator.py"
+    custom = retired.with_name("custom.py")
+    for path in (retired, custom):
+        path.write_text("# previous installation", encoding="utf-8")
+    result = _run("install.sh", env)
+    assert result.returncode == 0, result.stderr
+    assert not retired.exists()
+    assert custom.read_text(encoding="utf-8") == "# previous installation"

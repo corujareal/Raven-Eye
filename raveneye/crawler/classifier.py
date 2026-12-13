@@ -12,7 +12,7 @@ _LOGIN = re.compile(r"\b(sign in|log in|login|authenticate|password|senha)\b", r
 
 def classify(url: str, content_type: str = '', status: int | None = None,
              body: str = '', forms: list[dict] | None = None) -> str:
-    """Classify page intent with explicit signals; never treats it as a finding."""
+    """Classify page intent with explicit signals."""
     path = urlsplit(url).path.lower()
     ct = (content_type or '').lower()
     title_match = re.search(r"<title[^>]*>(.*?)</title\s*>", body[:200_000], re.I | re.S)

@@ -29,14 +29,10 @@ RUNTIME_IMPORTS_BY_DISTRIBUTION: dict[str, tuple[str, ...]] = {
     "click": ("click",),
     "beautifulsoup4": ("bs4",),
     "lxml": ("lxml",),
-    "aiosqlite": ("aiosqlite",),
-    "sqlalchemy": ("sqlalchemy",),
     "playwright": ("playwright",),
     "python-dotenv": ("dotenv",),
     "dnspython": ("dns",),
     "python-whois": ("whois",),
-    "pyjwt": ("jwt",),
-    "jsbeautifier": ("jsbeautifier",),
     "tqdm": ("tqdm",),
     "reportlab": ("reportlab",),
     "pillow": ("PIL",),
@@ -135,7 +131,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
     checks: dict[str, Any] = {
         "python": {
             "version": platform.python_version(),
-            "supported": (3, 10) <= sys.version_info[:2] < (3, 15),
+            "supported": (3, 11) <= sys.version_info[:2] < (3, 15),
         },
         "environment": {
             "termux": bool(os.environ.get("TERMUX_VERSION") or "com.termux" in os.environ.get("PREFIX", "")),
@@ -170,29 +166,39 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
     return checks
 
 
-def render_doctor(result: dict[str, Any]) -> str:
-    lines = ["RavenEye v6.6.6 — Doctor", "=" * 32]
-    lines.append(f"Status: {'OK' if result.get('ok') else 'INCOMPLETO'}")
-    lines.append(f"Python: {result['python']['version']} ({'OK' if result['python']['supported'] else 'incompatível'})")
-    env = result['environment']
-    lines.append(f"Ambiente: {'Termux' if env['termux'] else 'Unix'} | {'venv' if env['venv'] else 'sistema'}")
-    missing = [name for name, available in result['runtime_dependencies'].items() if not available]
-    lines.append("Dependências runtime: OK" if not missing else "Dependências ausentes: " + ", ".join(missing))
-    browsers = result['playwright_browsers']
-    browser_summary = ", ".join(f"{name}={'OK' if present else 'AUSENTE'}" for name, present in browsers.items())
-    lines.append("Playwright: " + browser_summary)
+def render_doctor(result: dict[str, Any], language: str = "pt") -> str:
+    from raveneye_pkg.i18n import translate
+
+    def t(key: str, **fields) -> str:
+        return translate(language, key).format(**fields)
+
+    env = result["environment"]
+    python = result["python"]
+    lines = [
+        "RavenEye v6.6.6 — Doctor", "=" * 32,
+        t("Status: {status}", status="OK" if result["ok"] else t("INCOMPLETE")),
+        f"Python: {python['version']} ({'OK' if python['supported'] else t('incompatible')})",
+        t("Environment: {platform} | {mode}", platform="Termux" if env["termux"] else "Unix",
+          mode="venv" if env["venv"] else t("system")),
+    ]
+    missing = [name for name, present in result["runtime_dependencies"].items() if not present]
+    lines.append(t("Missing dependencies: {names}", names=", ".join(missing)) if missing else t("Runtime dependencies: OK"))
+    lines.append("Playwright: " + ", ".join(
+        f"{name}={'OK' if present else t('MISSING')}" for name, present in result["playwright_browsers"].items()
+    ))
     if result.get("system_chromium"):
-        lines.append(f"Chromium do sistema: {result['system_chromium']}")
+        lines.append(t("System Chromium: {path}", path=result["system_chromium"]))
     headless = result.get("headless_rendering", {})
     if headless.get("available"):
-        lines.append("Chromium headless: executável encontrado")
+        lines.append(t("Chromium headless: executable found"))
     elif headless.get("configured"):
-        lines.append("Chromium headless: NÃO INICIADO, mas exigido pela configuração")
+        lines.append(t("Chromium headless: NOT STARTED, but required by configuration"))
         if headless.get("diagnostic"):
-            lines.append(f"Diagnóstico headless: {headless['diagnostic']}")
+            lines.append(t("Headless diagnostic: {diagnostic}", diagnostic=headless["diagnostic"]))
     else:
-        lines.append("Chromium headless: opcional e indisponível; crawler estático permanece disponível")
-    fs = result['filesystem']
-    lines.append(f"Diretório atual gravável: {'OK' if fs['cwd_writable'] else 'NÃO'}")
-    lines.append("Cache de browsers: " + ", ".join(fs["browser_locations"]))
+        lines.append(t("Chromium headless: optional and unavailable; static crawler remains available"))
+    fs = result["filesystem"]
+    lines.append(t("Current directory writable: {status}", status="OK" if fs["cwd_writable"] else t("NO")))
+    lines.append(t("Database parent writable: {status}", status="OK" if fs["database_parent_writable"] else t("NO")))
+    lines.append(t("Browser cache: {paths}", paths=", ".join(fs["browser_locations"])))
     return "\n".join(lines)

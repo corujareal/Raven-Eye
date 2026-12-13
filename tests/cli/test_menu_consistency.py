@@ -29,15 +29,14 @@ def test_main_hall_has_stable_numbering_and_00_is_the_only_back_choice(monkeypat
     monkeypatch.setattr(menus, "_clear_screen", lambda: None)
     monkeypatch.setattr(menus, "ascii_main_hall", lambda: None)
     monkeypatch.setattr(menus, "menu_google_hacking", lambda: opened.append("dorks"))
-    monkeypatch.setattr(menus, "menu_vulnerability_scanner", lambda: opened.append("scanner"))
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
 
     menus._menu_sala_principal()
 
     rendered = capsys.readouterr().out
-    assert opened == ["dorks", "scanner"]
+    assert opened == ["dorks"]
     assert "  3. FORÇA BRUTA" in rendered
-    assert "  7. VIRUSTOTAL\n  8. GOOGLE HACKING\n  9. SCANNER DE VULNERABILIDADES\n\n  00. VOLTAR" in rendered
+    assert "  7. VIRUSTOTAL\n  8. GOOGLE HACKING\n\n  00. VOLTAR" in rendered
     assert "99. MANUAL" not in rendered
 
 
@@ -152,7 +151,7 @@ def test_every_menu_manual_context_has_a_rendered_entry(monkeypatch, capsys):
     contexts = (
         "principal", "hall", "google_hacking", "virustotal", "nmap", "exports",
         "wordlists", "config", "api_keys", "logs", "crawler", "ofensivo", "bruteforce",
-        "vulnerability", "nuke",
+        "nuke",
     )
 
     for context in contexts:
@@ -164,23 +163,6 @@ def test_every_menu_manual_context_has_a_rendered_entry(monkeypatch, capsys):
     assert "MANUAL - CONFIGURAÇÕES" in output
 
 
-def test_scanner_consent_prompts_and_audit_logs_redact_query_values(monkeypatch, capsys, tmp_path):
-    target = "https://site.test/item?page=RAVENEYE_page_probe"
-    answers = iter(["SIM", "SIM"])
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
-
-    assert menus._confirm_aggressive(target)
-    assert menus._confirm_vulnerability_scanner(target)
-
-    rendered = capsys.readouterr().out
-    audit = (tmp_path / "raveneye_audit_log.txt").read_text(encoding="utf-8")
-    assert "site.test/item?page=%5Bredacted%5D" in rendered
-    assert "RAVENEYE_page_probe" not in rendered
-    assert "RAVENEYE_page_probe" not in audit
-    assert "alvo=https://site.test" in audit
-
-
 def test_aggressive_confirmation_shows_a_bare_dns_target(monkeypatch, capsys, tmp_path):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("builtins.input", lambda _prompt="": "SIM")
@@ -189,36 +171,6 @@ def test_aggressive_confirmation_shows_a_bare_dns_target(monkeypatch, capsys, tm
 
     assert "example.test" in capsys.readouterr().out
     assert "alvo=example.test" in (tmp_path / "raveneye_audit_log.txt").read_text(encoding="utf-8")
-
-
-def test_standalone_vulnerability_menu_cancels_when_consent_is_denied(monkeypatch):
-    answers = iter(["2", "00"])
-    monkeypatch.setattr(menus, "_clear_screen", lambda: None)
-    monkeypatch.setattr(menus, "ascii_anarchy", lambda: None)
-    monkeypatch.setattr(menus, "_get_targets_for_safe_operation", lambda: ["https://fixture.test/"])
-    monkeypatch.setattr(menus, "_load_scanner_scope", lambda: None)
-    monkeypatch.setattr(menus, "_confirm_vulnerability_scanner", lambda _target: False)
-    monkeypatch.setattr(menus, "_run_vulnerability_scanner", lambda *_args, **_kwargs: pytest.fail("scanner started without consent"))
-    monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
-
-    menus.menu_vulnerability_scanner()
-
-
-def test_nuke_scanner_requires_its_own_consent_after_aggressive_confirmation(monkeypatch):
-    answers = iter(["4", "00"])
-    calls = []
-    monkeypatch.setattr(menus, "_clear_screen", lambda: None)
-    monkeypatch.setattr(menus, "ascii_radiation", lambda: None)
-    monkeypatch.setattr(menus, "_load_scanner_scope", lambda: None)
-    monkeypatch.setattr(menus, "_get_target", lambda: "https://fixture.test/")
-    monkeypatch.setattr(menus, "_confirm_aggressive", lambda _target: True)
-    monkeypatch.setattr(menus, "_confirm_vulnerability_scanner", lambda _target: calls.append("scanner") or False)
-    monkeypatch.setattr(menus, "_run_crawler", lambda *_args, **_kwargs: pytest.fail("scanner path continued without consent"))
-    monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
-
-    menus.menu_nuke()
-
-    assert calls == ["scanner"]
 
 
 def test_bruteforce_menu_executes_through_async_http_adapter_after_confirmation(monkeypatch, capsys, tmp_path):
@@ -356,7 +308,7 @@ def test_every_interactive_menu_shows_00_as_its_last_numbered_choice(monkeypatch
 
     menu_names = (
         "menu_google_hacking", "menu_logs", "_export_report_submenu", "menu_config",
-        "menu_crawler", "menu_ofensivo", "menu_bruteforce", "menu_vulnerability_scanner",
+        "menu_crawler", "menu_ofensivo", "menu_bruteforce",
         "menu_nuke", "menu_principal", "_menu_sala_principal", "menu_virustotal",
         "_menu_nmap_standalone",
     )

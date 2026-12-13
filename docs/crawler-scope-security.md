@@ -1,8 +1,7 @@
 # Crawler scope and DNS protections
 
 This page records where the crawler accepts or rejects a request. It covers the
-async engine and the legacy CLI crawler; it does not claim that every scanner
-or third-party service in RavenEye has the same request path.
+async engine and the legacy CLI crawler. Third-party services can use different request paths.
 
 ## Scope rules
 

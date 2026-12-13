@@ -61,36 +61,23 @@ def test_legacy_logging_filter_redacts_before_file_handler(tmp_path):
 def test_structured_scan_log_view_and_pdf_export_keep_event_types_distinct():
     rows = [
         {"schema_version": "1.0", "timestamp": "2026-10-09T12:00:00Z", "event": "scan.summary", "target": "example.test",
-         "data": {"pages_crawled": 4, "endpoints": 8, "vulnerability_findings": {"by_stage": {"CONFIRMED": 1, "PROBABLE": 0, "POSSIBLE": 1}}}},
-        {"schema_version": "1.0", "timestamp": "2026-10-09T12:00:01Z", "event": "vulnerability.confirmed", "target": "example.test",
-         "data": {"name": "Confirmed fixture", "stage": "CONFIRMED", "severity": "HIGH", "url": "https://example.test/a"}},
-        {"schema_version": "1.0", "timestamp": "2026-10-09T12:00:02Z", "event": "vulnerability.candidate", "target": "example.test",
-         "data": {"name": "Possible fixture", "stage": "POSSIBLE", "severity": "INFO", "url": "https://example.test/b"}},
+         "data": {"pages_crawled": 4, "endpoints": 8}},
         {"schema_version": "1.0", "timestamp": "2026-10-09T12:00:03Z", "event": "search.summary", "target": "example.test",
          "data": {"provider": "SearXNG local (Docker)", "dorks_executados": 1, "total_bruto": 1, "total_em_escopo": 1}},
         {"schema_version": "1.0", "timestamp": "2026-10-09T12:00:04Z", "event": "search.response", "target": "example.test",
          "data": {"provider": "SearXNG local (Docker)", "titulo": "Docker response", "link": "https://example.test/.env", "snippet": "safe response"}},
         {"schema_version": "1.0", "timestamp": "2026-10-09T12:00:05Z", "event": "crawl.summary", "target": "example.test",
          "data": {"pages": 4, "endpoints": 8, "javascript_files": 2, "errors": 1, "javascript_urls": ["https://example.test/app.js"]}},
-        {"schema_version": "1.0", "timestamp": "2026-10-09T12:00:06Z", "event": "surface.hint", "target": "example.test",
-         "data": {"category": "backup_files", "url": "https://example.test/db.bak", "validation": "URL pattern only; endpoint response was not verified"}},
-        {"schema_version": "1.0", "timestamp": "2026-10-09T12:00:07Z", "event": "javascript.secret_hint", "target": "example.test",
-         "data": {"type": "API key pattern", "url": "https://example.test/app.js", "value": "[REDACTED]"}},
     ]
 
-    assert sum(_matches_category(row, "scanner") for row in rows) == 3
     assert sum(_matches_category(row, "dorks") for row in rows) == 2
-    assert sum(_matches_category(row, "crawler") for row in rows) == 2
-    display = _safe_log_line(json.dumps(rows[4]))
+    assert sum(_matches_category(row, "crawler") for row in rows) == 1
+    display = _safe_log_line(json.dumps(rows[2]))
     assert "Docker response" in display and "SearXNG local (Docker)" in display
     report = _pdf_report_from_events(rows, "events.jsonl")
-    assert len(report["findings"]) == 2
-    assert {item["stage"] for item in report["findings"]} == {"CONFIRMED", "POSSIBLE"}
     assert report["google_dorks_results"]["interessantes"][0]["titulo"] == "Docker response"
     assert report["surface"]["endpoints"] == 8
     assert report["surface"]["javascript_files"] == 2
-    assert report["surface_hints"][0]["category"] == "backup_files"
-    assert report["javascript_secrets"][0]["type"] == "API key pattern"
 
 
 def test_log_viewer_removes_terminal_control_codes():

@@ -20,7 +20,7 @@ from .telemetry import CrawlTelemetry
 from .renderers import ScopedPlaywrightRenderer, looks_like_spa
 from ..network.session import AsyncSession
 from ..network.scope_guard import ScopeGuard
-from ..scanner.evidence import sanitize_url
+from ..core.urls import sanitize_url
 
 
 async def _read_response_body(content, limit: int) -> tuple[bytes, bool]:

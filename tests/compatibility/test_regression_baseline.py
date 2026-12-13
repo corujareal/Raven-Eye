@@ -17,13 +17,8 @@ def test_ssrf_is_fail_closed():
 
 def test_requirements_have_async_runtime():
     text=Path("installer/install.sh").read_text()
-    for dep in ("aiohttp", "httpx", "aiosqlite", "pydantic"):
+    for dep in ("aiohttp", "httpx", "pydantic"):
         assert dep in text
-
-def test_scanner_is_distinct_from_crawler_menu():
-    text=Path("raveneye_pkg/menus.py").read_text()
-    assert "def _run_vulnerability_scanner" in text
-    assert "scope_domains=scanner_scope" in text
 
 def test_no_7_version():
     for p in (Path("RavenEye.py"), Path("raveneye_pkg/constants.py")):
@@ -31,7 +26,7 @@ def test_no_7_version():
 
 def test_poetry_has_legacy_and_async_dependencies():
     text=Path("pyproject.toml").read_text(encoding="utf-8")
-    for dep in ("requests", "aiohttp", "httpx", "aiosqlite", "pydantic"):
+    for dep in ("requests", "aiohttp", "httpx", "pydantic"):
         assert dep in text
 
 def test_full_runtime_dependencies_are_mandatory():
@@ -41,7 +36,7 @@ def test_full_runtime_dependencies_are_mandatory():
     dependencies = {name.lower().replace("_", "-") for name in manifest["tool"]["poetry"]["dependencies"]}
     installer = Path("installer/install.sh").read_text(encoding="utf-8").lower()
     for distribution in (
-        "pydantic", "pyyaml", "lxml", "sqlalchemy", "reportlab", "pillow", "playwright",
+        "pydantic", "pyyaml", "lxml", "reportlab", "pillow", "playwright",
         "asyncssh", "aioftp", "aiosmtplib", "motor", "asyncpg", "aiomysql", "smbprotocol", "uvloop",
     ):
         assert distribution in dependencies

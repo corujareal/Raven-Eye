@@ -21,14 +21,11 @@ beautifulsoup4>=4.12,<5
 colorama>=0.4.6,<1
 aiohttp>=3.10,<4
 httpx>=0.27,<1
-aiosqlite>=0.20,<1
 rich>=13.7,<15
 click>=8.1,<9
 python-dotenv>=1.0,<2
 dnspython>=2.6,<3
 python-whois>=0.9,<1
-PyJWT>=2.8,<3
-jsbeautifier>=1.15,<2
 tqdm>=4.66,<5
 requests[socks]>=2.32,<3
 PySocks>=1.7,<2
@@ -42,7 +39,6 @@ lxml>=5.2,<7
 PyYAML>=6.0,<7
 pydantic>=2.7,<3
 pydantic-settings>=2.2,<3
-SQLAlchemy>=2.0,<3
 reportlab>=4.0,<5
 Pillow>=13.0.0,<14
 '
@@ -617,7 +613,7 @@ fi
 TAR_HELP=$(tar --help 2>/dev/null || true)
 if case "$TAR_HELP" in *--warning*) true ;; *) false ;; esac; then
   tar --warning=no-timestamp -C "$ROOT" \
-    --exclude='./venv' --exclude='./.venv' --exclude='./__pycache__' \
+    --exclude='./.git' --exclude='./venv' --exclude='./.venv' --exclude='__pycache__' --exclude='*.pyc' \
     --exclude='./.pytest_cache' --exclude='./output' --exclude='./data' \
     --exclude='./reports' --exclude='.env' --exclude='./raven_eye_config.json' \
     --exclude='*.log' --exclude='*.log.*' --exclude='./RavenEye_dorks_*.txt' \
@@ -628,7 +624,7 @@ if case "$TAR_HELP" in *--warning*) true ;; *) false ;; esac; then
     }
 else
   tar -C "$ROOT" \
-    --exclude='./venv' --exclude='./.venv' --exclude='./__pycache__' \
+    --exclude='./.git' --exclude='./venv' --exclude='./.venv' --exclude='__pycache__' --exclude='*.pyc' \
     --exclude='./.pytest_cache' --exclude='./output' --exclude='./data' \
     --exclude='./reports' --exclude='.env' --exclude='./raven_eye_config.json' \
     --exclude='*.log' --exclude='*.log.*' --exclude='./RavenEye_dorks_*.txt' \
@@ -657,7 +653,7 @@ fi
     echo "Verifique a rede e o gerenciador de pacotes Python e tente novamente." >&2
     exit 1
   }
-  PYTHONPATH="$VENDOR_STAGE${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON" -c 'import os, requests, colorama, aiohttp, httpx, aiosqlite, rich, click, dotenv, socks, dns, whois, jwt, jsbeautifier, tqdm, shodan, pydantic, pydantic_settings, yaml, lxml, sqlalchemy, reportlab, PIL, playwright, asyncssh, aioftp, aiosmtplib, motor, asyncpg, aiomysql, smbprotocol; import sys; __import__("uvloop") if sys.platform == "linux" and "com.termux" not in os.environ.get("PREFIX", "") else None' >/dev/null 2>&1 || {
+  PYTHONPATH="$VENDOR_STAGE${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON" -c 'import os, requests, colorama, aiohttp, httpx, rich, click, dotenv, socks, dns, whois, tqdm, shodan, pydantic, pydantic_settings, yaml, lxml, reportlab, PIL, playwright, asyncssh, aioftp, aiosmtplib, motor, asyncpg, aiomysql, smbprotocol; import sys; __import__("uvloop") if sys.platform == "linux" and "com.termux" not in os.environ.get("PREFIX", "") else None' >/dev/null 2>&1 || {
     echo "O conjunto temporário não contém todas as dependências runtime obrigatórias; a instalação anterior foi mantida." >&2
     exit 1
   }
@@ -711,7 +707,7 @@ fi
     HEADLESS_AVAILABLE=1
   else
     echo "Nenhum Chromium headless passou no fixture local; a instalação seguirá sem renderização JS." >&2
-    echo "Crawler estático, scanner e outros módulos continuam disponíveis; 'raven doctor' mostrará essa capacidade como opcional." >&2
+    echo "Crawler estático e outros módulos continuam disponíveis; 'raven doctor' mostrará essa capacidade como opcional." >&2
     rm -rf "$BROWSER_STAGE"
     BROWSER_STAGE=
   fi
@@ -770,6 +766,125 @@ fi
   fi
 
   SOURCE_ACTIVATED=1
+  # Only retire known distribution files. Source backups above cover each
+  # affected top-level directory until the launcher check succeeds.
+  "$PYTHON" -I - "$LIB_DIR" "$SOURCE_STAGE" <<'PYTHON' || exit 1
+import sys
+from pathlib import Path
+
+installed, staged = (Path(arg).resolve() for arg in sys.argv[1:])
+retired = {
+    "docs": (
+        "scanner-quality.md",
+        "scanner-template-schema-v1.md",
+    ),
+    "examples": (
+        "sample_report.pdf",
+    ),
+    "raveneye/core": (
+        "orchestrator.py",
+    ),
+    "raveneye/crawler": (
+        "security_txt.py",
+    ),
+    "raveneye/database": (
+        "__init__.py",
+        "async_repository.py",
+        "db.py",
+        "migrator.py",
+        "models.py",
+        "repository.py",
+    ),
+    "raveneye/database/migrations": (
+        "001_initial.sql",
+        "002_security_indexes.sql",
+        "003_finding_history.sql",
+        "004_finding_evidence.sql",
+    ),
+    "raveneye/reports": (
+        "base.py",
+        "csv.py",
+        "html.py",
+        "json.py",
+        "markdown.py",
+        "txt.py",
+    ),
+    "raveneye/scanner": (
+        "__init__.py",
+        "active_safe.py",
+        "api_security.py",
+        "cve_correlator.py",
+        "endpoint_checks.py",
+        "engine.py",
+        "fingerprint.py",
+        "passive_checks.py",
+        "pipeline.py",
+        "safe_vuln_checks.py",
+        "template_engine.py",
+    ),
+    "raveneye/scanner/confirmations": (
+        "__init__.py",
+        "cmdi.py",
+        "idor.py",
+        "safe.py",
+        "sqli.py",
+        "ssrf.py",
+        "ssti.py",
+        "xss.py",
+        "xxe.py",
+    ),
+    "raveneye/scanner/templates": (
+        "exposed-debug.yaml",
+        "security-headers.yaml",
+    ),
+    "raveneye_pkg": (
+        "vuln_scanner.py",
+    ),
+    "tests/cli": (
+        "test_scan_cli_inputs.py",
+    ),
+    "tests/core": (
+        "test_orchestrator.py",
+    ),
+    "tests/database": (
+        "test_async_repository.py",
+        "test_database_and_risk.py",
+    ),
+    "tests/reports": (
+        "test_html_report.py",
+    ),
+    "tests/scanner": (
+        "test_cookie_analysis.py",
+        "test_csrf_form_classification.py",
+        "test_cve_ranges_and_provenance.py",
+        "test_endpoint_and_security_txt.py",
+        "test_evidence_correlation.py",
+        "test_evidence_taxonomy.py",
+        "test_extended_security_checks.py",
+        "test_fingerprinting_and_cve.py",
+        "test_http_security_headers.py",
+        "test_legacy_vuln_scanner_safety.py",
+        "test_openapi_and_sitemap.py",
+        "test_passive_checks.py",
+        "test_passive_false_positive_fixtures.py",
+        "test_safe_category_signatures.py",
+        "test_scan_pipeline_and_repository.py",
+        "test_scanner_authorization.py",
+        "test_template_schema.py",
+        "test_templates_and_graphql.py",
+    ),
+}
+for directory, files in retired.items():
+    if not (staged / Path(directory).parts[0]).is_dir():
+        continue
+    parent = installed / directory
+    if parent.resolve() != parent:
+        raise SystemExit(f"Unexpected symbolic link: {parent}")
+    for name in files:
+        old = parent / name
+        if not (staged / directory / name).exists() and old.is_file() and not old.is_symlink():
+            old.unlink()
+PYTHON
   tar -C "$LIB_DIR" -xf "$ARCHIVE" || {
     echo "Falha ao ativar o código novo; o instalador restaurará a versão anterior." >&2
     exit 1

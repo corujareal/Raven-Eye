@@ -40,10 +40,7 @@ def test_json_scan_report_pdf_keeps_scan_sections_and_omits_dork_payload(tmp_pat
                 "snippet": f"Filtered response echo: site:example.test {marker}", "confidence": "alta",
             }],
         },
-        "vulnerability_scan": {"findings": [{
-            "name": "Confirmed fixture", "severity": "HIGH", "stage": "CONFIRMED",
-            "url": "https://example.test/security?token=private-value",
-        }]},
+        "target": {"domain": "example.test", "url": "https://example.test/?token=private-value"},
     }, ensure_ascii=False, indent=2), encoding="utf-8")
     rendered = {}
 
@@ -61,4 +58,3 @@ def test_json_scan_report_pdf_keeps_scan_sections_and_omits_dork_payload(tmp_pat
     assert marker not in serialized and "private-value" not in serialized
     assert rendered["google_dorks_results"]["interessantes"][0]["titulo"].startswith("Docker response:")
     assert "[CONSULTA OMITIDA]" in serialized
-    assert rendered["vulnerability_scan"]["findings"][0]["stage"] == "CONFIRMED"

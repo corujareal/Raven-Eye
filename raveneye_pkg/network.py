@@ -54,9 +54,6 @@ def get_stealth_headers() -> dict[str, str]:
     """Headers com maior variacao entre requests, para reduzir a chance de
     um WAF identificar um padrao fixo de fingerprint entre requisicoes.
 
-    Nao faz spoofing de IP/host (X-Forwarded-For/-Host) por padrao — isso
-    e feito de forma isolada e opcional em check_web_cache_poisoning(),
-    onde o objetivo e testar reflexao, nao evasao geral.
     """
     accept_langs = [
         "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
@@ -188,9 +185,7 @@ def request_url(url: str, timeout: int = 15, max_retries: int = 3,
     redirects — com IP pinning para mitigar DNS rebinding entre a checagem
     e a conexao real (ver _pin_dns_to).
 
-    timeout/max_retries sao configuraveis para permitir chamadas mais rapidas
-    e tolerantes a falha (ex: probing de parametros, onde um candidato lento
-    ou travado nao deve segurar a fila inteira por ~50s no pior caso)."""
+    Os limites de tempo e de tentativas são configuráveis."""
     def in_scope(candidate: str) -> bool:
         try:
             parsed_candidate = urlparse(candidate)

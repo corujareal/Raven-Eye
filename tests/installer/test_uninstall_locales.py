@@ -1,0 +1,100 @@
+"""Only operate on isolated fake installation trees."""
+import json
+import os
+from pathlib import Path
+import subprocess
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[2] / "installer" / "uninstall.sh"
+
+
+def run(root, *args, language=None, response="", directory=None):
+    env = {"PATH": os.defpath, "HOME": str(root), "RAVENEYE_BIN_DIR": str(root / "bin"),
+           "RAVENEYE_LIB_DIR": str(directory or root / "lib"),
+           "RAVENEYE_SYSTEM_BIN_DIR": str(root / "system")}
+    if language:
+        env["RAVENEYE_LANG"] = language
+    return subprocess.run(["sh", str(SCRIPT), *args], env=env, cwd=root, text=True,
+                          capture_output=True, input=response, timeout=10)
+
+
+@pytest.mark.parametrize("lang,heading,dry,cancel", [
+    ("pt", "Uso", "nenhum arquivo", "Cancelado"),
+    ("es", "Uso", "ningún archivo", "Cancelado"),
+    ("en", "Usage", "no files", "Cancelled"),
+    ("ru", "Использование", "Файлы не изменены", "Отменено"),
+])
+def test_saved_language_help_preview_and_cancel(tmp_path, lang, heading, dry, cancel):
+    (tmp_path / "raven_eye_config.json").write_text(json.dumps({"language": lang}))
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    marker = lib / ".raveneye-install"
+    marker.write_text("RavenEye 6.6.6\n")
+    assert heading in run(tmp_path, "--help").stdout
+    preview = run(tmp_path, "--dry-run")
+    assert preview.returncode == 0 and dry in preview.stdout
+    refused = run(tmp_path, response="n\n")
+    assert refused.returncode != 0 and cancel in refused.stderr
+    assert marker.is_file()
+
+
+@pytest.mark.parametrize("marker,git", [(None, False), ("not RavenEye", False),
+    ("RavenEye 6.6.6", True)])
+def test_source_tree_is_not_an_installation(tmp_path, marker, git):
+    lib = tmp_path / "lib"
+    (lib / "raveneye_pkg").mkdir(parents=True)
+    (lib / "RavenEye.py").touch()
+    (lib / "raveneye_pkg" / "constants.py").touch()
+    if marker:
+        (lib / ".raveneye-install").write_text(marker)
+    if git:
+        (lib / ".git").write_text("gitdir: elsewhere")
+    original = lib / "local-work"
+    original.write_text("keep")
+    result = run(tmp_path, "-y")
+    assert result.returncode != 0
+    assert original.read_text() == "keep"
+
+
+def test_symlinked_parent_and_trailing_slash_do_not_bypass_checks(tmp_path):
+    lib = tmp_path / "other" / "lib"
+    lib.mkdir(parents=True)
+    marker = lib / ".raveneye-install"
+    marker.write_text("RavenEye 6.6.6\n")
+    parent = tmp_path / "shortcut"
+    parent.symlink_to(lib.parent, target_is_directory=True)
+    for path in [str(parent / "lib"), str(parent / "lib") + "/"]:
+        assert run(tmp_path, "-y", directory=path).returncode != 0
+        assert marker.is_file()
+
+
+def test_language_override_and_invalid_config_do_not_execute_input(tmp_path):
+    (tmp_path / "raven_eye_config.json").write_text("broken")
+    assert "Uso" in run(tmp_path, "--help").stdout
+    assert "Usage" in run(tmp_path, "--help", language="en").stdout
+    invalid = run(tmp_path, "--help", language="$(touch should-not-run)")
+    assert not (tmp_path / "should-not-run").exists()
+    assert "Uso" in invalid.stdout
+
+
+def test_foreign_command_with_launcher_comment_is_preserved(tmp_path):
+    command = tmp_path / "bin" / "raven"
+    command.parent.mkdir()
+    command.write_text("#!/bin/sh\n# RAVENEYE_LAUNCHER=1\n")
+    assert run(tmp_path, "-y").returncode != 0
+    assert command.exists()
+
+
+@pytest.mark.parametrize("active", [True, False])
+def test_incomplete_or_busy_install_is_preserved(tmp_path, active):
+    directory = tmp_path / "lib"
+    directory.mkdir()
+    marker = directory / ".raveneye-install"
+    if active:
+        marker.write_text("RavenEye 6.6.6\n")
+        (directory / ".raveneye-install.lock").mkdir()
+    else:
+        marker.write_text("RavenEye 6.6.6\nnot an installation\n")
+    assert run(tmp_path, "-y").returncode != 0
+    assert marker.exists()

@@ -29,7 +29,3 @@ def test_core_config_env(monkeypatch):
     assert cfg.max_targets == 7
 
 import asyncio
-
-def test_orchestrator_has_multi_target_method():
-    from raveneye.core.orchestrator import RavenOrchestrator
-    assert hasattr(RavenOrchestrator, 'full_passive_many')

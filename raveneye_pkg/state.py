@@ -21,6 +21,7 @@ import requests
 from raveneye.core.logger import RedactionFilter, redact
 
 
+from raveneye_pkg.i18n import translate
 from raveneye_pkg.terminal import init, Fore, Style
 init(autoreset=True)
 
@@ -49,18 +50,6 @@ try:
     PLAYWRIGHT_AVAILABLE = True
 except ImportError:
     PLAYWRIGHT_AVAILABLE = False
-
-try:
-    import jwt as _pyjwt
-    PYJWT_AVAILABLE = True
-except ImportError:
-    PYJWT_AVAILABLE = False
-
-try:
-    import jsbeautifier
-    JSBEAUTIFIER_AVAILABLE = True
-except ImportError:
-    JSBEAUTIFIER_AVAILABLE = False
 
 try:
     from tqdm import tqdm
@@ -109,7 +98,7 @@ _SESSION = requests.Session()
 logger = logging.getLogger("RavenEye")
 
 
-def _setup_logger(log_file: str, level_name: str = "WARNING") -> None:
+def _setup_logger(log_file: str, level_name: str = "WARNING") -> bool:
     """Configura o logger para escrever em arquivo rotativo (5MB x 3 backups).
 
     Mantido separado dos prints coloridos do terminal (que continuam existindo
@@ -117,20 +106,26 @@ def _setup_logger(log_file: str, level_name: str = "WARNING") -> None:
     com outras ferramentas via arquivo/pipe sem depender de parsear a saida
     colorida do terminal.
     """
-    logger.handlers.clear()
-    if not log_file:
-        return
-    try:
-        handler = RotatingFileHandler(log_file, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8")
+    handler = None
+    level = getattr(logging, level_name.upper(), logging.WARNING)
+    if log_file:
+        try:
+            handler = RotatingFileHandler(log_file, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8")
+        except (OSError, ValueError) as exc:
+            print(f"[WARN] {exc}", file=sys.stderr)
+            return False
         handler.setFormatter(logging.Formatter(
             "%(asctime)s %(levelname)s %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
         ))
         handler.addFilter(RedactionFilter())
-        level = getattr(logging, level_name.upper(), logging.WARNING)
         handler.setLevel(level)
+    for previous in list(logger.handlers):
+        logger.removeHandler(previous)
+        previous.close()
+    if handler:
         logger.addHandler(handler)
-    except (OSError, PermissionError) as e:
-        print(f"[WARN] Nao foi possivel abrir log '{log_file}': {e}", file=sys.stderr)
+    logger.setLevel(level)
+    return True
 
 
 # ==================================================================
@@ -172,12 +167,15 @@ def _sleep(seconds: float) -> None:
 # ==================================================================
 def signal_handler(sig, frame) -> None:
     """Handler de SIGINT: salva config e encerra."""
-    print("\n\n" + Fore.RED + "[!] Operacao interrompida pelo usuario." + Style.RESET_ALL)
-    try:
-        from raveneye_pkg.config_io import save_config
-        save_config(config)
-    except Exception as exc:
-        logger.warning("Falha ao salvar config durante SIGINT: %s", exc)
+    language = config.get("language", "pt")
+    print("\n\n" + Fore.RED + "[!] " + translate(language, "Interrupted by user.") + Style.RESET_ALL)
+    if config:
+        try:
+            from raveneye_pkg.config_io import save_config
+            if not save_config(config):
+                print(translate(language, "Could not save the configuration."), file=sys.stderr)
+        except Exception as exc:
+            logger.warning("%s (%s)", translate(language, "Could not save the configuration."), type(exc).__name__)
     sys.exit(0)
 
 
@@ -188,7 +186,7 @@ def check_dependencies() -> None:
     """Reject missing Python runtime packages; browser engines stay optional.
 
     Browser availability is reported by ``raven doctor`` and checked when a
-    headless crawl is requested. It must not block the CLI, scanner, or the
+    headless crawl is requested. It must not block the CLI or the
     static crawler merely because Firefox or WebKit is not installed.
     """
     from raveneye_pkg.doctor import REQUIRED_DEPENDENCIES, _available
@@ -198,8 +196,10 @@ def check_dependencies() -> None:
         modules.append("uvloop")
     missing = [name for name in modules if not _available(name)]
     if missing:
-        print(Fore.RED + "[ERRO] Runtime incompleto (pacotes: " + ", ".join(missing) + ")." + Style.RESET_ALL)
-        print(Fore.YELLOW + "Execute novamente installer/install.sh com acesso à rede e, no Linux, sudo." + Style.RESET_ALL)
+        language = config.get("language", "pt")
+        message = translate(language, "Missing packages: {names}").format(names=", ".join(missing))
+        print(Fore.RED + translate(language, "[ERROR]") + " " + message + Style.RESET_ALL)
+        print(Fore.YELLOW + translate(language, "Check the local environment with raven doctor.") + Style.RESET_ALL)
         raise SystemExit(1)
 
 

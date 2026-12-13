@@ -1,28 +1,100 @@
 from __future__ import annotations
-import asyncio, json, pathlib, time
-from urllib.parse import urlsplit
+import asyncio
+from copy import copy
+
 import click
 from rich.console import Console
+
+from raveneye_pkg.i18n import LocalDisplayError, saved_language, translate
 from ..core.config import load_config
 from ..crawler.engine import Crawler
 from ..crawler.filters import Scope
-from ..scanner.pipeline import scan_url, scan_urls
-from ..core.orchestrator import RavenOrchestrator
-from ..core.targets import normalize_target, normalize_targets
-from ..network.domains import host_matches_rule
-from ..reports.txt import render as render_txt
-from ..reports.json import render as render_json
-from ..reports.html import render as render_html
-from ..reports.csv import render as render_csv
-from ..reports.markdown import render as render_markdown
-from ..database.repository import ScanRepository
-from .log_viewer import watch as watch_log, safe_delete, export_category
+from ..core.targets import normalize_targets
+from .log_viewer import run_watch, safe_delete, export_category
 
-console=Console()
+console = Console()
 
-@click.group(context_settings={"help_option_names": ["-h", "--help"]})
+
+def _t(key: str) -> str:
+    ctx = click.get_current_context(silent=True)
+    if ctx is None:
+        return translate(saved_language(), key)
+    if "raveneye.language" not in ctx.meta:
+        ctx.meta["raveneye.language"] = saved_language()
+    return translate(ctx.meta["raveneye.language"], key)
+
+
+class _LocalFormatter(click.HelpFormatter):
+    def write_heading(self, heading):
+        labels = {"Commands": _t("Commands"), "Options": _t("Options")}
+        super().write_heading(labels.get(heading, heading))
+
+    def write_usage(self, prog, args="", prefix=None):
+        labels = {
+            "[OPTIONS]": f"[{_t('Options').upper()}]",
+            "COMMAND": _t("COMMAND"), "[ARGS]...": f"[{_t('ARGS')}]...",
+            "PATH": _t("PATH"), "CATEGORY": _t("CATEGORY"),
+        }
+        pieces = (labels.get(word, word) for word in args.split())
+        super().write_usage(prog, " ".join(pieces), prefix or _t("Usage") + ": ")
+
+
+class _LocalContext(click.Context):
+    formatter_class = _LocalFormatter
+
+
+class _LocalOption(click.Option):
+    def get_help_record(self, ctx):
+        record = super().get_help_record(ctx)
+        if record is None:
+            return None
+        flags, description = record
+        label = _t("FILE") if self.name == "output" else _t("TEXT")
+        if self.required:
+            description = description.replace("[required]", "[" + _t("required") + "]")
+        return flags.replace(" TEXT", " " + label), description
+
+
+class _LocalHelp:
+    """Resolve descriptions when Click renders help for this invocation."""
+
+    context_class = _LocalContext
+
+    def get_help_option(self, ctx):
+        option = super().get_help_option(ctx)
+        if option is not None:
+            option = copy(option)
+            option.help = _t("Show this message and exit.")
+        return option
+
+    @property
+    def help(self):
+        return _t(self._help_key) if self._help_key else None
+
+    @help.setter
+    def help(self, value):
+        self._help_key = value
+
+
+class _Group(_LocalHelp, click.Group):
+    pass
+
+
+class _LogCommand(_LocalHelp, click.Command):
+    def invoke(self, ctx):
+        try:
+            return super().invoke(ctx)
+        except LocalDisplayError as exc:
+            raise click.ClickException(str(exc)) from None
+        except (OSError, ValueError, RuntimeError) as exc:
+            message = _t("Could not read or write the file ({error}).")
+            raise click.ClickException(message.format(error=type(exc).__name__)) from None
+
+
+@click.group(cls=_Group, context_settings={"help_option_names": ["-h", "--help"]})
 def main():
-    """RavenEye 6.6.6 — reconhecimento e auditoria autorizada."""
+    """RavenEye 6.6.6 — authorized assessments and local logs."""
+
 
 @main.command()
 @click.argument('urls', nargs=-1, required=True)
@@ -50,129 +122,42 @@ def crawler(urls,output,max_pages,scope,exclude,headless):
         console.print(f'[green]Alvo concluído:[/green] {crawled} URLs ({target})')
     console.print(f'[green]Rastreamento concluído:[/green] {len(batch.urls)} alvo(s)')
 
-@main.command('scan')
-@click.argument('urls', nargs=-1, required=True)
-@click.option('--crawl-file',default=None,help='JSONL; só são verificadas URLs do host informado ou de seus subdomínios')
-@click.option('--report',type=click.Choice(['txt','json','html','csv','markdown','pdf']),default='txt',help='Formato do relatório')
-@click.option('--output',default='output/report.txt')
-def scan(urls,crawl_file,report,output):
-    """Executa verificações passivas, limitadas e não destrutivas nos alvos informados."""
-    cfg=load_config(); started=time.monotonic()
-    batch=normalize_targets(urls, enabled=cfg.multi_target_enabled, max_targets=cfg.max_targets)
-    if not batch.urls: raise click.ClickException('Nenhum URL válido informado.')
-    if not cfg.multi_target_enabled and len(urls) > 1: raise click.ClickException('Múltiplos alvos estão desativados nas configurações.')
-    if not click.confirm('Confirmo que tenho autorização para executar o scanner nestes alvos?', default=False):
-        raise click.Abort()
-    target=batch.urls[0]
-    urls=list(batch.urls)
-    seed_hosts = {
-        (urlsplit(seed).hostname or "").lower().rstrip(".")
-        for seed in batch.urls
-    }
-    ignored_crawl_rows = 0
-    if crawl_file:
-        crawl_path = pathlib.Path(crawl_file)
-        if not crawl_path.is_file():
-            raise click.ClickException(f'Arquivo de crawl não encontrado: {crawl_file}')
-        for line_number, line in enumerate(crawl_path.read_text(encoding='utf-8').splitlines(), 1):
-            if not line.strip():
-                continue
-            try:
-                row=json.loads(line)
-            except json.JSONDecodeError as exc:
-                raise click.ClickException(f'JSONL inválido em {crawl_file}:{line_number}: {exc.msg}') from None
-            if not isinstance(row, dict):
-                raise click.ClickException(f'Registro de crawl em {crawl_file}:{line_number} precisa ser um objeto JSON.')
-            candidate=row.get('url')
-            if candidate:
-                normalized = normalize_target(candidate) if isinstance(candidate, str) else ""
-                candidate_host = (urlsplit(normalized).hostname or "").lower().rstrip(".") if normalized else ""
-                if not normalized or not any(host_matches_rule(candidate_host, seed_host) for seed_host in seed_hosts):
-                    ignored_crawl_rows += 1
-                    continue
-                if normalized not in urls:
-                    urls.append(normalized)
-    if ignored_crawl_rows:
-        console.print(f'[yellow]Entradas de crawl inválidas ou fora do escopo ignoradas: {ignored_crawl_rows}[/yellow]')
-    urls=urls[:max(1,cfg.max_pages)]
-    results=asyncio.run(scan_urls(urls,cfg))
-    findings=[]; technologies=[]
-    for result in results:
-        findings.extend(result.get('findings', []))
-        technologies.extend(result.get('technologies', []))
-    text=render_txt(target,findings,duration=f'{time.monotonic()-started:.2f}s',mode='Passive Scan')
-    pathlib.Path(output).parent.mkdir(parents=True,exist_ok=True)
-    if report=='txt': pathlib.Path(output).write_text(text,encoding='utf-8')
-    elif report=='json': pathlib.Path(output).write_text(render_json(target,findings),encoding='utf-8')
-    elif report=='html': pathlib.Path(output).write_text(render_html(target,findings),encoding='utf-8')
-    elif report=='csv': pathlib.Path(output).write_text(render_csv(target,findings),encoding='utf-8')
-    elif report=='markdown': pathlib.Path(output).write_text(render_markdown(target,findings),encoding='utf-8')
-    else:
-        from ..reports.pdf import render_pdf
-        render_pdf({'target': {'domain': target}, 'findings': findings}, output)
-    repo=ScanRepository(cfg.database_path); repo.save_scan(target,findings,0.0,mode='passive')
-    console.print(f'[green]Verificação concluída:[/green] {len(urls)} URLs, {len(findings)} achados')
-
-@main.command('inspect')
-@click.argument('urls', nargs=-1, required=True)
-@click.option('--output', default='output/inspect.json')
-def inspect(urls, output):
-    """Inspeciona as URLs informadas com verificações passivas e limitadas."""
-    cfg=load_config(); batch=normalize_targets(urls, enabled=cfg.multi_target_enabled, max_targets=cfg.max_targets)
-    if not batch.urls: raise click.ClickException('Nenhum URL válido informado.')
-    if not cfg.multi_target_enabled and len(urls) > 1: raise click.ClickException('Múltiplos alvos estão desativados nas configurações.')
-    if not click.confirm('Confirmo que tenho autorização para inspecionar estes alvos?', default=False):
-        raise click.Abort()
-    results=[asyncio.run(scan_url(url, cfg)) for url in batch.urls]
-    pathlib.Path(output).parent.mkdir(parents=True, exist_ok=True)
-    payload=results[0] if len(results)==1 else {'targets':results}
-    pathlib.Path(output).write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding='utf-8')
-    console.print(f'[green]Inspeção salva:[/green] {output} ({len(batch.urls)} alvo(s))')
-
-@main.command('full-scan')
-@click.argument('urls', nargs=-1, required=True)
-@click.option('--output-dir',default='output/full-scan')
-@click.option('--max-pages',default=100,type=int)
-@click.option('--scope',multiple=True)
-@click.option('--exclude',multiple=True)
-def full_scan(urls, output_dir, max_pages, scope, exclude):
-    """Rastreia os alvos e executa inspeção passiva, persistência e geração de relatórios."""
-    cfg=load_config(); cfg.max_pages=max_pages
-    batch=normalize_targets(urls, enabled=cfg.multi_target_enabled, max_targets=cfg.max_targets)
-    if not batch.urls: raise click.ClickException('Nenhum URL válido informado.')
-    if not cfg.multi_target_enabled and len(urls) > 1: raise click.ClickException('Múltiplos alvos estão desativados nas configurações.')
-    if not click.confirm('Confirmo que tenho autorização para executar crawler e scanner nestes alvos?', default=False):
-        raise click.Abort()
-    s=Scope(domains=set(scope) if scope else None, excludes=set(exclude))
-    runs=asyncio.run(RavenOrchestrator(cfg).full_passive_many(batch.urls, output_dir=output_dir, scope=s))
-    console.print(f'[green]Verificação completa concluída:[/green] {len(runs)} alvo(s), {sum(len(r.urls) for r in runs)} URLs, {sum(len(r.findings) for r in runs)} achados')
-
-
-@main.command('log-watch')
-@click.argument('path')
+@main.command("log-watch", cls=_LogCommand)
+@click.argument("path", type=click.Path(exists=True, dir_okay=False, readable=True))
 def log_watch(path):
-    """Acompanha um arquivo de log do RavenEye até ser interrompido."""
-    try: asyncio.run(watch_log(path))
-    except KeyboardInterrupt: pass
+    """Watch a local log until interrupted."""
+    try:
+        run_watch(path, language=saved_language())
+    except KeyboardInterrupt:
+        click.echo("[WATCH] " + _t("stopped."))
 
-@main.command('log-delete')
-@click.argument('path')
-@click.option('--confirm', prompt='Digite SIM para confirmar')
+
+@main.command("log-delete", cls=_LogCommand)
+@click.argument("path")
+@click.option("--confirm", cls=_LocalOption)
 def log_delete(path, confirm):
-    """Move um log para .raveneye_trash sem apagá-lo permanentemente."""
-    dest=safe_delete(path, confirmation=confirm)
-    console.print(f'[yellow]Movido para:[/yellow] {dest}')
+    """Move a log to .raveneye_trash without permanently deleting it."""
+    if confirm is None:
+        confirm = click.prompt(_t("Type 'SIM' to confirm: "), prompt_suffix="")
+    dest = safe_delete(path, confirmation=confirm)
+    click.echo(_t("Moved to: {path}").format(path=dest))
 
-@main.command('log-export')
-@click.argument('path')
-@click.argument('category')
-@click.option('--output', required=True)
+
+@main.command("log-export", cls=_LogCommand)
+@click.argument("path")
+@click.argument("category")
+@click.option("--output", required=True, cls=_LocalOption)
 def log_export(path, category, output):
-    """Exporta achados de uma categoria JSONL para CSV, JSONL ou PDF."""
-    dest=export_category(path, category, output)
-    console.print(f'[green]Exportado:[/green] {dest}')
+    """Export records from a JSONL category to CSV, JSONL or PDF."""
+    dest = export_category(path, category, output)
+    click.echo(_t("Exported to: {path}").format(path=dest))
 
-@main.command('version')
-def version(): console.print('RavenEye 6.6.6 — eu vejo você')
 
-if __name__=='__main__': main()
+@main.command("version", cls=_LogCommand)
+def version():
+    """Display the installed version."""
+    click.echo("RavenEye 6.6.6 — " + _t("I see you"))
+
+
+if __name__ == "__main__":
+    main()

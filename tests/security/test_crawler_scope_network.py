@@ -1,5 +1,3 @@
-import hashlib
-
 from raveneye_pkg import crawler as crawler_module
 from raveneye_pkg import network as network_module
 from raveneye_pkg import scanners as scanners_module
@@ -32,7 +30,7 @@ def test_legacy_crawler_out_of_scope_seed_stops_before_network(monkeypatch):
     assert result["metrics"]["errors"] == 1
 
 
-def test_baseline_and_parameter_probes_carry_scope(monkeypatch):
+def test_baseline_carries_scope(monkeypatch):
     calls = []
 
     def fake_request(url, **kwargs):
@@ -40,18 +38,14 @@ def test_baseline_and_parameter_probes_carry_scope(monkeypatch):
         return "x" * 200, None
 
     monkeypatch.setattr(crawler_module, "request_url", fake_request)
-    monkeypatch.setattr(crawler_module.state, "config", {"param_probe_limit": 1}, raising=False)
     monkeypatch.setattr(crawler_module.state, "QUIET_MODE", True, raising=False)
     crawler = RavenCrawler(
         "https://example.test/", max_pages=5, max_depth=1, delay=0,
         scope_domains=["example.test"], scope_excludes=["/private/*"],
     )
     crawler._establish_baseline()
-    crawler.baseline_404 = {"length": 100, "hash": hashlib.sha256(b"baseline").hexdigest()}
 
-    crawler._probe_parameters()
-
-    assert len(calls) == 2
+    assert len(calls) == 1
     for _url, options in calls:
         assert options["allowed_domains"] == {"example.test"}
         assert options["exclude_patterns"] == {"/private/*"}

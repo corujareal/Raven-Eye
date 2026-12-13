@@ -1,0 +1,36 @@
+[← Raven Eye](README.EN.md)
+
+# Raven Eye 6.6.6 · Documentation
+
+## Installation and diagnostics
+
+Use Python 3.11 through 3.14. From the source directory, run `sh installer/install.sh --dry-run` to check paths and dependencies. The user installer is `sh installer/install.sh`. System packages and the global command may require approval. A global command does not guarantee administrative privileges.
+
+| Command | Result |
+| --- | --- |
+| `raven` | Open the main menu |
+| `raven --version` | Show the version |
+| `raven doctor` | Check the local environment |
+| `raven doctor --json` | Show diagnostics as JSON |
+| `raven database --integrity` | Check the local database |
+| `raven report --version` | List output formats |
+
+## Language and preferences
+
+Open **2 → 33**. Choose **1** for English, **2** for Portuguese, **3** for Spanish or **4** for Russian. **00** cancels. Press **32** to save. A normal exit also attempts to save and reports the result. Translated menus change immediately. Commands and structured file keys remain stable.
+
+## Reports and logs
+
+In **1 → 6**, type `export` to select the source, format and destination. To convert a saved Raven Eye JSON report to HTML, run `raven report result.json -f html -o summary.html`. Choose a new output file. Conversion runs offline. The reader accepts `grep`, `head`, `tail`, `watch` and `delete`. Entering the exact confirmation `SIM` moves a file to `.raveneye_trash/`.
+
+The main headings in TXT, HTML, Markdown and PDF reports use the saved language. CSV columns and JSON keys stay consistent across languages. Russian requires a local font with Cyrillic glyphs, such as DejaVu Sans or Noto Sans, in regular and bold. The renderer works offline.
+
+## Local data
+
+The working directory determines the location of `raven_eye_config.json`, `data/raveneye.db` and `reports/`. Use a private directory. Saved keys use Base64 encoding without encryption. Prefer [environment variables](docs/api-integrations.md) and review files before sharing.
+
+Preview removal with `sh installer/uninstall.sh --dry-run`. Remove the user installation with `sh installer/uninstall.sh`.
+
+The uninstaller reads the saved language when Python 3 is available. To override it, use `RAVENEYE_LANG=en sh installer/uninstall.sh --dry-run`. It preserves Git checkouts and directories without a valid installation marker.
+
+[JSONL events](docs/scan-event-log-v1.md) · [Upgrade notes in Portuguese](MIGRATION.md)
