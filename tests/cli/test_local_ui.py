@@ -30,7 +30,7 @@ def test_catalog_is_complete_and_preserves_fields():
         for value in row:
             assert fields(value) == fields(key), key
     for name in ("RavenEye.py", "raveneye_pkg/menus.py", "raveneye_pkg/doctor.py",
-                 "raveneye/cli/log_viewer.py", "raveneye/cli/main.py"):
+                 "raveneye/cli/log_viewer.py", "raveneye/cli/main.py", "raveneye/reports/pdf.py"):
         tree = ast.parse((ROOT / name).read_text(encoding="utf-8"))
         for call in ast.walk(tree):
             if isinstance(call, ast.Call) and getattr(call.func, "id", None) in {"_t", "t"}:

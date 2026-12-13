@@ -274,8 +274,6 @@ def export_category(path: str, category: str, output: str, fmt: str | None = Non
         report = _pdf_report_from_events(rows, src.name)
         report.setdefault("timestamp", datetime.now(timezone.utc).isoformat())
         render_pdf(report, str(out))
-        if not out.is_file() or out.stat().st_size == 0 or out.read_bytes()[:4] != b"%PDF":
-            raise IOError("O gerador nao produziu um PDF valido.")
         from raveneye_pkg.reports import _publish_pdf_for_easy_access
         _publish_pdf_for_easy_access(str(out))
     else:
@@ -356,8 +354,6 @@ def export_report_file(path: str, output: str, fmt: str):
             report = _pdf_report_from_events(rows[:1000], src.name)
         report.setdefault("timestamp", datetime.now(timezone.utc).isoformat())
         render_pdf(report, str(out))
-        if not out.is_file() or out.stat().st_size == 0 or out.read_bytes()[:4] != b"%PDF":
-            raise IOError("O gerador nao produziu um PDF valido.")
         from raveneye_pkg.reports import _publish_pdf_for_easy_access
         _publish_pdf_for_easy_access(str(out))
     return out

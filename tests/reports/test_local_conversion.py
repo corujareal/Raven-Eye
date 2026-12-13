@@ -37,3 +37,35 @@ def test_local_conversion(tmp_path, fmt):
     with pytest.raises(FileExistsError):
         convert_report(source, out, fmt)
     assert out.read_bytes() == data
+
+
+@pytest.mark.parametrize("code,heading", [
+    ("pt", "Resumo executivo"),
+    ("es", "Resumen ejecutivo"),
+    ("en", "Executive summary"),
+    ("ru", "Сводка"),
+])
+def test_pdf_language_and_unicode(tmp_path, monkeypatch, code, heading):
+    import shutil
+    from raveneye.reports.pdf import _font_pair
+    from raveneye_pkg.constants import CONFIG_FILE
+
+    if not shutil.which("pdftotext") or _font_pair()[0] == "Helvetica":
+        pytest.skip("Text extraction requires pdftotext and a local Cyrillic font")
+    monkeypatch.chdir(tmp_path)
+    Path(CONFIG_FILE).write_text(json.dumps({"language": code}))
+    src = tmp_path / "saved.json"
+    src.write_text(json.dumps({"target": {"domain": "Проверка.test"}}))
+    out = convert_report(src, tmp_path / "result", "pdf")
+    text = subprocess.check_output(["pdftotext", "-layout", str(out), "-"], encoding="utf-8")
+    assert "Проверка.test" in text and heading in text
+    assert "■" not in text and "\ufffd" not in text
+
+
+def test_russian_pdf_never_silently_drops_cyrillic(tmp_path, monkeypatch):
+    from raveneye.reports import pdf
+    monkeypatch.setattr(pdf, "_font_pair", lambda: ("Helvetica", "Helvetica-Bold"))
+    out = tmp_path / "result.pdf"
+    with pytest.raises(RuntimeError, match="кириллицей"):
+        pdf.render_pdf({"target": {"domain": "Проверка.test"}}, str(out), language="ru")
+    assert not out.exists()

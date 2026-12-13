@@ -25,7 +25,7 @@ from urllib.parse import urlsplit
 from raveneye.network.domains import host_matches_rule
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
-from raveneye_pkg.i18n import LANGUAGE_NAMES, choose_language, normalize_language, translate
+from raveneye_pkg.i18n import LocalDisplayError, LANGUAGE_NAMES, choose_language, normalize_language, translate
 from raveneye_pkg.database import initialize as initialize_database
 from raveneye_pkg.state import vprint, set_verbose, _setup_logger, _sleep
 from raveneye_pkg.constants import (
@@ -462,7 +462,13 @@ def _export_report_submenu(source: str | None = None) -> None:
     print(_t("Selected format : {format}").format(format=fmt.upper()))
     default_name = selected.stem + "_export" + suffix
     output_name = input(_t("Destination file [{name}]: ").format(name=default_name)).strip() or default_name
-    output = Path(output_name)
+    try:
+        output = Path(output_name).expanduser()
+        if not output.name or output.name == ".." or output.is_dir():
+            raise ValueError("Invalid destination")
+    except (OSError, RuntimeError, ValueError):
+        print(Fore.RED + _t("Invalid file.") + Style.RESET_ALL)
+        return
     if output.suffix.lower() != suffix:
         output = output.with_suffix(suffix)
 
@@ -482,6 +488,8 @@ def _export_report_submenu(source: str | None = None) -> None:
         print(Fore.GREEN + "\n[+] " + _t("Exported successfully: {path}").format(path=dest) + Style.RESET_ALL)
         if fmt == "pdf":
             print(Fore.WHITE + "    " + _t("PDF validation: %PDF signature confirmed.") + Style.RESET_ALL)
+    except LocalDisplayError as exc:
+        print(Fore.RED + str(exc) + Style.RESET_ALL)
     except Exception as exc:
         print(Fore.RED + "\n[!] " + _t("Export failed ({error}).").format(error=type(exc).__name__) + Style.RESET_ALL)
     input("\n" + _t("Press Enter to return..."))
@@ -734,6 +742,8 @@ def _log_file_viewer(filename: str) -> None:
                 try:
                     dest = _export_log_category(filename, args[1], args[2])
                     print(Fore.GREEN + "[+] " + _t("Exported to: {path}").format(path=dest) + Style.RESET_ALL)
+                except LocalDisplayError as exc:
+                    print(Fore.RED + str(exc) + Style.RESET_ALL)
                 except Exception as exc:
                     print(Fore.RED + "[!] " + _t("Export failed ({error}).").format(error=type(exc).__name__) + Style.RESET_ALL)
             else:

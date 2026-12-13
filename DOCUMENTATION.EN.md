@@ -23,6 +23,8 @@ Open **2 → 33**. Choose **1** for English, **2** for Portuguese, **3** for Spa
 
 In **1 → 6**, type `export` to select the source, format and destination. To convert a saved Raven Eye JSON report to HTML, run `raven report result.json -f html -o summary.html`. Choose a new output file. Conversion runs offline. The reader accepts `grep`, `head`, `tail`, `watch` and `delete`. Entering the exact confirmation `SIM` moves a file to `.raveneye_trash/`.
 
+PDF headings use the saved language. Russian requires a local font with Cyrillic glyphs, such as DejaVu Sans or Noto Sans, in regular and bold. The renderer works offline.
+
 ## Local data
 
 The working directory determines the location of `raven_eye_config.json`, `data/raveneye.db` and `reports/`. Use a private directory. Saved keys use Base64 encoding without encryption. Prefer [environment variables](docs/api-integrations.md) and review files before sharing.

@@ -9,6 +9,40 @@ LANGUAGE_NAMES = {"en": "English", "pt": "Português", "es": "Español", "ru": "
 
 # English source keys; translations in Portuguese, Spanish and Russian order.
 CATALOG = {
+    "Security report": ("Relatório de segurança", "Informe de seguridad", "Отчёт о безопасности"),
+    "Page": ("Página", "Página", "Страница"),
+    "Operator": ("Operador", "Operador", "Оператор"),
+    "Secure tunnel": ("Túnel seguro", "Túnel seguro", "Защищённый туннель"),
+    "Target": ("Alvo", "Objetivo", "Цель"),
+    "Local telemetry": ("Telemetria local", "Telemetría local", "Локальная телеметрия"),
+    "Date": ("Data", "Fecha", "Дата"),
+    "Executive summary": ("Resumo executivo", "Resumen ejecutivo", "Сводка"),
+    "Pages": ("Páginas", "Páginas", "Страницы"),
+    "Endpoints": ("Endpoints", "Endpoints", "Адреса"),
+    "JS files": ("Arquivos JS", "Archivos JS", "Файлы JS"),
+    "Errors": ("Erros", "Errores", "Ошибки"),
+    "Search responses": ("Respostas de busca", "Respuestas de búsqueda", "Ответы поиска"),
+    "Dynamic JS routes": ("Rotas JS dinâmicas", "Rutas JS dinámicas", "Динамические пути JS"),
+    "Integrations": ("Integrações", "Integraciones", "Интеграции"),
+    "Activity": ("Atividade", "Actividad", "Активность"),
+    "Provider": ("Provedor", "Proveedor", "Провайдер"),
+    "Status": ("Estado", "Estado", "Статус"),
+    "Note": ("Observação", "Observación", "Примечание"),
+    "Visual attachments": ("Anexos visuais", "Anexos visuales", "Изображения"),
+    "Only local images are included in this report.": ("Este relatório inclui apenas imagens locais.", "Este informe incluye solo imágenes locales.", "В отчёт включены только локальные изображения."),
+    "Detected technologies": ("Tecnologias detectadas", "Tecnologías detectadas", "Обнаруженные технологии"),
+    "Appendix": ("Anexos", "Anexos", "Приложения"),
+    "PDF requires a local font with Cyrillic characters.": ("O PDF exige uma fonte local com caracteres cirílicos.", "El PDF requiere una fuente local con caracteres cirílicos.", "Для PDF нужен локальный шрифт с кириллицей."),
+    "Source": ("Fonte", "Fuente", "Источник"),
+    "Search results": ("Resultados de busca", "Resultados de búsqueda", "Результаты поиска"),
+    "Only filtered results are included. Query text is omitted.": ("O relatório inclui apenas resultados filtrados. O texto das consultas foi omitido.", "Solo se incluyen resultados filtrados. Se omite el texto de las consultas.", "Включены только отфильтрованные результаты. Тексты запросов скрыты."),
+    "Classification": ("Classificação", "Clasificación", "Классификация"),
+    "Response": ("Resposta", "Respuesta", "Ответ"),
+    "Engines": ("Motores", "Motores", "Поисковые системы"),
+    "No results matched the filters.": ("Nenhum resultado passou pelos filtros.", "Ningún resultado coincidió con los filtros.", "Нет результатов, соответствующих фильтрам."),
+    "Observed route": ("Rota observada", "Ruta observada", "Обнаруженный путь"),
+    "Template · no request sent": ("Modelo · sem requisição", "Plantilla · sin solicitud", "Шаблон · без запроса"),
+    "Dynamic values and query strings are omitted. No requests were made to the listed paths.": ("Valores dinâmicos e parâmetros de consulta foram omitidos. Os caminhos listados não receberam requisições.", "Se omiten los valores dinámicos y los parámetros de consulta. No se enviaron solicitudes a las rutas indicadas.", "Динамические значения и параметры запроса скрыты. Запросы по указанным путям не выполнялись."),
     "Watch a local log until interrupted.": ("Acompanha um log local até a interrupção.", "Sigue un registro local hasta que se interrumpa.", "Чтение локального журнала до остановки."),
     "Move a log to .raveneye_trash without permanently deleting it.": ("Move um log para .raveneye_trash sem exclusão permanente.", "Mueve un registro a .raveneye_trash sin borrarlo definitivamente.", "Перемещение журнала в .raveneye_trash без окончательного удаления."),
     "Export records from a JSONL category to CSV, JSONL or PDF.": ("Exporta registros de uma categoria JSONL para CSV, JSONL ou PDF.", "Exporta registros de una categoría JSONL a CSV, JSONL o PDF.", "Экспорт записей категории JSONL в CSV, JSONL или PDF."),
@@ -249,6 +283,10 @@ CATALOG = {
     "The credits have changed. Restore the original raveneye_pkg/credits.py to continue.": ("Créditos alterados. Restaure o arquivo raveneye_pkg/credits.py original para continuar.", "Los créditos han cambiado. Restaura el archivo raveneye_pkg/credits.py original para continuar.", "Данные об авторах изменены. Восстановите исходный файл raveneye_pkg/credits.py для продолжения."),
     "End of input.": ("Fim da entrada.", "Fin de la entrada.", "Ввод завершён."),
 }
+
+
+class LocalDisplayError(RuntimeError):
+    """Localized message safe to display without system paths or file contents."""
 
 
 def saved_language() -> str:

@@ -960,25 +960,48 @@ def _publish_pdf_for_easy_access(filename: str, target_dir: str = "reports/PDF")
     ``reports/PDF``. Também atualiza ``LATEST.pdf`` e um índice textual.
     """
     src = Path(filename).expanduser().resolve()
-    if not src.is_file() or src.stat().st_size == 0 or src.read_bytes()[:4] != b"%PDF":
-        raise IOError(f"PDF inválido ou vazio: {src}")
-    dest_dir = Path(target_dir).expanduser()
-    if not dest_dir.is_absolute():
-        dest_dir = Path.cwd() / dest_dir
-    dest_dir.mkdir(parents=True, exist_ok=True)
+    if not src.is_file():
+        raise FileNotFoundError(src)
+    with src.open("rb") as stream:
+        if stream.read(4) != b"%PDF":
+            raise IOError(f"PDF inválido ou vazio: {src}")
+    dest_dir = Path(target_dir).expanduser().absolute()
+    if dest_dir.resolve() != dest_dir:
+        raise PermissionError("Invalid PDF directory")
+    dest_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     dest = dest_dir / src.name
-    if src.resolve() != dest.resolve():
-        shutil.copy2(src, dest)
     latest = dest_dir / "LATEST.pdf"
-    if latest.resolve() != dest.resolve():
-        shutil.copy2(dest, latest)
     index = dest_dir / "INDEX.txt"
-    lines = []
-    if index.is_file():
-        lines = [line.rstrip("\n") for line in index.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()]
-    entry = f"{datetime.datetime.now().astimezone().isoformat(timespec='seconds')} | {dest.name}"
-    lines = [entry] + [line for line in lines if not line.endswith(f"| {dest.name}")]
-    index.write_text("\n".join(lines[:200]) + "\n", encoding="utf-8")
+    if dest == index or any(p.is_symlink() or (p.exists() and not p.is_file())
+                            for p in (dest, latest, index)):
+        raise PermissionError("Invalid PDF destination")
+
+    # Stage private copies on the same filesystem. Replacing a file never
+    # truncates another name for that file, including existing hard links.
+    with tempfile.TemporaryDirectory(dir=dest_dir) as folder:
+        staging = Path(folder)
+        for path in dict.fromkeys((dest, latest)):
+            if src == path:
+                continue
+            temporary = staging / "copy.pdf"
+            shutil.copyfile(src, temporary)
+            temporary.chmod(0o600)
+            os.replace(temporary, path)
+
+        entry = f"{datetime.datetime.now().astimezone().isoformat(timespec='seconds')} | {dest.name}"
+        lines = [entry]
+        if index.is_file():
+            with index.open(encoding="utf-8", errors="replace") as stream:
+                for line in stream:
+                    line = line.rstrip("\n")
+                    if line.strip() and not line.endswith(f"| {dest.name}"):
+                        lines.append(line)
+                    if len(lines) == 200:
+                        break
+        staged_index = staging / "index.txt"
+        staged_index.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        staged_index.chmod(0o600)
+        os.replace(staged_index, index)
     return str(dest)
 
 

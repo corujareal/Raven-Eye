@@ -4,7 +4,7 @@ import asyncio
 import click
 from rich.console import Console
 
-from raveneye_pkg.i18n import saved_language, translate
+from raveneye_pkg.i18n import LocalDisplayError, saved_language, translate
 from ..core.config import load_config
 from ..crawler.engine import Crawler
 from ..crawler.filters import Scope
@@ -43,6 +43,8 @@ class _LogCommand(_LocalHelp, click.Command):
     def invoke(self, ctx):
         try:
             return super().invoke(ctx)
+        except LocalDisplayError as exc:
+            raise click.ClickException(str(exc)) from None
         except (OSError, ValueError, RuntimeError) as exc:
             message = _t("Could not read or write the file ({error}).")
             raise click.ClickException(message.format(error=type(exc).__name__)) from None

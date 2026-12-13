@@ -9,6 +9,8 @@ files.
 """
 
 from pathlib import Path
+from functools import lru_cache, partial
+from raveneye_pkg.i18n import LocalDisplayError, saved_language, translate
 from datetime import datetime, timezone
 from xml.sax.saxutils import escape
 
@@ -80,7 +82,41 @@ def _image_candidates(report: dict) -> list[Path]:
     return result[:24]
 
 
-def _draw_header(canvas, doc):
+@lru_cache(maxsize=1)
+def _font_pair() -> tuple[str, str]:
+    """Use a local Unicode family with verified Latin and Cyrillic coverage."""
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont, TTFError
+
+    for folder, regular, bold in (
+        ("/usr/share/fonts/truetype/dejavu", "DejaVuSans", "DejaVuSans-Bold"),
+        ("/usr/share/fonts/TTF", "DejaVuSans", "DejaVuSans-Bold"),
+        ("/usr/share/fonts/dejavu-sans-fonts", "DejaVuSans", "DejaVuSans-Bold"),
+        ("/usr/share/fonts/noto", "NotoSans-Regular", "NotoSans-Bold"),
+        ("/usr/share/fonts/truetype/noto", "NotoSans-Regular", "NotoSans-Bold"),
+        ("/system/fonts", "Roboto-Regular", "Roboto-Bold"),
+        ("/System/Library/Fonts/Supplemental", "Arial", "Arial Bold"),
+    ):
+        root = Path(folder)
+        files = [root / (name + ".ttf") for name in (regular, bold)]
+        if not all(file.is_file() for file in files):
+            continue
+        names = ("RavenSans", "RavenSans-Bold")
+        try:
+            fonts = [TTFont(name, str(file)) for name, file in zip(names, files)]
+        except (OSError, TTFError):
+            continue
+        if not all(font.face.charToGlyph.get(ord(c)) for font in fonts for c in "ÁçñЁёЯя"):
+            continue
+        for font in fonts:
+            pdfmetrics.registerFont(font)
+        pdfmetrics.registerFontFamily(names[0], normal=names[0], bold=names[1],
+                                      italic=names[0], boldItalic=names[1])
+        return names
+    return "Helvetica", "Helvetica-Bold"
+
+
+def _draw_header(canvas, doc, *, t, normal, bold):
     canvas.saveState()
     width, height = A4
     canvas.setFillColor(BLACK); canvas.rect(0, height - 22 * mm, width, 22 * mm, stroke=0, fill=1)
@@ -96,13 +132,12 @@ def _draw_header(canvas, doc):
     for x in (width - 78 * mm, width - 45 * mm, width - 18 * mm):
         canvas.setFillColor(BLACK); canvas.setStrokeColor(CYAN); canvas.circle(x, height - 11 * mm, 1.6 * mm, stroke=1, fill=1)
     canvas.setFillColor(GREY)
-    canvas.setFont("Helvetica", 7)
-    canvas.setFont("Helvetica-Bold", 8)
+    canvas.setFont(bold, 8)
     canvas.drawString(18 * mm, height - 12 * mm, "RAVENEYE  //  TANDAI_SEC")
-    canvas.setFont("Helvetica", 7)
+    canvas.setFont(normal, 7)
     canvas.setFillColor(TEXT_MUTED)
-    canvas.drawString(18 * mm, 9 * mm, "Thiago · Tandai Sec  |  Relatório de segurança")
-    canvas.drawRightString(width - 18 * mm, 9 * mm, f"PÁGINA {doc.page}")
+    canvas.drawString(18 * mm, 9 * mm, "Thiago · Tandai Sec  |  " + t("Security report"))
+    canvas.drawRightString(width - 18 * mm, 9 * mm, f"{t('Page').upper()} {doc.page}")
     canvas.setStrokeColor(BORDER); canvas.line(18 * mm, 13 * mm, width - 18 * mm, 13 * mm)
     canvas.restoreState()
 
@@ -111,13 +146,16 @@ if _REPORTLAB_AVAILABLE:
     class _TunnelDiagram(Flowable):
         """Small, locally drawn route diagram for the VPN inspired report cover."""
 
-        def __init__(self, width: float, height: float) -> None:
+        def __init__(self, width: float, height: float, t) -> None:
             super().__init__()
             self.width = width
             self.height = height
+            self.t = t
 
         def draw(self) -> None:
             canvas = self.canv
+            normal, bold = _font_pair()
+            t = self.t
             width, height = self.width, self.height
             canvas.setFillColor(NAVY)
             canvas.setStrokeColor(BORDER)
@@ -141,7 +179,7 @@ if _REPORTLAB_AVAILABLE:
             tunnel.curveTo(width * 0.66, height * 0.94, width * 0.76, height * 0.24, target_x, center_y)
             canvas.drawPath(tunnel, stroke=1, fill=0)
 
-            nodes = ((left_x, "OPERADOR"), (gateway_x, "TÚNEL SEGURO"), (target_x, "ALVO"))
+            nodes = ((left_x, t("Operator").upper()), (gateway_x, t("Secure tunnel").upper()), (target_x, t("Target").upper()))
             for index, (x, label) in enumerate(nodes):
                 radius = 5 * mm if index == 1 else 3.3 * mm
                 canvas.setFillColor(BLACK if index != 1 else PURPLE_DARK)
@@ -149,7 +187,7 @@ if _REPORTLAB_AVAILABLE:
                 canvas.setLineWidth(1.3)
                 canvas.circle(x, center_y, radius, stroke=1, fill=1)
                 canvas.setFillColor(GREY)
-                canvas.setFont("Helvetica-Bold", 6.5)
+                canvas.setFont(bold, 6.5)
                 canvas.drawCentredString(x, 9 * mm, label)
             # A compact lock glyph identifies the protected middle hop.
             lock_w, lock_h = 5 * mm, 4 * mm
@@ -160,11 +198,11 @@ if _REPORTLAB_AVAILABLE:
             shackle.arcTo(gateway_x - 1.6 * mm, center_y + 1 * mm, gateway_x + 1.6 * mm, center_y + 5 * mm, 0, 180)
             canvas.drawPath(shackle, stroke=1, fill=0)
             canvas.setFillColor(CYAN)
-            canvas.setFont("Helvetica", 6)
-            canvas.drawString(8 * mm, height - 7 * mm, "RAVENEYE SECURE ROUTE  /  TELEMETRIA LOCAL")
+            canvas.setFont(normal, 6)
+            canvas.drawString(8 * mm, height - 7 * mm, "RAVENEYE  /  " + t("Local telemetry").upper())
 
 
-def render_pdf(report: dict, filename: str) -> str:
+def render_pdf(report: dict, filename: str, *, language: str | None = None) -> str:
     """Render a polished, self-contained PDF and return its path."""
     if not _REPORTLAB_AVAILABLE:
         raise RuntimeError(
@@ -201,8 +239,17 @@ def render_pdf(report: dict, filename: str) -> str:
     if not isinstance(api_results, dict):
         api_results = {}
 
+    locale = language or saved_language()
+    t = partial(translate, locale)
+    normal, bold = _font_pair()
+    if normal == "Helvetica" and locale == "ru":
+        raise LocalDisplayError(t("PDF requires a local font with Cyrillic characters."))
     styles = getSampleStyleSheet()
-    styles.add(ParagraphStyle(name="cover", parent=styles["Title"], fontName="Helvetica-Bold", fontSize=27, leading=32, textColor=WHITE, alignment=TA_LEFT))
+    for name in ("Normal", "BodyText"):
+        styles[name].fontName = normal
+    for name in ("Heading1", "Heading2", "Title"):
+        styles[name].fontName = bold
+    styles.add(ParagraphStyle(name="cover", parent=styles["Title"], fontName=bold, fontSize=27, leading=32, textColor=WHITE, alignment=TA_LEFT))
     styles.add(ParagraphStyle(name="cover_sub", parent=styles["Normal"], fontSize=11, leading=16, textColor=GREY))
     styles.add(ParagraphStyle(name="h1r", parent=styles["Heading1"], fontSize=18, leading=22, textColor=TEAL_INK, spaceAfter=8))
     styles.add(ParagraphStyle(name="h2r", parent=styles["Heading2"], fontSize=12, leading=16, textColor=BLUE_INK, spaceBefore=7, spaceAfter=5))
@@ -215,12 +262,12 @@ def render_pdf(report: dict, filename: str) -> str:
     out = Path(filename); out.parent.mkdir(parents=True, exist_ok=True)
     frame = Frame(15 * mm, 15 * mm, A4[0] - 30 * mm, A4[1] - 40 * mm, id="normal", leftPadding=0, rightPadding=0, topPadding=4 * mm, bottomPadding=4 * mm)
     doc = BaseDocTemplate(str(out), pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=22 * mm, bottomMargin=15 * mm, title=f"RavenEye 6.6.6 — {target_name}", author="Thiago · Tandai Sec")
-    doc.addPageTemplates([PageTemplate(id="raven", frames=frame, onPage=_draw_header)])
+    doc.addPageTemplates([PageTemplate(id="raven", frames=frame, onPage=partial(_draw_header, t=t, normal=normal, bold=bold))])
 
     story = []
     # Cover
     cover = Table([[Paragraph("RAVENEYE 6.6.6", styles["cover"])], [Paragraph("I see you", styles["cover_sub"])],
-                   [Paragraph(f"<b>Alvo:</b> {_safe_text(target_name)}<br/><b>IP:</b> {_safe_text(ip)}<br/><b>Data:</b> {_safe_text(scan_time)}", styles["cover_sub"])],
+                   [Paragraph(f"<b>{t('Target')}:</b> {_safe_text(target_name)}<br/><b>IP:</b> {_safe_text(ip)}<br/><b>{t('Date')}:</b> {_safe_text(scan_time)}", styles["cover_sub"])],
                   ], colWidths=[160 * mm], rowHeights=[42 * mm, 22 * mm, 40 * mm])
     cover.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), BLACK), ("BOX", (0, 0), (-1, -1), 1.2, PURPLE),
@@ -228,13 +275,13 @@ def render_pdf(report: dict, filename: str) -> str:
         ("TOPPADDING", (0, 0), (-1, -1), 10), ("BOTTOMPADDING", (0, 0), (-1, -1), 10),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
     ]))
-    story += [Spacer(1, 12 * mm), _TunnelDiagram(160 * mm, 47 * mm), Spacer(1, 4 * mm), cover, PageBreak()]
+    story += [Spacer(1, 12 * mm), _TunnelDiagram(160 * mm, 47 * mm, t), Spacer(1, 4 * mm), cover, PageBreak()]
 
-    story += [Paragraph("Resumo executivo", styles["h1r"]), Spacer(1, 5 * mm)]
+    story += [Paragraph(t("Executive summary"), styles["h1r"]), Spacer(1, 5 * mm)]
     surface = report.get("surface", {}) if isinstance(report.get("surface", {}), dict) else {}
     crawl = report.get("crawler", {}) if isinstance(report.get("crawler", {}), dict) else {}
     metrics = [
-        ["PÁGINAS", "ENDPOINTS", "ARQUIVOS JS", "ERROS"],
+        [t(key).upper() for key in ("Pages", "Endpoints", "JS files", "Errors")],
         [str(surface.get("urls", len(crawl.get("list", []) or report.get("urls", []) or []))),
          str(surface.get("endpoints", len(crawl.get("endpoints", []) or report.get("endpoints", []) or []))),
          str(surface.get("javascript_files", len(crawl.get("js_urls", []) or []))),
@@ -247,13 +294,13 @@ def render_pdf(report: dict, filename: str) -> str:
         ("TEXTCOLOR", (0, 0), (1, 0), CYAN), ("TEXTCOLOR", (2, 0), (2, 0), GREEN),
         ("GRID", (0, 0), (-1, -1), 0.4, BORDER),
         ("ALIGN", (0, 0), (-1, -1), "CENTER"), ("FONTSIZE", (0, 0), (-1, -1), 7.5),
-        ("FONTNAME", (0, 0), (-1, -1), "Helvetica-Bold"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("FONTNAME", (0, 0), (-1, -1), bold), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("TOPPADDING", (0, 0), (-1, -1), 8), ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
     ]))
     story.append(mt)
     dork_count = dork_results.get("total_interessantes", 0) if dork_results else 0
     overview = [
-        ["RESPOSTAS DE BUSCA", "ROTAS JS DINÂMICAS", "INTEGRAÇÕES"],
+        [t(key).upper() for key in ("Search responses", "Dynamic JS routes", "Integrations")],
         [str(dork_count),
          str(surface.get("javascript_route_templates", len(javascript_route_templates))),
          str(len(api_results))],
@@ -264,14 +311,15 @@ def render_pdf(report: dict, filename: str) -> str:
         ("TEXTCOLOR", (0, 0), (-1, 0), WHITE), ("TEXTCOLOR", (0, 1), (-1, 1), GREY),
         ("TEXTCOLOR", (0, 1), (0, 1), CYAN), ("TEXTCOLOR", (1, 1), (1, 1), GREEN),
         ("GRID", (0, 0), (-1, -1), 0.4, BORDER), ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"), ("FONTSIZE", (0, 0), (-1, -1), 7.5),
+        ("FONTNAME", (0, 0), (-1, -1), normal),
+        ("FONTNAME", (0, 0), (-1, 0), bold), ("FONTSIZE", (0, 0), (-1, -1), 7.5),
         ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
     ]))
-    story += [Spacer(1, 5 * mm), Paragraph("Atividade", styles["h2r"]), overview_table]
+    story += [Spacer(1, 5 * mm), Paragraph(t("Activity"), styles["h2r"]), overview_table]
     for entry in report.get("records", [])[:1000]:
         story.append(Paragraph(_safe_text(entry, 600), styles["body"]))
     if api_results:
-        api_rows = [["PROVEDOR", "ESTADO", "HTTP", "OBSERVAÇÃO"]]
+        api_rows = [[t("Provider").upper(), t("Status").upper(), "HTTP", t("Note").upper()]]
         for provider, result in sorted(api_results.items(), key=lambda pair: str(pair[0]).lower()):
             if not isinstance(result, dict):
                 continue
@@ -284,6 +332,7 @@ def render_pdf(report: dict, filename: str) -> str:
         if len(api_rows) > 1:
             api_table = Table(api_rows, colWidths=[32 * mm, 36 * mm, 18 * mm, 74 * mm], repeatRows=1)
             api_table.setStyle(TableStyle([
+                ("FONTNAME", (0, 0), (-1, -1), normal),
                 ("BACKGROUND", (0, 0), (-1, 0), PURPLE_DARK), ("BACKGROUND", (0, 1), (-1, -1), GREY_DARK),
                 ("TEXTCOLOR", (0, 0), (-1, 0), WHITE), ("TEXTCOLOR", (0, 1), (-1, -1), GREY),
                 ("GRID", (0, 0), (-1, -1), 0.35, BORDER), ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -291,16 +340,16 @@ def render_pdf(report: dict, filename: str) -> str:
                 ("RIGHTPADDING", (0, 0), (-1, -1), 6), ("TOPPADDING", (0, 0), (-1, -1), 5),
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
             ]))
-            story += [Spacer(1, 5 * mm), Paragraph("Integrações de inteligência", styles["h2r"]), api_table]
+            story += [Spacer(1, 5 * mm), Paragraph(t("Integrations"), styles["h2r"]), api_table]
     if javascript_route_templates:
-        story += [Spacer(1, 3 * mm), Paragraph("Rotas dinâmicas JavaScript — não requisitadas", styles["h2r"]), Paragraph(
-            "Templates observados em chamadas JavaScript. Valores dinâmicos e query strings foram omitidos; os caminhos abaixo não foram requisitados pelo crawler.",
+        story += [Spacer(1, 3 * mm), Paragraph(t("Dynamic JS routes"), styles["h2r"]), Paragraph(
+            t("Dynamic values and query strings are omitted. No requests were made to the listed paths."),
             styles["body"],
         )]
-        route_rows = [[Paragraph("ROTA OBSERVADA", styles["small"]), Paragraph("ESTADO", styles["small"])]]
+        route_rows = [[Paragraph(t("Observed route"), styles["small"]), Paragraph(t("Status"), styles["small"])]]
         route_rows.extend([
             [Paragraph(_safe_text(route, 400), styles["body_dark"]),
-             Paragraph("Template · não requisitado", styles["body_dark"])]
+             Paragraph(t("Template · no request sent"), styles["body_dark"])]
             for route in javascript_route_templates[:40]
         ])
         route_table = Table(route_rows, colWidths=[115 * mm, 45 * mm], repeatRows=1, hAlign="LEFT")
@@ -314,25 +363,26 @@ def render_pdf(report: dict, filename: str) -> str:
         story.append(route_table)
 
     if dork_results:
-        story += [Spacer(1, 5 * mm), Paragraph("Busca automatizada — respostas", styles["h1r"])]
+        story += [Spacer(1, 5 * mm), Paragraph(t("Search results"), styles["h1r"])]
+        summary = t("{queries} queries | {raw} raw responses | {unique} unique results").format(
+            queries=dork_results.get("dorks_executados", 0), raw=dork_results.get("total_bruto", 0),
+            unique=dork_results.get("total_interessantes", 0),
+        )
         story.append(Paragraph(
-            f"Fonte: <b>{_safe_text(dork_results.get('provider', 'N/A'), 120)}</b> · "
-            f"consultas executadas: {dork_results.get('dorks_executados', 0)} · "
-            f"respostas brutas: {dork_results.get('total_bruto', 0)} · "
-            f"resultados únicos em escopo: {dork_results.get('total_interessantes', 0)}. "
-            "O relatório contém somente respostas filtradas; os textos das consultas foram omitidos.",
+            f"{t('Source')}: <b>{_safe_text(dork_results.get('provider', 'N/A'), 120)}</b> · "
+            + _safe_text(summary) + ". " + t("Only filtered results are included. Query text is omitted."),
             styles["body"],
         ))
         dork_rows = [[
-            Paragraph("CLASSIFICAÇÃO", styles["small"]),
-            Paragraph("RESPOSTA DO MOTOR", styles["small"]),
+            Paragraph(t("Classification"), styles["small"]),
+            Paragraph(t("Response"), styles["small"]),
         ]]
         for item in dork_results.get("interessantes", [])[:40]:
             detail_text = f"<b>{_safe_text(item.get('titulo', 'Resultado sem título'), 240)}</b><br/>{_safe_text(item.get('link', ''), 500)}"
             if item.get("snippet"):
                 detail_text += f"<br/>{_safe_text(item.get('snippet'), 500)}"
             if item.get("engines"):
-                detail_text += f"<br/><font size='7'>Motores: {_safe_text(item.get('engines'), 160)}</font>"
+                detail_text += f"<br/><font size='7'>{t('Engines')}: {_safe_text(item.get('engines'), 160)}</font>"
             classification = (
                 f"{_safe_text(item.get('confidence', 'baixa'))}<br/>"
                 f"{_safe_text(item.get('motivo', 'resultado em escopo para revisão'), 160)}"
@@ -349,12 +399,12 @@ def render_pdf(report: dict, filename: str) -> str:
             ]))
             story.append(dork_table)
         else:
-            story.append(Paragraph("A busca não retornou resposta em escopo que passasse pelos filtros.", styles["body"]))
+            story.append(Paragraph(t("No results matched the filters."), styles["body"]))
 
     images = _image_candidates(report)
     if images:
-        story.append(PageBreak()); story.append(Paragraph("Evidências visuais", styles["h1r"]))
-        story.append(Paragraph("Imagens existentes no resultado do scan foram incorporadas ao relatório. O PDF não busca imagens remotamente.", styles["body"]))
+        story.append(PageBreak()); story.append(Paragraph(t("Visual attachments"), styles["h1r"]))
+        story.append(Paragraph(t("Only local images are included in this report."), styles["body"]))
         for image_path in images:
             try:
                 img = Image(str(image_path))
@@ -366,14 +416,14 @@ def render_pdf(report: dict, filename: str) -> str:
     annex = []
     tech = report.get("tech") or report.get("technologies") or {}
     if tech:
-        annex.append(Paragraph("Tecnologias detectadas", styles["h2r"]))
+        annex.append(Paragraph(t("Detected technologies"), styles["h2r"]))
         annex.append(Paragraph(_safe_text(tech, 2500).replace("\n", "<br/>"), styles["body"]))
     endpoints = report.get("endpoints", []) or []
     if endpoints:
-        annex.append(Paragraph(f"Endpoints descobertos ({min(len(endpoints), 200)})", styles["h2r"]))
+        annex.append(Paragraph(f"{t('Endpoints')} ({min(len(endpoints), 200)})", styles["h2r"]))
         annex.append(Paragraph("<br/>".join(_safe_text(e, 300) for e in endpoints[:200]), styles["small_light"]))
     if annex:
-        story += [PageBreak(), Paragraph("Anexos", styles["h1r"]), *annex]
+        story += [PageBreak(), Paragraph(t("Appendix"), styles["h1r"]), *annex]
 
     doc.build(story)
     return str(out)

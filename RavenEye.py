@@ -49,7 +49,7 @@ for _sp in _venv_site_packages():
 
 
 from raveneye_pkg.constants import TOOL_VERSION
-from raveneye_pkg.i18n import saved_language, translate
+from raveneye_pkg.i18n import LocalDisplayError, saved_language, translate
 
 _LANGUAGE = saved_language()
 
@@ -345,6 +345,8 @@ def main(args=None) -> None:
         import sqlite3
         try:
             _run_command(args)
+        except LocalDisplayError as exc:
+            raise SystemExit(str(exc)) from None
         except (OSError, ValueError, TypeError, RuntimeError, sqlite3.Error) as exc:
             raise SystemExit(_t("Could not read or write the file ({error}).").format(error=type(exc).__name__)) from None
         return
