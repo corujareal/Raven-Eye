@@ -20,6 +20,18 @@ Ferramenta modular de terminal para pesquisa web autorizada, crawling, relatóri
 
 [Banner original do projeto](assets/banner.svg) · [Vídeos do mantenedor](https://www.youtube.com/@corujareal.01/videos)
 
+## Compatibilidade do comando no Linux
+
+A instalação normal disponibiliza `raven` em `~/.local/bin`. Em sistemas nos quais o sudo usa um PATH separado, um administrador pode instalar o [adaptador de comando global](installer/raven-system) opcional após revisá-lo. No Linux com util-linux, caso `/usr/local/bin/raven` ainda não exista, execute a partir de um checkout confiável:
+
+```sh
+sudo test ! -e /usr/local/bin/raven &&
+sudo test ! -L /usr/local/bin/raven &&
+sudo install -o root -g root -m 0755 installer/raven-system /usr/local/bin/raven
+```
+
+O adaptador localiza a instalação pessoal padrão e **descarta os privilégios antes de executá-la**, mesmo quando chamado com `sudo raven`. Não é um modo de execução como root. A instalação e remoção do adaptador são separadas do instalador pessoal; o comando acima não substitui um launcher global existente.
+
 ## Documentação
 
 Aceitação de plataformas, instalador, integrações opcionais, proteção de dados locais e evidências de validação.

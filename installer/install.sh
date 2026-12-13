@@ -1029,5 +1029,6 @@ fi
 # Existing global files are deliberately untouched; legacy uninstall remains
 # a separate operation with its original ownership and retention guards.
 echo "Wrapper global: não criado; use raven como usuário normal."
+echo "Linux: opção administrativa de compatibilidade (sem execução como root): installer/raven-system. Consulte README.PT-BR.md."
 echo "Para desinstalar:"
 echo "  sh $LIB_DIR/installer/uninstall.sh"

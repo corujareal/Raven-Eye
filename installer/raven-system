@@ -1,0 +1,24 @@
+#!/bin/sh
+# System command compatibility: always run the personal launcher as its user.
+set -eu
+fail() { printf '%s\n' "$*" >&2; exit 1; }
+current_uid=$(/usr/bin/id -u)
+uid=$current_uid
+if [ "$current_uid" = 0 ]; then
+    uid=${SUDO_UID:-}
+    case "$uid" in ''|0|*[!0-9]*) fail 'RavenEye: invoke this launcher from a non-root account.' ;; esac
+fi
+record=$(/usr/bin/getent passwd "$uid") || fail 'RavenEye: local account not found.'
+IFS=: read -r account _ account_uid account_gid _ home _shell <<END_RECORD
+$record
+END_RECORD
+[ "$account_uid" = "$uid" ] && [ "$account_uid" != 0 ] || fail 'RavenEye: invalid account identity.'
+case "$home" in /*) ;; *) fail 'RavenEye: invalid account home.' ;; esac
+launcher="$home/.local/bin/raven"
+if [ "$current_uid" = 0 ]; then
+    [ "${SUDO_USER:-}" = "$account" ] || fail 'RavenEye: sudo identity mismatch.'
+    [ -x /usr/bin/setpriv ] || fail 'RavenEye: util-linux setpriv is required.'
+    # No user-writable code is loaded before the irreversible privilege drop.
+    exec /usr/bin/setpriv --reuid "$account_uid" --regid "$account_gid" --init-groups --reset-env --no-new-privs --bounding-set=-all --inh-caps=-all --ambient-caps=-all -- "$launcher" "$@"
+fi
+exec "$launcher" "$@"
