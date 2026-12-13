@@ -11,19 +11,14 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
-from raveneye.core.private_output import private_output, validate_pdf_header
 from urllib.parse import urlsplit
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
 from raveneye_pkg.state import vprint
 from raveneye_pkg.constants import TOOL_NAME, TOOL_VERSION
-
-
-def _write_private_text(filename: str, content: str, *, encoding: str = "utf-8") -> None:
-    with private_output(Path(filename)) as staged:
-        staged.write_text(content, encoding=encoding)
 
 
 def _dork_results_for_export(report: dict) -> dict | None:
@@ -331,10 +326,30 @@ def _scan_event_records(report: dict) -> list[dict]:
 
 def save_scan_events(report: dict, filename: str) -> None:
     """Write per-scan JSONL atomically with owner-only permissions where supported."""
+    out = Path(filename)
+    out.parent.mkdir(parents=True, exist_ok=True)
     payload = "".join(json.dumps(record, ensure_ascii=False, default=str) + "\n" for record in _scan_event_records(report)).encode("utf-8")
-    with private_output(Path(filename)) as staged:
-        staged.write_bytes(payload)
-
+    fd, temporary = tempfile.mkstemp(prefix=f".{out.name}.", suffix=".tmp", dir=out.parent)
+    temp_path = Path(temporary)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        try:
+            os.chmod(temp_path, 0o600)
+        except (AttributeError, NotImplementedError, OSError):
+            pass
+        os.replace(temp_path, out)
+        try:
+            os.chmod(out, 0o600)
+        except (AttributeError, NotImplementedError, OSError):
+            pass
+    finally:
+        try:
+            temp_path.unlink()
+        except FileNotFoundError:
+            pass
 
 
 def _report_link(value: object) -> str:
@@ -374,20 +389,6 @@ def _csv_safe_cell(value: object) -> str:
 # ==================================================================
 # FUNÇÕES — Relatório TXT (BUG FIX: nmap e google hacking garantidos)
 # ==================================================================
-def _historical_findings(report: dict) -> tuple[list[dict], int]:
-    """Separate malformed legacy records without inventing or changing findings."""
-    if "vulnerability_scan" not in report:
-        return [], 0
-    scan = report["vulnerability_scan"]
-    if not isinstance(scan, dict):
-        return [], 1
-    raw = scan.get("findings", [])
-    if not isinstance(raw, list):
-        return [], 1
-    valid = [item for item in raw if isinstance(item, dict)]
-    return valid, len(raw) - len(valid)
-
-
 def save_report(report: dict, filename: str, link_limit: int) -> None:
     """Salva relatório completo em formato TXT."""
     report = _safe_report_for_export(report)
@@ -406,7 +407,8 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
     error_disc = report.get("error_disclosure", [])
     outdated = report.get("outdated_versions", [])
     vulns = report.get("vulnerabilities", {})
-    scanner_findings, invalid_historical = _historical_findings(report)
+    scanner_result = report.get("vulnerability_scan", {}) or {}
+    scanner_findings = scanner_result.get("findings", []) if isinstance(scanner_result, dict) else []
 
     vuln_counts = {"CRITICO": 0, "ALTO": 0, "MEDIO": 0, "BAIXO": 0, "INFO": 0}
     for item in secrets + cors + subdomain_takeover + open_redirects + error_disc + outdated:
@@ -419,7 +421,7 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
             vuln_counts[sev] += 1
 
     try:
-        with private_output(Path(filename)) as staged, staged.open("w", encoding="utf-8") as f:
+        with open(filename, "w", encoding="utf-8") as f:
             f.write("=" * 90 + "\n")
             f.write(f"              RAVEN EYE v{TOOL_VERSION} - RELATORIO FINAL\n")
             f.write("=" * 90 + "\n")
@@ -746,8 +748,6 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
                     f.write(f"  {d['url']}\n    (= {d['duplicado_de']})\n")
                 f.write("\n")
 
-            if invalid_historical:
-                f.write(f"[ AVISO: {invalid_historical} registro(s) historico(s) invalido(s); relatorio incompleto ]\n\n")
             if scanner_findings:
                 f.write("[ RAVENVULN SCANNER — FINDINGS PADRONIZADOS ]\n")
                 for finding in scanner_findings:
@@ -757,16 +757,31 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
                     if finding.get("parameter"):
                         f.write(f"    Parametro: {finding.get('parameter')}\n")
                     if finding.get("evidence"):
-                        f.write(f"    Evidencia: {str(finding.get('evidence'))[:400]}\n")
+                        f.write(f"    Evidencia: {finding.get('evidence')[:400]}\n")
                     if finding.get("cve"):
                         f.write(f"    CVE: {finding.get('cve')}\n")
                     if finding.get("cwe"):
                         f.write(f"    CWE: {finding.get('cwe')}\n")
-                    links = finding.get("exploitdb", [])
-                    if isinstance(links, list):
-                        safe_links = [str(x.get("url", "")) for x in links if isinstance(x, dict)][:3]
-                        if safe_links:
-                            f.write("    ExploitDB: " + "; ".join(safe_links) + "\n")
+                    if finding.get("exploitdb"):
+                        f.write("    ExploitDB: " + "; ".join(x.get("url", "") for x in finding["exploitdb"][:3]) + "\n")
+                f.write("\n")
+
+            if scanner_findings:
+                f.write("[ RAVENVULN SCANNER — FINDINGS PADRONIZADOS ]\n")
+                for finding in scanner_findings:
+                    f.write(f"  [{finding.get('severity', 'INFO')}] [{finding.get('confidence', 'LOW')}] "
+                            f"{finding.get('category', '')}: {finding.get('name', '')}\n")
+                    f.write(f"    Alvo: {finding.get('target', '')} | URL: {finding.get('url', '')}\n")
+                    if finding.get("parameter"):
+                        f.write(f"    Parametro: {finding.get('parameter')}\n")
+                    if finding.get("evidence"):
+                        f.write(f"    Evidencia: {finding.get('evidence')[:400]}\n")
+                    if finding.get("cve"):
+                        f.write(f"    CVE: {finding.get('cve')}\n")
+                    if finding.get("cwe"):
+                        f.write(f"    CWE: {finding.get('cwe')}\n")
+                    if finding.get("exploitdb"):
+                        f.write("    ExploitDB: " + "; ".join(x.get("url", "") for x in finding["exploitdb"][:3]) + "\n")
                 f.write("\n")
 
             f.write("[ VULNERABILIDADES DETECTADAS ]\n")
@@ -810,8 +825,8 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
                 f.write("  NENHUMA PAGINA CRAWLADA!\n")
 
             f.write("\n" + "=" * 90 + "\n")
-    except (OSError, ValueError) as e:
-        print(Fore.RED + f"[ERRO] save_report: falha na gravação" + Style.RESET_ALL, file=sys.stderr)
+    except (IOError, PermissionError) as e:
+        print(Fore.RED + f"[ERRO] save_report: {e}" + Style.RESET_ALL, file=sys.stderr)
 
 
 def save_wordlist(report: dict, filename: str) -> None:
@@ -819,10 +834,10 @@ def save_wordlist(report: dict, filename: str) -> None:
     report = _safe_report_for_export(report)
     urls = report.get("crawler", {}).get("all_urls", [])
     try:
-        _write_private_text(filename, "\n".join(sorted(urls)), encoding="utf-8")
+        Path(filename).write_text("\n".join(sorted(urls)), encoding="utf-8")
         vprint(1, f"Wordlist salva: {filename} ({len(urls)} URLs)")
-    except (OSError, ValueError) as e:
-        vprint(2, f"[WARN] save_wordlist: falha na gravação")
+    except (IOError, PermissionError) as e:
+        vprint(2, f"[WARN] save_wordlist: {e}")
 
 
 def save_endpoints(report: dict, filename: str) -> None:
@@ -830,10 +845,10 @@ def save_endpoints(report: dict, filename: str) -> None:
     report = _safe_report_for_export(report)
     endpoints = report.get("crawler", {}).get("endpoints", [])
     try:
-        _write_private_text(filename, "\n".join(sorted(endpoints)), encoding="utf-8")
+        Path(filename).write_text("\n".join(sorted(endpoints)), encoding="utf-8")
         vprint(1, f"Endpoints salvos: {filename} ({len(endpoints)} caminhos)")
-    except (OSError, ValueError) as e:
-        vprint(2, f"[WARN] save_endpoints: falha na gravação")
+    except (IOError, PermissionError) as e:
+        vprint(2, f"[WARN] save_endpoints: {e}")
 
 
 def save_dorks_file(report: dict, filename: str) -> None:
@@ -869,10 +884,10 @@ def save_dorks_file(report: dict, filename: str) -> None:
 
     try:
         abs_path = str(Path(filename).resolve())
-        _write_private_text(filename, "\n".join(lines), encoding="utf-8")
+        Path(filename).write_text("\n".join(lines), encoding="utf-8")
         print(Fore.GREEN + f"[+] Respostas salvas: {abs_path} ({gdr.get('total_interessantes', 0) if gdr else 0} resultados)" + Style.RESET_ALL)
-    except (OSError, ValueError) as e:
-        print(Fore.RED + f"[ERRO] save_dorks_file: falha na gravação" + Style.RESET_ALL, file=sys.stderr)
+    except (IOError, PermissionError) as e:
+        print(Fore.RED + f"[ERRO] save_dorks_file: {e}" + Style.RESET_ALL, file=sys.stderr)
 
 
 def save_nmap_file(report: dict, filename: str) -> None:
@@ -923,10 +938,10 @@ def save_nmap_file(report: dict, filename: str) -> None:
 
     try:
         abs_path = str(Path(filename).resolve())
-        _write_private_text(filename, "\n".join(lines), encoding="utf-8")
+        Path(filename).write_text("\n".join(lines), encoding="utf-8")
         print(Fore.GREEN + f"[+] Nmap salvo: {abs_path}" + Style.RESET_ALL)
-    except (OSError, ValueError) as e:
-        print(Fore.RED + f"[ERRO] save_nmap_file: falha na gravação" + Style.RESET_ALL, file=sys.stderr)
+    except (IOError, PermissionError) as e:
+        print(Fore.RED + f"[ERRO] save_nmap_file: {e}" + Style.RESET_ALL, file=sys.stderr)
 
 
 # ==================================================================
@@ -958,13 +973,13 @@ def save_report_json(report: dict, filename: str) -> None:
         },
     }
     try:
-        _write_private_text(filename, 
+        Path(filename).write_text(
             json.dumps(output, indent=2, ensure_ascii=False, default=str),
             encoding="utf-8"
         )
         vprint(1, f"JSON salvo: {filename}")
-    except (OSError, ValueError) as e:
-        vprint(2, f"[WARN] save_report_json: falha na gravação")
+    except (IOError, PermissionError) as e:
+        vprint(2, f"[WARN] save_report_json: {e}")
 
 
 # ==================================================================
@@ -984,9 +999,8 @@ def save_report_html(report: dict, filename: str) -> None:
     }
 
     def badge(sev: str) -> str:
-        sev = str(sev)
         color = sev_colors.get(sev.upper(), "#8b949e")
-        return f'<span style="background:{color};color:#fff;padding:2px 6px;border-radius:4px;font-size:11px;font-weight:bold">{escape(sev)}</span>'
+        return f'<span style="background:{color};color:#fff;padding:2px 6px;border-radius:4px;font-size:11px;font-weight:bold">{sev}</span>'
 
     def section(title: str, content: str, color: str = "#388bfd") -> str:
         return f"""
@@ -1002,8 +1016,7 @@ def save_report_html(report: dict, filename: str) -> None:
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>RavenEye Report — {escape(str(t.get('domain', 'N/A')))}</title>
+<title>RavenEye Report — {t.get('domain', 'N/A')}</title>
 <style>
   body {{ background:#0d1117; color:#e6edf3; font-family:'Courier New',monospace; margin:0; padding:20px; }}
   a {{ color:#58a6ff; }}
@@ -1022,7 +1035,7 @@ def save_report_html(report: dict, filename: str) -> None:
 </head>
 <body>
 <h1>RavenEye v{TOOL_VERSION} — Relatorio de Seguranca</h1>
-<h2>Alvo: {escape(str(t.get('domain','N/A')))} | IP: {escape(str(t.get('ip','N/A')))} | {now} | Duracao: {int(elapsed//60)}m{int(elapsed%60)}s</h2>
+<h2>Alvo: {t.get('domain','N/A')} | IP: {t.get('ip','N/A')} | {now} | Duracao: {int(elapsed//60)}m{int(elapsed%60)}s</h2>
 """]
 
     secrets = _safe_javascript_secrets(report.get("secrets_js", []))
@@ -1180,30 +1193,38 @@ def save_report_html(report: dict, filename: str) -> None:
         ov_html += "</table>"
         html_parts.append(section("Versoes Desatualizadas", ov_html, "#d29922"))
 
-    scanner_findings, invalid_historical = _historical_findings(report)
-    if invalid_historical:
-        html_parts.append(section("Aviso de compatibilidade", f"<p>{invalid_historical} registro(s) historico(s) invalido(s); relatorio incompleto.</p>", "#d29922"))
+    scanner_result = report.get("vulnerability_scan", {}) or {}
+    scanner_findings = scanner_result.get("findings", []) if isinstance(scanner_result, dict) else []
     if scanner_findings:
         rows = ["<table><tr><th>Severidade</th><th>Confidence</th><th>Finding</th><th>URL</th><th>Parâmetro</th></tr>"]
         for item in scanner_findings:
-            rows.append(f"<tr><td>{badge(item.get('severity','INFO'))}</td><td>{escape(str(item.get('confidence','LOW')))}</td><td>{escape(str(item.get('name','')))}</td><td><code>{escape(str(item.get('url','')))}</code></td><td>{escape(str(item.get('parameter','')))}</td></tr>")
+            rows.append(f"<tr><td>{badge(escape(str(item.get('severity','INFO'))))}</td><td>{escape(str(item.get('confidence','LOW')))}</td><td>{escape(str(item.get('name','')))}</td><td><code>{escape(str(item.get('url','')))}</code></td><td>{escape(str(item.get('parameter','')))}</td></tr>")
+        rows.append("</table>")
+        html_parts.append(section(f"Vulnerability Scanner — {len(scanner_findings)} findings", ''.join(rows), "#da3633"))
+
+    scanner_result = report.get("vulnerability_scan", {}) or {}
+    scanner_findings = scanner_result.get("findings", []) if isinstance(scanner_result, dict) else []
+    if scanner_findings:
+        rows = ["<table><tr><th>Severidade</th><th>Confidence</th><th>Finding</th><th>URL</th><th>Parâmetro</th></tr>"]
+        for item in scanner_findings:
+            rows.append(f"<tr><td>{badge(escape(str(item.get('severity','INFO'))))}</td><td>{escape(str(item.get('confidence','LOW')))}</td><td>{escape(str(item.get('name','')))}</td><td><code>{escape(str(item.get('url','')))}</code></td><td>{escape(str(item.get('parameter','')))}</td></tr>")
         rows.append("</table>")
         html_parts.append(section(f"Vulnerability Scanner — {len(scanner_findings)} findings", ''.join(rows), "#da3633"))
 
     endpoints = crawl.get("endpoints", [])
-    ep_html = f"<p>{len(endpoints)} endpoints encontrados</p><pre>" + escape("\n".join(sorted(map(str, endpoints))[:200])) + "</pre>"
+    ep_html = f"<p>{len(endpoints)} endpoints encontrados</p><pre>" + "\n".join(sorted(endpoints)[:200]) + "</pre>"
     html_parts.append(section("Endpoints", ep_html))
 
     if subdomains:
-        sub_html = "<pre>" + escape("\n".join(map(str, subdomains[:200]))) + "</pre>"
+        sub_html = "<pre>" + "\n".join(subdomains[:200]) + "</pre>"
         html_parts.append(section(f"Subdominios ({len(subdomains)})", sub_html))
 
     html_parts.append("</body></html>")
     try:
-        _write_private_text(filename, "".join(html_parts), encoding="utf-8")
+        Path(filename).write_text("".join(html_parts), encoding="utf-8")
         vprint(1, f"HTML salvo: {filename}")
-    except (OSError, ValueError) as e:
-        vprint(2, f"[WARN] save_report_html: falha na gravação")
+    except (IOError, PermissionError) as e:
+        vprint(2, f"[WARN] save_report_html: {e}")
 
 
 # ==================================================================
@@ -1318,10 +1339,10 @@ def save_report_markdown(report: dict, filename: str) -> None:
         lines.append("_Nenhum subdomínio encontrado._")
 
     try:
-        _write_private_text(filename, "\n".join(lines), encoding="utf-8")
+        Path(filename).write_text("\n".join(lines), encoding="utf-8")
         vprint(1, f"Markdown salvo: {filename}")
-    except (OSError, ValueError) as e:
-        vprint(2, f"[WARN] save_report_markdown: falha na gravação")
+    except (IOError, PermissionError) as e:
+        vprint(2, f"[WARN] save_report_markdown: {e}")
 
 
 def save_report_csv(report: dict, filename: str) -> None:
@@ -1371,24 +1392,21 @@ def save_report_csv(report: dict, filename: str) -> None:
         rows.append(["Subdominio (crt.sh)", "INFO", s, ""])
 
     try:
-        with private_output(Path(filename)) as staged, staged.open("w", newline="", encoding="utf-8") as f:
+        with open(filename, "w", newline="", encoding="utf-8") as f:
             csv.writer(f).writerows([[_csv_safe_cell(cell) for cell in row] for row in rows])
         vprint(1, f"CSV salvo: {filename} ({len(rows) - 1} achados)")
-    except (OSError, ValueError) as e:
-        vprint(2, f"[WARN] save_report_csv: falha na gravação")
+    except (IOError, PermissionError) as e:
+        vprint(2, f"[WARN] save_report_csv: {e}")
 
 
 def save_release_audit(report: dict, filename: str, tests: dict | None = None) -> None:
     """Gera o relatório estruturado de implementação/regressão."""
-    report = _safe_report_for_export(report)
-    from raveneye.core.logger import redact_data
-    tests = redact_data(tests) if tests else tests
     from datetime import datetime
     now = datetime.now().astimezone().isoformat(timespec="seconds")
     scan = report.get("vulnerability_scan", {}) or {}
     summary = scan.get("summary", {})
     lines = [
-        f"=== RELATÓRIO RAVENEYE 7.0.0 — {now} ===",
+        f"=== RELATÓRIO RAVENEYE 6.6.6 — {now} ===",
         "",
         "1. RESUMO EXECUTIVO",
         f"Status: {'CONCLUIDO' if report else 'SEM DADOS'}",
@@ -1453,9 +1471,9 @@ def save_release_audit(report: dict, filename: str, tests: dict | None = None) -
         "NUKE/C4 | existente | preservado + modos de scanner | sim | sim | OK",
         "Manual/33 | existente | atualizado | sim | sim | OK",
         "ASCII arts | existentes | preservadas | somente Hall | sim | OK",
-        "Versão | 6.6.6 | 7.0.0 | sim | pendente | pendente",
+        "Versão | 6.6.6 | 6.6.6 | não | sim | OK",
     ])
-    _write_private_text(filename, "\n".join(lines) + "\n", encoding="utf-8")
+    Path(filename).write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def _publish_pdf_for_easy_access(filename: str, target_dir: str = "reports/PDF") -> str:
@@ -1465,34 +1483,25 @@ def _publish_pdf_for_easy_access(filename: str, target_dir: str = "reports/PDF")
     ``reports/PDF``. Também atualiza ``LATEST.pdf`` e um índice textual.
     """
     src = Path(filename).expanduser().resolve()
-    validate_pdf_header(src)
+    if not src.is_file() or src.stat().st_size == 0 or src.read_bytes()[:4] != b"%PDF":
+        raise IOError(f"PDF inválido ou vazio: {src}")
     dest_dir = Path(target_dir).expanduser()
     if not dest_dir.is_absolute():
         dest_dir = Path.cwd() / dest_dir
-    from raveneye.core.retention import ensure_private_directory
-    if Path(target_dir) == Path('reports/PDF'):
-        ensure_private_directory(Path('reports'))
-    ensure_private_directory(dest_dir)
+    dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / src.name
-    latest = dest_dir / "LATEST.pdf"
-    index = dest_dir / "INDEX.txt"
-    if any(path.is_symlink() for path in (dest, latest, index)):
-        raise ValueError("Destino de publicação PDF não pode ser um link simbólico.")
     if src.resolve() != dest.resolve():
-        with private_output(dest) as staged:
-            shutil.copyfile(src, staged)
-            validate_pdf_header(staged)
+        shutil.copy2(src, dest)
+    latest = dest_dir / "LATEST.pdf"
     if latest.resolve() != dest.resolve():
-        with private_output(latest) as staged:
-            shutil.copyfile(dest, staged)
-            validate_pdf_header(staged)
+        shutil.copy2(dest, latest)
+    index = dest_dir / "INDEX.txt"
     lines = []
     if index.is_file():
         lines = [line.rstrip("\n") for line in index.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()]
     entry = f"{datetime.datetime.now().astimezone().isoformat(timespec='seconds')} | {dest.name}"
     lines = [entry] + [line for line in lines if not line.endswith(f"| {dest.name}")]
-    with private_output(index) as staged:
-        staged.write_text("\n".join(lines[:200]) + "\n", encoding="utf-8")
+    index.write_text("\n".join(lines[:200]) + "\n", encoding="utf-8")
     return str(dest)
 
 
@@ -1500,14 +1509,12 @@ def save_report_pdf(report: dict, filename: str) -> None:
     """Gera o relatório PDF e publica uma cópia em ``reports/PDF`` para fácil acesso."""
     try:
         from raveneye.reports.pdf import render_pdf
-        with private_output(Path(filename)) as staged:
-            render_pdf(_safe_report_for_export(report), str(staged))
-            validate_pdf_header(staged)
+        render_pdf(_safe_report_for_export(report), filename)
         easy_path = _publish_pdf_for_easy_access(filename)
         vprint(1, f"PDF salvo: {filename}")
         vprint(1, f"PDF de fácil acesso: {easy_path}")
     except Exception as e:
-        vprint(2, f"[WARN] save_report_pdf: {type(e).__name__}")
+        vprint(2, f"[WARN] save_report_pdf: {e}")
         raise
 
 
@@ -1601,4 +1608,4 @@ def _offer_open_report(txt_path: str) -> None:
             pager = "less" if shutil.which("less") else "cat"
             subprocess.run([pager, txt_path])
     except Exception as e:
-        vprint(2, f"[WARN] _offer_open_report: {type(e).__name__}")
+        vprint(2, f"[WARN] _offer_open_report: {e}")

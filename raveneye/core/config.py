@@ -2,7 +2,6 @@ from __future__ import annotations
 import json, os
 from pathlib import Path
 from typing import Any
-from raveneye.core.json_safety import loads as strict_json_loads
 try:
     from pydantic import BaseModel, Field, ConfigDict
     _PYDANTIC_AVAILABLE = True
@@ -44,8 +43,8 @@ class ScopeConfig(BaseModel):
 
 class RavenConfig(BaseModel):
     model_config = ConfigDict(extra='ignore')
-    version: str = '7.0.0'
-    user_agent: str = 'RavenEye/7.0.0'
+    version: str = '6.6.6'
+    user_agent: str = 'RavenEye/6.6.6'
     concurrency: int = Field(default=50, ge=1, le=1000)
     requests_per_second: float = Field(default=10.0, gt=0, le=10000)
     timeout_seconds: float = Field(default=30.0, gt=0, le=300)
@@ -76,29 +75,14 @@ class RavenConfig(BaseModel):
     output_dir: str = 'output'
     database_path: str = 'data/raveneye.db'
     log_path: str = 'output/raveneye.jsonl'
-    model_config = ConfigDict(extra='ignore', env_prefix='RAVENEYE_', allow_inf_nan=False)
+    model_config = ConfigDict(extra='ignore', env_prefix='RAVENEYE_')
 
 def _load_file(p: Path) -> dict[str, Any]:
     if p.suffix.lower() in {'.yaml', '.yml'}:
         import yaml
-        class UniqueSafeLoader(yaml.SafeLoader):
-            pass
-
-        def unique_mapping(loader, node):
-            loader.flatten_mapping(node)
-            result = {}
-            for key_node, value_node in node.value:
-                key = loader.construct_object(key_node, deep=True)
-                if not isinstance(key, str) or key in result:
-                    raise ValueError("Chave YAML duplicada ou inválida")
-                result[key] = loader.construct_object(value_node, deep=True)
-            return result
-
-        UniqueSafeLoader.add_constructor(
-            yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, unique_mapping)
-        return yaml.load(p.read_text(encoding="utf-8"), Loader=UniqueSafeLoader)
+        return yaml.safe_load(p.read_text(encoding='utf-8')) or {}
     if p.suffix.lower() == '.json':
-        return strict_json_loads(p.read_text(encoding='utf-8'))
+        return json.loads(p.read_text(encoding='utf-8'))
     if p.suffix.lower() == '.toml':
         import tomllib
         return tomllib.loads(p.read_text(encoding='utf-8'))
@@ -136,16 +120,12 @@ def _env_overrides() -> dict[str, Any]:
     return out
 
 def load_config(path: str | Path | None = None) -> RavenConfig:
-    if not _PYDANTIC_AVAILABLE:
-        raise RuntimeError('Pydantic é necessário para validar a configuração.')
     data: dict[str, Any] = {}
-    if path is not None:
+    if path:
         p = Path(path)
-        data = _load_file(p)
-        if not isinstance(data, dict):
-            raise ValueError('Configuração deve conter um objeto/mapeamento')
+        if p.exists(): data = _load_file(p)
     data.update(_env_overrides())
     # Never permit configuration files/env to silently change the public release line.
-    data['version'] = '7.0.0'
-    data.setdefault('user_agent', 'RavenEye/7.0.0')
+    data['version'] = '6.6.6'
+    data.setdefault('user_agent', 'RavenEye/6.6.6')
     return RavenConfig.model_validate(data)

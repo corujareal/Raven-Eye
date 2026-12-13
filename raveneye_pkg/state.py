@@ -12,15 +12,15 @@ reatribui ``state.config = load_config()``.
 
 
 import logging
+from logging.handlers import RotatingFileHandler
 import os
 import signal
 import sys
 import time
 import requests
-from raveneye.core.logger import PrivateRotatingFileHandler, redact
+from raveneye.core.logger import RedactionFilter, redact
 
 
-from raveneye_pkg.i18n import translate
 from raveneye_pkg.terminal import init, Fore, Style
 init(autoreset=True)
 
@@ -109,37 +109,28 @@ _SESSION = requests.Session()
 logger = logging.getLogger("RavenEye")
 
 
-def _setup_logger(log_file: str, level_name: str = "WARNING") -> bool:
-    """Configure private rotating logs; retain existing handlers on open failure."""
-    logger.propagate = False
-    handler = None
-    if log_file:
-        try:
-            level = getattr(logging, level_name.upper(), logging.WARNING)
-            handler = PrivateRotatingFileHandler(
-                log_file, maxBytes=5 * 1024 * 1024, backupCount=3,
-                write_error_message=translate(config.get("language"), "Could not write the private log."),
-            )
-            handler.setFormatter(logging.Formatter(
-                "%(asctime)s %(levelname)s %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
-            ))
-            handler.setLevel(level)
-        except (OSError, ValueError, TypeError):
-            if handler is not None:
-                handler.close()
-            if not logger.handlers:
-                logger.addHandler(logging.NullHandler())
-            print("[WARN] " + translate(config.get("language"), "Could not open the private log."), file=sys.stderr)
-            return False
-    for previous in list(logger.handlers):
-        logger.removeHandler(previous)
-        previous.close()
-    if handler is not None:
-        logger.setLevel(level)
+def _setup_logger(log_file: str, level_name: str = "WARNING") -> None:
+    """Configura o logger para escrever em arquivo rotativo (5MB x 3 backups).
+
+    Mantido separado dos prints coloridos do terminal (que continuam existindo
+    para o operador interativo) — o logger existe para permitir integracao
+    com outras ferramentas via arquivo/pipe sem depender de parsear a saida
+    colorida do terminal.
+    """
+    logger.handlers.clear()
+    if not log_file:
+        return
+    try:
+        handler = RotatingFileHandler(log_file, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8")
+        handler.setFormatter(logging.Formatter(
+            "%(asctime)s %(levelname)s %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
+        ))
+        handler.addFilter(RedactionFilter())
+        level = getattr(logging, level_name.upper(), logging.WARNING)
+        handler.setLevel(level)
         logger.addHandler(handler)
-    else:
-        logger.addHandler(logging.NullHandler())
-    return True
+    except (OSError, PermissionError) as e:
+        print(f"[WARN] Nao foi possivel abrir log '{log_file}': {e}", file=sys.stderr)
 
 
 # ==================================================================

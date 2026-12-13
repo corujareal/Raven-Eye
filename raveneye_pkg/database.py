@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Persistência leve e cache local da RavenEye 7.0.0.
+"""Persistência leve e cache local da RavenEye 6.6.6.
 
 O módulo usa somente a biblioteca padrão. O banco é criado/migrado no startup
 e guarda apenas metadados/cache, nunca credenciais em claro.
@@ -10,7 +10,6 @@ import json
 import hashlib
 import logging
 import sqlite3
-from raveneye.database.local_storage import connect_private, prepare_sqlite_path
 import threading
 import time
 from pathlib import Path
@@ -99,7 +98,6 @@ CREATE INDEX IF NOT EXISTS idx_scan_expires
 """
 
 _CONN: sqlite3.Connection | None = None
-_CONN_PATH: Path | None = None
 _LOCK = threading.RLock()
 
 
@@ -114,49 +112,34 @@ def _db_path(config: dict[str, Any] | None = None) -> Path:
 
 def initialize(config: dict[str, Any] | None = None) -> Path:
     """Cria/verifica o banco e executa migrações idempotentes."""
-    global _CONN, _CONN_PATH
+    global _CONN
     path = _db_path(config)
+    path.parent.mkdir(parents=True, exist_ok=True)
     with _LOCK:
-        opening = _CONN is None
-        if opening:
-            checked = prepare_sqlite_path(path)
-            conn = connect_private(checked, timeout=10, check_same_thread=False)
-        else:
-            if path.absolute() != _CONN_PATH:
-                raise PermissionError("Feche o banco atual antes de selecionar outro caminho.")
-            prepare_sqlite_path(path, create=False)
-            conn = _CONN
-
-        try:
-            if opening:
-                conn.row_factory = sqlite3.Row
-            conn.executescript(_SCHEMA)
-            current = conn.execute(
-                "SELECT value FROM meta WHERE key='schema_version'"
-            ).fetchone()
-            if current is None:
-                conn.execute(
-                    "INSERT INTO meta(key,value) VALUES('schema_version',?)",
-                    (str(SCHEMA_VERSION),),
-                )
-            elif int(current["value"]) < SCHEMA_VERSION:
-                # Mantemos migrações incrementais aqui para futuras versões.
-                conn.execute(
-                    "UPDATE meta SET value=? WHERE key='schema_version'",
-                    (str(SCHEMA_VERSION),),
-                )
+        if _CONN is None:
+            _CONN = sqlite3.connect(str(path), timeout=10, check_same_thread=False)
+            _CONN.row_factory = sqlite3.Row
+        conn = _CONN
+        conn.executescript(_SCHEMA)
+        current = conn.execute(
+            "SELECT value FROM meta WHERE key='schema_version'"
+        ).fetchone()
+        if current is None:
             conn.execute(
-                "INSERT OR REPLACE INTO meta(key,value) VALUES('last_startup',?)",
-                (str(int(time.time())),),
+                "INSERT INTO meta(key,value) VALUES('schema_version',?)",
+                (str(SCHEMA_VERSION),),
             )
-            conn.commit()
-        except BaseException:
-            if opening:
-                conn.close()
-            raise
-        if opening:
-            _CONN = conn
-            _CONN_PATH = checked
+        elif int(current["value"]) < SCHEMA_VERSION:
+            # Mantemos migrações incrementais aqui para futuras versões.
+            conn.execute(
+                "UPDATE meta SET value=? WHERE key='schema_version'",
+                (str(SCHEMA_VERSION),),
+            )
+        conn.execute(
+            "INSERT OR REPLACE INTO meta(key,value) VALUES('last_startup',?)",
+            (str(int(time.time())),),
+        )
+        conn.commit()
     return path
 
 
@@ -169,18 +152,16 @@ def integrity_check() -> bool:
 
 
 def close() -> None:
-    global _CONN, _CONN_PATH
+    global _CONN
     with _LOCK:
         if _CONN is not None:
             _CONN.close()
             _CONN = None
-        _CONN_PATH = None
 
 
 def _require() -> sqlite3.Connection:
     if _CONN is None:
-        from raveneye_pkg import state
-        initialize(state.config)
+        initialize()
     assert _CONN is not None
     return _CONN
 

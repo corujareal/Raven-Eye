@@ -13,7 +13,7 @@ from __future__ import annotations
 import hashlib
 import sys
 
-from raveneye_pkg.terminal import Fore, Style, _print_art
+from raveneye_pkg.terminal import Fore, Style
 
 # ==================================================================
 # LOGO TANDAISEC
@@ -66,9 +66,8 @@ def verify_integrity() -> None:
 
 def ascii_tandaisec_logo() -> None:
     """Exibe o selo/logo oficial da TandaiSec."""
-    tagline = "       TΛNDΛI SΞC"
-    if _print_art(Fore.WHITE, TANDAISEC_LOGO, tagline.strip(), min_width=len(tagline)):
-        print(Fore.WHITE + tagline + Style.RESET_ALL)
+    print(Fore.WHITE + TANDAISEC_LOGO + Style.RESET_ALL)
+    print(Fore.WHITE + "       TΛNDΛI SΞC" + Style.RESET_ALL)
     print()
 
 
@@ -76,4 +75,4 @@ def show_credits() -> None:
     """Verifica integridade e exibe o logo + créditos completos."""
     verify_integrity()
     ascii_tandaisec_logo()
-    _print_art(Fore.WHITE, f"  {_CREDITS_TEXT}", _CREDITS_TEXT)
+    print(Fore.WHITE + f"  {_CREDITS_TEXT}" + Style.RESET_ALL)
