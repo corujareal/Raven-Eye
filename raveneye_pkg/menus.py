@@ -1895,7 +1895,7 @@ def menu_nuke() -> None:
         if root_mode and os.geteuid() != 0:
             print(Fore.RED + "[!] Esta opção usa recursos locais que exigem privilégios administrativos (detecção SYN/OS do Nmap)." + Style.RESET_ALL)
             print(Fore.YELLOW + "    Para o fluxo equivalente sem privilégios, escolha C4." + Style.RESET_ALL)
-            print(Fore.YELLOW + "    Se 'sudo raven' ainda não funciona, rode novamente: sh ~/.local/share/raveneye/installer/install.sh" + Style.RESET_ALL)
+            print(Fore.YELLOW + "    O launcher de compatibilidade 'sudo raven' executa como usuário comum. Reinstalar não concede privilégios." + Style.RESET_ALL)
             continue
 
         target = _get_target()
