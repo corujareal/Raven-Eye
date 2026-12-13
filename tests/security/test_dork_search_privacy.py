@@ -115,8 +115,8 @@ def test_dork_payloads_never_reach_supported_report_exports(tmp_path):
         if path.suffix == ".md":
             assert "![x]" not in text
     data = json.loads(paths["json"].read_text(encoding="utf-8"))
-    assert "google_dorks" not in data["findings"]
-    assert "dork" not in data["findings"]["google_dorks_results"]["interessantes"][0]
+    assert "google_dorks" not in data["data"]
+    assert "dork" not in data["data"]["google_dorks_results"]["interessantes"][0]
 
 
 def test_dork_export_drops_results_when_target_scope_is_missing(tmp_path):
@@ -129,7 +129,7 @@ def test_dork_export_drops_results_when_target_scope_is_missing(tmp_path):
     path = tmp_path / "report.json"
     save_report_json(report, str(path))
     data = json.loads(path.read_text(encoding="utf-8"))
-    assert data["findings"]["google_dorks_results"]["interessantes"] == []
+    assert data["data"]["google_dorks_results"]["interessantes"] == []
 
 
 def test_asset_api_statuses_and_compact_data_appear_in_text_report(tmp_path):

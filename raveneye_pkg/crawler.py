@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 """RavenCrawler: crawler multi-threaded com Playwright instalado no runtime,
-orquestra todos os scanners para produzir o relatorio final de um alvo."""
+coleta metadados para o relatório final."""
 
 
 import concurrent.futures
@@ -30,21 +30,16 @@ from raveneye.core.browser import launch_chromium_sync
 from raveneye.network.browser_proxy import SafeSocksProxy
 from raveneye.crawler.js_analysis import analyze_javascript, analyze_source_map
 from raveneye_pkg.scanners import (
-    get_tech, check_security_headers, check_ssl_cert, check_outdated_versions,
-    get_subdomains_crtsh, check_subdomain_takeover, get_whois, get_archive_snapshot,
-    get_shodan_info, get_exploitdb_search, get_nmap, check_email_security,
-    check_zone_transfer, vulnerability_scan, check_cors, check_open_redirect,
-    check_directory_listing, check_error_disclosure, probe_http_methods,
+    get_tech, get_subdomains_crtsh, get_whois, get_archive_snapshot,
+    get_shodan_info, get_nmap,
     google_dork_search, run_google_dorks_search, run_searxng_dorks_search,
-    scan_js_for_secrets,
-    check_web_cache_poisoning, check_http_request_smuggling, check_jwt_weaknesses,
     check_virustotal, path_guessing, fetch_robots_and_sitemap, get_wayback_urls,
     find_real_ip,
 )
 
 
 
-from raveneye_pkg.state import DNSPYTHON_AVAILABLE, PLAYWRIGHT_AVAILABLE
+from raveneye_pkg.state import PLAYWRIGHT_AVAILABLE
 if PLAYWRIGHT_AVAILABLE:
     from playwright.sync_api import sync_playwright
 
@@ -59,19 +54,14 @@ class RavenCrawler:
         self, start_url: str, max_pages: int, max_depth: int, delay: float,
         use_payload: bool = False, use_google: bool = False, use_wayback: bool = False,
         include_shodan: bool = False, include_whois: bool = False,
-        include_archive: bool = False, include_exploitdb: bool = False,
+        include_archive: bool = False,
         include_nmap: bool = False, include_bruteforce: bool = False,
-        include_cache_poisoning: bool = False, include_smuggling: bool = False,
-        include_jwt: bool = False, include_virustotal: bool = False,
-        include_vuln_scanner: bool = False,
-        scanner_authorized: bool = False,
+        include_virustotal: bool = False,
         shodan_key: str | None = None, bf_attempts: int = 500,
         root_mode: bool = False, large_bf: bool = False,
         scope_domains: list[str] | None = None,
         scope_excludes: set[str] | list[str] | None = None,
     ) -> None:
-        if include_vuln_scanner and not scanner_authorized:
-            raise PermissionError("RavenVulnScanner exige autorização explícita antes de iniciar.")
         self.start_url = start_url
         self.max_pages = max_pages
         self.max_depth = max_depth
@@ -82,14 +72,9 @@ class RavenCrawler:
         self.include_shodan = include_shodan
         self.include_whois = include_whois
         self.include_archive = include_archive
-        self.include_exploitdb = include_exploitdb
         self.include_nmap = include_nmap
         self.include_bruteforce = include_bruteforce
-        self.include_cache_poisoning = include_cache_poisoning
-        self.include_smuggling = include_smuggling
-        self.include_jwt = include_jwt
         self.include_virustotal = include_virustotal
-        self.include_vuln_scanner = include_vuln_scanner
         self.shodan_key = shodan_key
         self.bf_attempts = bf_attempts
         self.root_mode = root_mode
@@ -749,11 +734,9 @@ class RavenCrawler:
         vprint(1, "[*] Consultando crt.sh...")
         subdomains = get_subdomains_crtsh(domain)
         result["subdomains"] = subdomains
-        if subdomains:
-            result["subdomain_takeover"] = check_subdomain_takeover(subdomains)
 
         # Descoberta de IP real por tras de CDN/WAF (Cloudflare) — passiva,
-        # via DNS de subdominios ja conhecidos + registro SPF. Se achar
+        # via DNS de subdominios ja conhecidos. Se achar
         # candidato, faz um PING ADICIONAL direto nele: pingar so o dominio
         # quando ha CDN na frente so mede a latencia ate o proxy do
         # Cloudflare, nao diz nada sobre o servidor de origem de verdade.
@@ -772,18 +755,6 @@ class RavenCrawler:
 
         print(Fore.CYAN + "\n[*] Coletando informacoes do alvo..." + Style.RESET_ALL)
         result["tech"] = get_tech(self.start_url)
-        result["security_headers"] = check_security_headers(self.start_url)
-        result["ssl"] = check_ssl_cert(domain)
-
-        # BUG FIX: check_outdated_versions existia mas nunca era chamada em lugar nenhum
-        try:
-            r_hdr = state._SESSION.get(self.start_url, headers=get_random_headers(), timeout=10,
-                                  allow_redirects=True, proxies=get_proxies())
-            result["outdated_versions"] = check_outdated_versions(r_hdr.headers)
-        except Exception as e:
-            vprint(2, f"[WARN] outdated_versions check: {e}")
-            result["outdated_versions"] = []
-
         if self.include_whois:
             vprint(1, "[*] Consultando WHOIS...")
             result["whois"] = get_whois(domain)
@@ -793,9 +764,6 @@ class RavenCrawler:
         if self.include_shodan and ip != "Unknown":
             vprint(1, "[*] Consultando Shodan...")
             result["shodan"] = get_shodan_info(ip, self.shodan_key or "")
-        if self.include_exploitdb:
-            vprint(1, "[*] Consultando exploits...")
-            result["exploitdb"] = get_exploitdb_search(domain)
 
         # NMAP — BUG FIX: sempre registra resultado no report
         if self.include_nmap:
@@ -804,24 +772,11 @@ class RavenCrawler:
                 result["nmap"] = get_nmap(ip, root_mode=self.root_mode)
             else:
                 result["nmap"] = {
-                    "portas": [], "vulns": [], "os": "", "raw": "",
+                    "portas": [], "os": "", "raw": "",
                     "status": "ERRO", "erro": f"IP nao resolvido para {domain}"
                 }
 
-        if DNSPYTHON_AVAILABLE:
-            vprint(1, "[*] Verificando SPF/DMARC/DKIM...")
-            result["email_security"] = check_email_security(domain)
-            result["zone_transfer"] = check_zone_transfer(domain)
-
         all_urls_list = list(crawl_res["all_urls"])
-        endpoints_list = crawl_res["endpoints"]
-
-        result["vulnerabilities"] = vulnerability_scan(all_urls_list, domain)
-        result["cors"] = check_cors(all_urls_list)
-        result["open_redirect"] = check_open_redirect(all_urls_list)
-        result["directory_listing"] = check_directory_listing(all_urls_list[:50])
-        result["error_disclosure"] = check_error_disclosure(all_urls_list[:30])
-        result["http_methods"] = probe_http_methods(all_urls_list)
         result["parameters"] = extract_parameters(all_urls_list)
         result["google_dorks"] = google_dork_search(domain)
 
@@ -848,52 +803,11 @@ class RavenCrawler:
                     "interessantes": [], "erros": ["Google CSE não configurado"],
                 }
 
-        if self.include_cache_poisoning:
-            vprint(1, "[*] Testando Web Cache Poisoning...")
-            result["cache_poisoning"] = check_web_cache_poisoning(all_urls_list)
-        if self.include_smuggling:
-            vprint(1, "[*] Testando HTTP Request Smuggling (heuristico)...")
-            result["http_smuggling"] = check_http_request_smuggling(self.start_url)
-        if self.include_jwt:
-            vprint(1, "[*] Verificando fraquezas em JWT...")
-            result["jwt_weaknesses"] = check_jwt_weaknesses(self.start_url)
         if self.include_virustotal:
             vprint(1, "[*] Consultando VirusTotal...")
             from raveneye_pkg.config_io import get_api_key
             vt_key = get_api_key("virustotal")
             result["virustotal"] = check_virustotal(self.start_url, vt_key)
-
-        if crawl_res.get("js_urls"):
-            vprint(1, f"[*] Escaneando {len(crawl_res['js_urls'])} arquivos JS...")
-            result["secrets_js"] = scan_js_for_secrets(crawl_res["js_urls"])
-
-        if self.include_vuln_scanner:
-            try:
-                from raveneye_pkg.vuln_scanner import RavenVulnScanner
-                vprint(1, f"[*] RavenVulnScanner ({'com root' if self.root_mode else 'solo'})...")
-                scanner = RavenVulnScanner(
-                    target=self.start_url,
-                    root_mode=self.root_mode,
-                    urls=all_urls_list,
-                    max_workers=state.config.get("scanner_max_workers", 6),
-                    rate_limit=state.config.get("scanner_rate_limit", 8.0),
-                    active=True,
-                )
-                result["vulnerability_scan"] = scanner.run()
-                if self.root_mode and ip != "Unknown":
-                    try:
-                        result["vulnerability_scan"]["nmap_enrichment"] = get_nmap(ip, root_mode=True)
-                    except Exception as exc:
-                        vprint(2, f"[WARN] scanner Nmap root: {exc}")
-            except Exception as exc:
-                vprint(2, f"[WARN] RavenVulnScanner: {exc}")
-                result["vulnerability_scan"] = {
-                    "scanner": "RavenVulnScanner",
-                    "mode": "root" if self.root_mode else "solo",
-                    "findings": [],
-                    "summary": {},
-                    "error": str(exc),
-                }
 
         result["elapsed"] = time.time() - start_time
         return result

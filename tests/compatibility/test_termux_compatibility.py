@@ -29,7 +29,7 @@ def test_full_runtime_dependencies_and_playwright_browsers_are_installed():
     runtime = text.lower()
     pyproject = Path("pyproject.toml").read_text().lower()
     for name in (
-        "pydantic", "pyyaml", "sqlalchemy", "lxml", "pillow", "reportlab",
+        "pydantic", "pyyaml", "lxml", "pillow", "reportlab",
         "playwright", "asyncssh", "aioftp", "aiosmtplib", "motor", "asyncpg",
         "aiomysql", "smbprotocol", "uvloop", "shodan",
     ):

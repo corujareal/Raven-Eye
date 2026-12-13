@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-"""Todas as funcoes de deteccao/recon: tecnologia, headers de seguranca,
-CORS, redirects, cache poisoning, HTTP smuggling, JWT, secrets em JS,
-subdominios/DNS, Nmap, Google Dorks (local + Custom Search API), WHOIS,
-Wayback, ExploitDB, Shodan e VirusTotal."""
+"""Consultas de metadados de rede e serviços externos."""
 
 
 import base64
@@ -14,12 +11,11 @@ import ipaddress
 import json
 import os
 import re
-import html
 import secrets
+import html
 import xml.etree.ElementTree as ET
 import shutil
 import socket
-import ssl
 import subprocess
 import threading
 import time
@@ -37,16 +33,13 @@ from raveneye_pkg.network import (
     request_url, resolve_host,
 )
 from raveneye_pkg.constants import (
-    TAKEOVER_FINGERPRINTS, SECRET_PATTERNS, SECURITY_HEADERS,
-    OUTDATED_VERSIONS, REDIRECT_PARAMS, ERROR_PATTERNS,
-    SUBDOMAIN_WORDLIST, _JWT_COMMON_SECRETS, _DORK_INTERESTING_KEYWORDS,
+    SUBDOMAIN_WORDLIST, _DORK_INTERESTING_KEYWORDS,
     CLOUDFLARE_IPV4_RANGES, CLOUDFLARE_IPV6_RANGES,
 )
 
 
 from raveneye_pkg.state import (
     SHODAN_AVAILABLE, WHOIS_AVAILABLE, DNSPYTHON_AVAILABLE,
-    JSBEAUTIFIER_AVAILABLE, PYJWT_AVAILABLE,
 )
 if SHODAN_AVAILABLE:
     import shodan
@@ -54,12 +47,6 @@ if WHOIS_AVAILABLE:
     import whois
 if DNSPYTHON_AVAILABLE:
     import dns.resolver
-    import dns.zone
-    import dns.query
-if JSBEAUTIFIER_AVAILABLE:
-    import jsbeautifier
-if PYJWT_AVAILABLE:
-    import jwt as _pyjwt
 
 
 def _safe_log_url(url: str) -> str:
@@ -145,61 +132,6 @@ def get_wayback_urls(domain: str, limit: int = 500, from_year: int = 2020) -> li
 
 
 # ==================================================================
-# FUNÇÕES — ExploitDB / NVD
-# ==================================================================
-def get_exploitdb_search(query: str) -> list[dict]:
-    """Busca exploits via searchsploit ou NVD API."""
-    if shutil.which("searchsploit"):
-        try:
-            result = subprocess.run(
-                ["searchsploit", "--json", query],
-                capture_output=True, text=True, timeout=15
-            )
-            if result.returncode == 0:
-                data = json.loads(result.stdout)
-                exploits = data.get("RESULTS_EXPLOIT", [])
-                return [
-                    {"id": e.get("EDB-ID", "N/A"), "titulo": e.get("Title", "N/A"),
-                     "data": e.get("Date", "N/A"), "tipo": e.get("Type", "N/A"),
-                     "url": f"https://www.exploit-db.com/exploits/{e.get('EDB-ID')}"}
-                    for e in exploits[:10]
-                ]
-        except Exception as e:
-            vprint(2, f"[WARN] searchsploit: {e}")
-    try:
-        r = state._SESSION.get(
-            f"https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch={query}&resultsPerPage=10",
-            timeout=20, headers=get_random_headers(), proxies=get_proxies()
-        )
-        if r.status_code == 200:
-            data = r.json()
-            vulns = data.get("vulnerabilities", [])
-            results = []
-            for v in vulns[:10]:
-                cve = v.get("cve", {})
-                cve_id = cve.get("id", "N/A")
-                desc = cve.get("descriptions", [{}])[0].get("value", "N/A")[:100]
-                score = "N/A"
-                try:
-                    score = str(cve["metrics"]["cvssMetricV31"][0]["cvssData"]["baseScore"])
-                except Exception:
-                    pass
-                results.append({
-                    "id": cve_id, "titulo": desc, "data": cve.get("published", "N/A"),
-                    "tipo": f"CVSS: {score}",
-                    "url": f"https://nvd.nist.gov/vuln/detail/{cve_id}"
-                })
-            return results
-    except Exception as e:
-        vprint(2, f"[WARN] get_exploitdb_search NVD: {e}")
-    return [{
-        "id": "N/A", "titulo": "Busca automatica indisponivel — pesquise manualmente",
-        "data": "N/A", "tipo": "ERRO",
-        "url": f"https://www.exploit-db.com/search?q={query}",
-    }]
-
-
-# ==================================================================
 # FUNÇÕES — Shodan
 # ==================================================================
 def get_shodan_info(ip: str, api_key: str) -> dict:
@@ -209,18 +141,12 @@ def get_shodan_info(ip: str, api_key: str) -> dict:
     try:
         api = shodan.Shodan(api_key)
         host = api.host(ip)
-        vulns = (
-            list(host.get("vulns", {}).keys())
-            if isinstance(host.get("vulns"), dict)
-            else host.get("vulns", [])
-        )
         return {
             "ip": host["ip_str"],
             "org": host.get("org", "N/A"),
             "os": host.get("os", "N/A"),
             "hostnames": host.get("hostnames", []),
             "portas": sorted(host.get("ports", [])),
-            "vulns": vulns[:20],
             "erro": "",
         }
     except Exception as e:
@@ -256,7 +182,6 @@ def _parse_nmap_xml(xml_text: str) -> dict | None:
         return None
 
     services: list[str] = []
-    cves: set[str] = set()
     os_info = ""
 
     for host in root.findall("host"):
@@ -279,14 +204,6 @@ def _parse_nmap_xml(xml_text: str) -> dict | None:
                 services.append(svc)
                 print(Fore.WHITE + f"      {svc}" + Style.RESET_ALL)
 
-                for script in port.findall("script"):
-                    output = script.get("output", "")
-                    cves.update(re.findall(r"(?i)(CVE-\d{4}-\d+)", output))
-
-        for script in host.findall("hostscript/script"):
-            output = script.get("output", "")
-            cves.update(re.findall(r"(?i)(CVE-\d{4}-\d+)", output))
-
         os_el = host.find("os")
         if os_el is not None:
             osmatch = os_el.find("osmatch")
@@ -295,7 +212,6 @@ def _parse_nmap_xml(xml_text: str) -> dict | None:
 
     return {
         "portas": services,
-        "vulns": sorted(cves)[:20],
         "os": os_info,
     }
 
@@ -309,24 +225,24 @@ def get_nmap(target_ip: str, root_mode: bool = False) -> dict:
     """
     nmap_cmd = _find_nmap()
     if not nmap_cmd:
-        return {"portas": [], "vulns": [], "os": "", "erro": "Nmap nao encontrado no sistema",
+        return {"portas": [], "os": "", "erro": "Nmap nao encontrado no sistema",
                 "raw": "", "status": "ERRO"}
     if not _is_valid_host(target_ip):
-        return {"portas": [], "vulns": [], "os": "", "erro": "IP/host invalido",
+        return {"portas": [], "os": "", "erro": "IP/host invalido",
                 "raw": "", "status": "ERRO"}
     if root_mode and os.geteuid() != 0:
-        return {"portas": [], "vulns": [], "os": "", "erro": "Modo root requer sudo",
+        return {"portas": [], "os": "", "erro": "Modo root requer sudo",
                 "raw": "", "status": "ERRO"}
     try:
         if root_mode:
             cmd = [
-                nmap_cmd, "-sS", "-O", "-A", "-p-", "-T4", "--open",
+                nmap_cmd, "-sS", "-O", "-p-", "-T4", "--open",
                 "--min-rate", "500", "--host-timeout", "70s", "-D", "RND:5",
                 "-oX", "-", target_ip
             ]
         else:
             cmd = [
-                nmap_cmd, "-sT", "-sV", "-sC", "-T4", "--open",
+                nmap_cmd, "-sT", "-sV", "-T4", "--open",
                 "--min-rate", "300", "--host-timeout", "45s", "-D", "RND:5",
                 "-oX", "-", target_ip
             ]
@@ -337,12 +253,12 @@ def get_nmap(target_ip: str, root_mode: bool = False) -> dict:
         except subprocess.TimeoutExpired:
             proc.kill()
             stdout, stderr = proc.communicate()
-            return {"portas": [], "vulns": [], "os": "", "erro": "Timeout no Nmap",
+            return {"portas": [], "os": "", "erro": "Timeout no Nmap",
                     "raw": stdout or "", "status": "TIMEOUT"}
 
         # Aceita output mesmo com returncode != 0 (nmap pode retornar 1 em alguns casos normais)
         if proc.returncode != 0 and not stdout.strip():
-            return {"portas": [], "vulns": [], "os": "", "erro": f"Erro Nmap: {stderr.strip()[:200]}",
+            return {"portas": [], "os": "", "erro": f"Erro Nmap: {stderr.strip()[:200]}",
                     "raw": stderr, "status": "ERRO"}
 
         output = stdout
@@ -359,27 +275,23 @@ def get_nmap(target_ip: str, root_mode: bool = False) -> dict:
                         svc += f" ({m.group(3).strip()})"
                     services.append(svc)
                     print(Fore.WHITE + f"      {svc}" + Style.RESET_ALL)
-            cves = list(set(re.findall(r"\|_?([Cc][Vv][Ee]-\d{4}-\d+)", output)))
             os_info = ""
             if root_mode:
                 os_m = re.search(r"OS details: (.+)", output)
                 if os_m:
                     os_info = os_m.group(1)
-            parsed = {"portas": services, "vulns": cves[:20], "os": os_info}
+            parsed = {"portas": services, "os": os_info}
 
-        print(Fore.GREEN + f"  [+] Nmap concluido. {len(parsed['portas'])} portas abertas, "
-                            f"{len(parsed['vulns'])} CVEs." + Style.RESET_ALL)
+        print(Fore.GREEN + f"  [+] Nmap concluído. {len(parsed['portas'])} portas abertas." + Style.RESET_ALL)
         return {
             "portas": parsed["portas"],
-            "vulns": parsed["vulns"],
             "os": parsed["os"],
-            "raw": output[:5000],   # raw para debug no log
             "status": "OK",
             "erro": ""
         }
     except Exception as e:
         vprint(2, f"[WARN] get_nmap: {e}")
-        return {"portas": [], "vulns": [], "os": "", "erro": str(e),
+        return {"portas": [], "os": "", "erro": str(e),
                 "raw": "", "status": "ERRO"}
 
 
@@ -1155,75 +1067,6 @@ def brute_subdomains(
     return found
 
 
-def check_zone_transfer(domain: str) -> dict:
-    """Tenta AXFR em todos os nameservers."""
-    if not DNSPYTHON_AVAILABLE:
-        return {"error": "dnspython nao instalado (pip install dnspython)"}
-    try:
-        results: dict = {}
-        for ns in dns.resolver.resolve(domain, "NS"):
-            ns_host = str(ns.target).rstrip(".")
-            try:
-                zone = dns.zone.from_xfr(dns.query.xfr(ns_host, domain, timeout=10))
-                results[ns_host] = {
-                    "status": "VULNERAVEL — AXFR permitido",
-                    "records": len(zone.keys()),
-                    "severity": "CRITICO",
-                }
-            except Exception:
-                results[ns_host] = {"status": "seguro"}
-        return results
-    except Exception as e:
-        vprint(2, f"[WARN] check_zone_transfer: {e}")
-        return {"error": str(e)}
-
-
-def check_email_security(domain: str) -> dict:
-    """Verifica SPF, DMARC e DKIM do domínio."""
-    if not DNSPYTHON_AVAILABLE:
-        return {"error": "dnspython nao instalado"}
-    results: dict = {"spf": None, "dmarc": None, "dkim_selector": None, "findings": []}
-    try:
-        try:
-            for r in dns.resolver.resolve(domain, "TXT"):
-                txt = str(r)
-                if "v=spf1" in txt:
-                    results["spf"] = txt
-                    if "~all" in txt:
-                        results["findings"].append({"issue": "SPF usa ~all (softfail)", "severity": "BAIXO"})
-                    break
-            # BUG FIX: TXT existe mas nenhum registro e SPF -> tambem conta como ausente
-            if not results["spf"]:
-                results["findings"].append({"issue": "SPF ausente — vulneravel a email spoofing", "severity": "MEDIO"})
-        except Exception:
-            results["findings"].append({"issue": "SPF ausente — vulneravel a email spoofing", "severity": "MEDIO"})
-        try:
-            for r in dns.resolver.resolve(f"_dmarc.{domain}", "TXT"):
-                txt = str(r)
-                if "v=DMARC1" in txt:
-                    results["dmarc"] = txt
-                    if "p=none" in txt:
-                        results["findings"].append({"issue": "DMARC com p=none (sem enforcement)", "severity": "MEDIO"})
-                    break
-            # BUG FIX: TXT existe em _dmarc mas nenhum registro e DMARC -> tambem conta como ausente
-            if not results["dmarc"]:
-                results["findings"].append({"issue": "DMARC ausente — sem protecao contra spoofing", "severity": "MEDIO"})
-        except Exception:
-            results["findings"].append({"issue": "DMARC ausente — sem protecao contra spoofing", "severity": "MEDIO"})
-        for sel in ["default", "google", "mail", "dkim", "k1", "s1", "s2", "selector1", "selector2"]:
-            try:
-                dns.resolver.resolve(f"{sel}._domainkey.{domain}", "TXT")
-                results["dkim_selector"] = sel
-                break
-            except Exception:
-                continue
-        if not results["dkim_selector"]:
-            results["findings"].append({"issue": "Nenhum seletor DKIM encontrado", "severity": "INFO"})
-    except Exception as e:
-        vprint(2, f"[WARN] check_email_security: {e}")
-    return results
-
-
 # ==================================================================
 # FUNÇÕES — Descoberta de IP real por tras de CDN/WAF
 # ==================================================================
@@ -1275,8 +1118,6 @@ def find_real_ip(domain: str, subdomains: list[str] | None = None) -> dict:
          subdominio esquecido (mail, dev, staging antigo, cpanel, ftp...)
          frequentemente NAO passa pelo proxy do CDN e aponta direto pro
          servidor de origem.
-      3. Extrai IPs declarados no registro SPF (mecanismo ip4:/ip6:) — o
-         servidor de email quase nunca fica atras do proxy HTTP do CDN.
 
     Isso e reconhecimento passivo (so consultas DNS/HTTP normais), nao um
     ataque — nao tenta conectar nem validar o IP candidato contra o site,
@@ -1308,224 +1149,7 @@ def find_real_ip(domain: str, subdomains: list[str] | None = None) -> dict:
                 "motivo": "subdominio nao esta atras do Cloudflare (possivel origem real)",
             })
 
-    try:
-        email_sec = check_email_security(domain)
-        spf = email_sec.get("spf") or ""
-        for m in re.findall(r"ip4:(\d{1,3}(?:\.\d{1,3}){3}(?:/\d+)?)", spf):
-            result["candidatos"].append({
-                "subdominio": f"(SPF de {domain})", "ip": m,
-                "motivo": "declarado no registro SPF — servidor de email raramente fica atras do CDN",
-            })
-        for m in re.findall(r"ip6:([0-9a-fA-F:]+(?:/\d+)?)", spf):
-            result["candidatos"].append({
-                "subdominio": f"(SPF de {domain})", "ip": m,
-                "motivo": "declarado no registro SPF (IPv6)",
-            })
-    except Exception as e:
-        vprint(2, f"[WARN] find_real_ip SPF: {e}")
-
     return result
-
-
-# ==================================================================
-# FUNÇÕES — Subdomain Takeover
-# ==================================================================
-def check_subdomain_takeover(subdomains: list[str]) -> list[dict]:
-    """Verifica fingerprints de takeover em cada subdomínio."""
-    findings: list[dict] = []
-    for sub in subdomains:
-        for scheme in ("https", "http"):
-            try:
-                r = state._SESSION.get(
-                    f"{scheme}://{sub}", timeout=10,
-                    headers=get_random_headers(), allow_redirects=True,
-                    proxies=get_proxies()
-                )
-                for service, fp in TAKEOVER_FINGERPRINTS.items():
-                    if fp.lower() in r.text.lower():
-                        findings.append({
-                            "subdomain": sub, "service": service,
-                            "status": "VULNERAVEL", "severity": "ALTO"
-                        })
-                        break
-                break
-            except Exception as e:
-                vprint(2, f"[WARN] takeover {sub}: {e}")
-    return findings
-
-
-# ==================================================================
-# FUNÇÕES — Secrets em JavaScript
-# ==================================================================
-def _shannon_entropy(s: str) -> float:
-    """Calcula a entropia de Shannon (bits por caractere) de uma string.
-    Segredos de verdade (chaves, tokens) tendem a ter entropia alta (valores
-    quase aleatorios); placeholders e texto comum ('changeme', 'sua_senha')
-    tem entropia baixa. Usado para filtrar falso positivo nos patterns
-    genericos de secret."""
-    if not s:
-        return 0.0
-    from collections import Counter
-    import math
-    counts = Counter(s)
-    length = len(s)
-    return -sum((c / length) * math.log2(c / length) for c in counts.values())
-
-
-_PLACEHOLDER_MARKERS = (
-    "xxx", "example", "changeme", "change_me", "your_", "your-", "placeholder",
-    "dummy", "sample", "todo", "fixme", "insert", "replace", "enter_", "enter-",
-    "senha_aqui", "sua_senha", "sua-senha", "test123", "123456", "password123",
-    "secret_here", "api_key_here", "apikey_here", "0000000000", "1111111111",
-    "abcdefgh", "qwerty", "asdfgh", "null", "undefined", "none", "n/a",
-)
-
-
-def _looks_like_placeholder(value: str) -> bool:
-    """Verifica se um valor capturado parece placeholder/exemplo em vez de
-    segredo real — reduz falso positivo dos patterns genericos."""
-    low = value.lower()
-    if any(marker in low for marker in _PLACEHOLDER_MARKERS):
-        return True
-    if len(set(low)) <= 2:  # ex: "aaaaaaaa" ou "ababababab"
-        return True
-    return False
-
-
-def scan_js_for_secrets(js_urls: list[str]) -> list[dict]:
-    """Escaneia arquivos JS em busca de secrets e credenciais.
-
-    Se jsbeautifier estiver disponivel, desofusca/formata o JS minificado
-    antes de rodar os patterns — codigo minificado em uma linha as vezes
-    esconde secrets que regex multiline padrao perderia.
-
-    Os patterns genericos (que capturam qualquer 'api_key: "..."' ou
-    'password: "..."') passam por um filtro de entropia + placeholder antes
-    de virar achado — sem isso, texto de exemplo/config publica gera muito
-    falso positivo.
-    """
-    findings: list[dict] = []
-    extra_patterns = {
-        "JSON Secret Inline": r'["\'](?:api[_-]?key|secret|password|token|auth)["\']\s*:\s*["\']([A-Za-z0-9_\-]{16,})["\']',
-    }
-    generic_patterns = {"API Key generica", "Password hardcoded", "JSON Secret Inline"}
-    seen_overall: set[tuple[str, str]] = set()
-
-    for url in js_urls:
-        try:
-            r = state._SESSION.get(url, timeout=10, headers=get_random_headers(),
-                             proxies=get_proxies())
-            if r.status_code != 200:
-                continue
-            content = r.text
-            if JSBEAUTIFIER_AVAILABLE and len(content) < 500_000:
-                try:
-                    content = jsbeautifier.beautify(content)
-                except Exception:
-                    pass
-            for secret_type, pattern in {**SECRET_PATTERNS, **extra_patterns}.items():
-                matches = re.findall(pattern, content)
-                for match in matches[:5]:
-                    val = match if isinstance(match, str) else (match[-1] if match else "")
-                    if not val:
-                        continue
-                    if secret_type in generic_patterns:
-                        if _looks_like_placeholder(val) or _shannon_entropy(val) < 3.0:
-                            continue
-                    dedup_key = (secret_type, val)
-                    if dedup_key in seen_overall:
-                        continue
-                    seen_overall.add(dedup_key)
-                    findings.append({
-                        "url": url, "tipo": secret_type,
-                        "valor": val[:80] + "..." if len(val) > 80 else val,
-                        "severity": "ALTO"
-                    })
-        except Exception as e:
-            vprint(2, f"[WARN] scan_js_for_secrets {url}: {e}")
-    return findings
-
-
-# ==================================================================
-# FUNÇÕES — CORS
-# ==================================================================
-def check_cors(urls: list[str], limit: int = 30, requester=None) -> list[dict]:
-    """Detecta CORS misconfigurations."""
-    findings: list[dict] = []
-    tested_bases: set[str] = set()
-    get = requester or state._SESSION.get
-    for url in urls[:limit]:
-        try:
-            parsed = urlparse(url)
-            base = f"{parsed.scheme}://{parsed.netloc}"
-            if base in tested_bases:
-                continue
-            tested_bases.add(base)
-            for origin in ["https://evil.com", "null", f"https://evil.{parsed.netloc}"]:
-                try:
-                    r = get(
-                        url, timeout=10,
-                        headers={**get_random_headers(), "Origin": origin},
-                        proxies=get_proxies()
-                    )
-                    acao = r.headers.get("Access-Control-Allow-Origin", "")
-                    acac = r.headers.get("Access-Control-Allow-Credentials", "").lower()
-                    if acao in (origin, "*"):
-                        severity = "CRITICO" if (acac == "true" and acao != "*") else "MEDIO"
-                        findings.append({
-                            "url": url, "origin_testada": origin, "acao": acao,
-                            "credentials": acac, "severity": severity
-                        })
-                        break
-                except Exception as e:
-                    vprint(2, f"[WARN] check_cors {_safe_log_url(url)}: {type(e).__name__}")
-        except Exception as e:
-            vprint(2, f"[WARN] check_cors outer {_safe_log_url(url)}: {type(e).__name__}")
-    return findings
-
-
-# ==================================================================
-# FUNÇÕES — Security Headers
-# ==================================================================
-def check_security_headers(url: str, requester=None) -> list[dict]:
-    """Verifica presença de security headers no alvo."""
-    findings: list[dict] = []
-    try:
-        get = requester or state._SESSION.get
-        r = get(url, headers=get_random_headers(), timeout=10,
-                         allow_redirects=True, proxies=get_proxies())
-        for header, info in SECURITY_HEADERS.items():
-            if header not in r.headers:
-                findings.append({
-                    "header": header, "status": "AUSENTE",
-                    "severity": info["severity"], "desc": info["desc"]
-                })
-    except Exception as e:
-        vprint(2, f"[WARN] check_security_headers {_safe_log_url(url)}: {type(e).__name__}")
-    return findings
-
-
-# ==================================================================
-# FUNÇÕES — HTTP Methods
-# ==================================================================
-def probe_http_methods(urls: list[str], limit: int = 20) -> list[dict]:
-    """Sonda métodos HTTP perigosos habilitados."""
-    findings: list[dict] = []
-    for url in urls[:limit]:
-        try:
-            r = state._SESSION.options(
-                url, timeout=8, headers=get_random_headers(), proxies=get_proxies()
-            )
-            allow = r.headers.get("Allow", "")
-            dangerous = [m for m in ["PUT", "DELETE", "TRACE", "CONNECT"] if m in allow.upper()]
-            if dangerous:
-                findings.append({
-                    "url": url, "methods_allowed": allow,
-                    "dangerous": dangerous, "severity": "MEDIO"
-                })
-        except Exception as e:
-            vprint(2, f"[WARN] probe_http_methods {url}: {e}")
-    return findings
 
 
 # ==================================================================
@@ -1595,327 +1219,6 @@ def fetch_robots_and_sitemap(base_url: str, *, allowed_domains: set[str] | None 
             except Exception as e:
                 vprint(2, f"[WARN] fetch_robots_and_sitemap sitemap: {e}")
     return result
-
-
-# ==================================================================
-# FUNÇÕES — Open Redirect
-# ==================================================================
-def check_open_redirect(urls: list[str], requester=None) -> list[dict]:
-    """Testa redirecionamento para um canário fixo e não retém o valor bruto."""
-    findings: list[dict] = []
-    test_url = "https://evil.com/raveneye-openredirect"
-    get = requester or state._SESSION.get
-    for url in urls:
-        try:
-            parsed = urlparse(url)
-            if not parsed.query:
-                continue
-            params = parse_qsl(parsed.query, keep_blank_values=True)
-            for param in REDIRECT_PARAMS:
-                if any(key == param for key, _ in params):
-                    crafted_query = urlencode([
-                        (key, test_url if key == param else value)
-                        for key, value in params
-                    ])
-                    crafted = urlunsplit(
-                        (parsed.scheme, parsed.netloc, parsed.path, crafted_query, "")
-                    )
-                    try:
-                        r = get(
-                            crafted, timeout=8, allow_redirects=False,
-                            headers=get_random_headers(), proxies=get_proxies()
-                        )
-                        loc = r.headers.get("Location", "")
-                        try:
-                            location = urlsplit(urljoin(crafted, loc))
-                            verified = (
-                                location.scheme.lower() in {"http", "https"}
-                                and (location.hostname or "").lower() == "evil.com"
-                                and location.path == "/raveneye-openredirect"
-                            )
-                        except ValueError:
-                            verified = False
-                        if verified:
-                            findings.append({
-                                "url": url, "param": param,
-                                "payload": "<redacted>", "location": "<redacted>",
-                                "location_verified": True,
-                                "request_sha256": hashlib.sha256(
-                                    f"GET\n{crafted}".encode("utf-8", "replace")
-                                ).hexdigest(),
-                                "severity": "MEDIO"
-                            })
-                            break
-                    except Exception as e:
-                        vprint(2, f"[WARN] open_redirect req {_safe_log_url(url)}: {type(e).__name__}")
-        except Exception as e:
-            vprint(2, f"[WARN] check_open_redirect {_safe_log_url(url)}: {type(e).__name__}")
-    return findings
-
-
-# ==================================================================
-# FUNÇÕES — Directory Listing
-# ==================================================================
-def check_directory_listing(urls: list[str], requester=None) -> list[str]:
-    """Detecta directory listing habilitado."""
-    indicators = [
-        "Index of /", "Directory listing for", "Parent Directory",
-        "[PARENTDIR]", "<title>Index of", "Last modified</a>"
-    ]
-    findings: list[str] = []
-    get = requester or state._SESSION.get
-    for url in urls:
-        check_url = url if url.endswith("/") else url + "/"
-        try:
-            r = get(check_url, timeout=8, headers=get_random_headers(),
-                             proxies=get_proxies())
-            if r.status_code == 200 and any(i in r.text for i in indicators):
-                findings.append(check_url)
-        except Exception as e:
-            vprint(2, f"[WARN] check_directory_listing {_safe_log_url(url)}: {type(e).__name__}")
-    return findings
-
-
-# ==================================================================
-# FUNÇÕES — Error Disclosure
-# ==================================================================
-def check_error_disclosure(urls: list[str], requester=None) -> list[dict]:
-    """Detecta stack traces e mensagens de erro em respostas HTTP."""
-    findings: list[dict] = []
-    get = requester or state._SESSION.get
-    for url in urls:
-        try:
-            r = get(url, timeout=8, headers=get_random_headers(),
-                             proxies=get_proxies())
-            for error_type, pattern in ERROR_PATTERNS.items():
-                m = re.search(pattern, r.text)
-                if m:
-                    findings.append({
-                        "url": url, "tipo": error_type,
-                        "snippet": "assinatura de erro observada; conteúdo bruto omitido",
-                        "severity": "MEDIO"
-                    })
-                    break
-        except Exception as e:
-            vprint(2, f"[WARN] check_error_disclosure {_safe_log_url(url)}: {type(e).__name__}")
-    return findings
-
-
-# ==================================================================
-# FUNÇÕES — SSL/TLS
-# ==================================================================
-def check_ssl_cert(domain: str) -> dict:
-    """Verifica validade e informações do certificado SSL."""
-    result: dict = {
-        "valid": False, "expiry": None, "issuer": None,
-        "subject": None, "san": [], "findings": []
-    }
-    try:
-        ctx = ssl.create_default_context()
-        with ctx.wrap_socket(socket.socket(), server_hostname=domain) as s:
-            s.settimeout(10)
-            s.connect((domain, 443))
-            cert = s.getpeercert()
-            result["valid"] = True
-            result["subject"] = dict(x[0] for x in cert.get("subject", []))
-            result["issuer"] = dict(x[0] for x in cert.get("issuer", []))
-            san_list = [v for _, v in cert.get("subjectAltName", [])]
-            result["san"] = san_list
-            expiry = datetime.datetime.strptime(cert["notAfter"], "%b %d %H:%M:%S %Y %Z")
-            result["expiry"] = expiry.isoformat()
-            days_left = (expiry - datetime.datetime.utcnow()).days
-            if days_left < 0:
-                result["findings"].append({"issue": "Certificado EXPIRADO", "severity": "ALTO"})
-            elif days_left < 30:
-                result["findings"].append({"issue": f"Certificado expira em {days_left} dias", "severity": "MEDIO"})
-    except ssl.SSLCertVerificationError as e:
-        result["findings"].append({"issue": f"Certificado invalido: {e}", "severity": "ALTO"})
-    except Exception as e:
-        vprint(2, f"[WARN] check_ssl_cert {domain}: {e}")
-    return result
-
-
-# ==================================================================
-# FUNÇÕES — Outdated versions
-# ==================================================================
-def check_outdated_versions(headers: dict) -> list[dict]:
-    """Detecta versões desatualizadas de software nos headers HTTP."""
-    findings: list[dict] = []
-    all_headers = " ".join(str(v) for v in headers.values())
-    for pattern, info in OUTDATED_VERSIONS.items():
-        m = re.search(pattern, all_headers)
-        if m:
-            findings.append({
-                "software": info["name"],
-                "version_detected": m.group(1),
-                "safe_from": info["safe_from"],
-                "severity": "MEDIO",
-                "note": f"Verificar CVEs para {info['name']} {m.group(1)}"
-            })
-    return findings
-
-
-# ==================================================================
-# FUNÇÕES — Web Cache Poisoning
-# ==================================================================
-def check_web_cache_poisoning(urls: list[str], limit: int = 15) -> list[dict]:
-    """Testa reflexao de headers incomuns (candidatos a chave de cache) no corpo
-    da resposta — indicativo de possivel Web Cache Poisoning se a resposta
-    envenenada puder ser servida a outros usuarios via cache/CDN."""
-    findings: list[dict] = []
-    probes = [
-        ("X-Forwarded-Host", "raveneye-cachetest.invalid"),
-        ("X-Forwarded-Scheme", "raveneye-cachetest"),
-        ("X-Original-URL", "/raveneye-cachetest"),
-    ]
-    tested: set[str] = set()
-    for url in urls[:limit]:
-        base = f"{urlparse(url).scheme}://{urlparse(url).netloc}"
-        if base in tested:
-            continue
-        tested.add(base)
-        for header, marker in probes:
-            try:
-                r = state._SESSION.get(
-                    url, timeout=10, headers={**get_random_headers(), header: marker},
-                    proxies=get_proxies()
-                )
-                if marker in r.text:
-                    findings.append({
-                        "url": url, "header": header, "marker": marker,
-                        "severity": "ALTO",
-                        "note": f"Header {header} refletido no corpo — possivel cache poisoning "
-                                f"se esta resposta puder ser cacheada e servida a outros usuarios",
-                    })
-            except Exception as e:
-                vprint(2, f"[WARN] check_web_cache_poisoning {url}: {e}")
-    return findings
-
-
-# ==================================================================
-# FUNÇÕES — HTTP Request Smuggling (heuristico)
-# ==================================================================
-def check_http_request_smuggling(url: str, timeout: int = 8) -> list[dict]:
-    """Testa (heuristicamente) sinais de HTTP Request Smuggling (CL.TE / TE.CL).
-
-    Usa socket raw em vez de 'requests' porque bibliotecas HTTP de alto nivel
-    recalculam Content-Length automaticamente e nao permitem enviar combinacoes
-    conflitantes de framing. Deteccao heuristica por timing: se o backend fica
-    esperando bytes extras do corpo, a resposta atrasa de forma anormal.
-    Resultado NAO e confirmacao definitiva — recomenda-se validar manualmente.
-    """
-    findings: list[dict] = []
-    parsed = urlparse(url)
-    host = parsed.hostname
-    if parsed.scheme not in {"http", "https"} or not host:
-        return findings
-    validated_ip, safe = _resolve_safe_ip(url)
-    if not safe or not validated_ip:
-        return findings
-    port = parsed.port or (443 if parsed.scheme == "https" else 80)
-    path = parsed.path or "/"
-
-    probes = [
-        ("CL.TE", (
-            f"POST {path} HTTP/1.1\r\nHost: {host}\r\n"
-            "Content-Length: 6\r\nTransfer-Encoding: chunked\r\n"
-            "Connection: keep-alive\r\n\r\n0\r\n\r\nX"
-        )),
-        ("TE.CL", (
-            f"POST {path} HTTP/1.1\r\nHost: {host}\r\n"
-            "Content-Length: 4\r\nTransfer-Encoding: chunked\r\n"
-            "Connection: keep-alive\r\n\r\n5c\r\nGET /raveneye404 HTTP/1.1\r\nHost: x\r\n\r\n0\r\n\r\n"
-        )),
-    ]
-
-    for technique, payload in probes:
-        sock = None
-        try:
-            start = time.time()
-            raw = socket.create_connection((validated_ip, port), timeout=timeout)
-            if parsed.scheme == "https":
-                ctx = ssl.create_default_context()
-                sock = ctx.wrap_socket(raw, server_hostname=host)
-            else:
-                sock = raw
-            sock.settimeout(timeout)
-            sock.sendall(payload.encode())
-            try:
-                sock.recv(4096)
-            except socket.timeout:
-                pass
-            elapsed = time.time() - start
-            if elapsed >= timeout * 0.9:
-                findings.append({
-                    "url": url, "technique": technique, "severity": "ALTO",
-                    "note": f"Resposta atrasou ~{elapsed:.1f}s — possivel {technique} smuggling "
-                            f"(heuristico via timing, confirmar manualmente antes de reportar)",
-                })
-        except Exception as e:
-            vprint(2, f"[WARN] check_http_request_smuggling {technique}: {e}")
-        finally:
-            if sock:
-                with suppress(Exception):
-                    sock.close()
-    return findings
-
-
-def _extract_jwt_from_response(r: requests.Response) -> list[str]:
-    """Extrai possiveis tokens JWT de cookies e do header Authorization."""
-    tokens: list[str] = []
-    for cookie in r.cookies:
-        if cookie.value.count(".") == 2:
-            tokens.append(cookie.value)
-    auth = r.headers.get("Authorization", "")
-    if auth.startswith("Bearer ") and auth[7:].count(".") == 2:
-        tokens.append(auth[7:])
-    return tokens
-
-
-def check_jwt_weaknesses(url: str, requester=None) -> list[dict]:
-    """Verifica tokens JWT encontrados na resposta por fraquezas comuns:
-    'alg: none' aceito e secrets HMAC fracos/default (lista curta e conhecida,
-    equivalente ao que ferramentas como jwt_tool usam para checagem rapida
-    de misconfig — nao e um bruteforce de proposito geral). Requer PyJWT.
-    """
-    findings: list[dict] = []
-    if not PYJWT_AVAILABLE:
-        return findings
-    try:
-        get = requester or state._SESSION.get
-        r = get(url, timeout=10, headers=get_random_headers(), proxies=get_proxies(),
-                allow_redirects=False)
-    except Exception as e:
-        vprint(2, f"[WARN] check_jwt_weaknesses {_safe_log_url(url)}: {type(e).__name__}")
-        return findings
-
-    for token in _extract_jwt_from_response(r):
-        try:
-            pad = "=" * (-len(token.split(".")[0]) % 4)
-            header = json.loads(base64.urlsafe_b64decode(token.split(".")[0] + pad))
-        except Exception:
-            continue
-        alg = str(header.get("alg", ""))
-        if alg.lower() == "none":
-            findings.append({
-                "url": url, "issue": "alg: none aceito", "severity": "CRITICO",
-                "token_present": True,
-                "note": "Token pode ser forjado sem assinatura valida se o backend aceitar alg=none",
-            })
-            continue
-        if alg.upper().startswith("HS"):
-            for secret in _JWT_COMMON_SECRETS:
-                try:
-                    _pyjwt.decode(token, secret, algorithms=[alg])
-                    findings.append({
-                        "url": url, "issue": "Secret HMAC fraco/default", "severity": "ALTO",
-                        "token_present": True,
-                        "note": "Token correspondeu a um segredo HMAC comum conhecido; segredo omitido.",
-                    })
-                    break
-                except Exception:
-                    continue
-    return findings
 
 
 # ==================================================================
@@ -2018,26 +1321,3 @@ def check_virustotal_ip(ip: str, api_key: str) -> dict:
     except Exception as e:
         vprint(2, f"[WARN] check_virustotal_ip: {e}")
         return {"error": str(e)}
-
-
-# ==================================================================
-# FUNÇÕES — vulnerability scan
-# ==================================================================
-def vulnerability_scan(urls: list[str], domain: str) -> dict:
-    """Classifica URLs por categoria de vulnerabilidade."""
-    patterns: dict[str, list[str]] = {
-        "exposed_admin": [r"/admin", r"/administrator", r"/login", r"/wp-admin", r"/cpanel"],
-        "backup_files": [r"\.bak$", r"\.old$", r"\.sql$", r"\.dump$", r"backup", r"\.env$", r"\.git/"],
-        "debug_panels": [r"/debug", r"/test", r"/dev", r"/staging", r"/beta", r"/phpinfo"],
-        "sensitive_endpoints": [r"/api/v[0-9]", r"/graphql", r"/swagger", r"/config", r"/settings"],
-        "info_disclosure": [r"/server-status", r"/phpmyadmin", r"/mysql", r"/database", r"/logs?$"],
-    }
-    findings: dict[str, list[str]] = {k: [] for k in patterns}
-    for url in urls:
-        u = url.lower()
-        for cat, regexes in patterns.items():
-            for regex in regexes:
-                if re.search(regex, u):
-                    findings[cat].append(url)
-                    break
-    return {k: list(set(v)) for k, v in findings.items()}

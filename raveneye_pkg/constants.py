@@ -35,124 +35,6 @@ USER_AGENTS: list[str] = [
 
 
 # ==================================================================
-# CONSTANTES — Subdomain Takeover fingerprints
-# ==================================================================
-TAKEOVER_FINGERPRINTS: dict[str, str] = {
-    "GitHub Pages":   "There isn't a GitHub Pages site here",
-    "Heroku":         "No such app",
-    "Fastly":         "Fastly error: unknown domain",
-    "Shopify":        "Sorry, this shop is currently unavailable",
-    "Tumblr":         "There's nothing here",
-    "WordPress.com":  "Do you want to register",
-    "Ghost":          "The thing you were looking for is no longer here",
-    "Surge.sh":       "project not found",
-    "AWS S3":         "NoSuchBucket",
-    "Azure":          "404 Web Site not found",
-    "Pantheon":       "The gods are wise",
-    "Zendesk":        "Help Center Closed",
-    "Unbounce":       "The requested URL was not found",
-    "HubSpot":        "Domain not found",
-    "Bitbucket":      "Repository not found",
-    "Intercom":       "This page is reserved for artistic inspiration",
-    "Freshdesk":      "There is no helpdesk here",
-    "Fly.io":         "404 Not Found",
-    "Netlify":        "Not Found - Request ID",
-    "ReadTheDocs":    "unknown to Read the Docs",
-    "Tilda":          "Please renew your subscription",
-}
-
-
-# ==================================================================
-# CONSTANTES — Patterns de secrets em JavaScript
-# ==================================================================
-SECRET_PATTERNS: dict[str, str] = {
-    "AWS Access Key":      r"AKIA[0-9A-Z]{16}",
-    "Google API Key":      r"AIza[0-9A-Za-z\-_]{35}",
-    "GitHub Token":        r"ghp_[0-9a-zA-Z]{36}|github_pat_[0-9a-zA-Z_]{82}",
-    "JWT Token":           r"eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+",
-    "Slack Token":         r"xox[baprs]-[0-9A-Za-z\-]{10,48}",
-    "Firebase URL":        r"https://[a-z0-9\-]+\.firebaseio\.com",
-    "Stripe Live Key":     r"sk_live_[0-9a-zA-Z]{24}",
-    "Stripe Publishable":  r"pk_live_[0-9a-zA-Z]{24}",
-    "SendGrid Key":        r"SG\.[a-zA-Z0-9\-_]{22}\.[a-zA-Z0-9\-_]{43}",
-    "Mailgun Key":         r"key-[0-9a-zA-Z]{32}",
-    "API Key generica":    r"(?i)(api[_\-]?key|apikey|api[_\-]?secret)['\"\s:=]+['\"]([A-Za-z0-9_\-]{20,50})['\"]",
-    "Password hardcoded":  r"(?i)(password|passwd|pwd)['\"\s:=]+['\"]([^'\"]{8,50})['\"]",
-    "Internal URL":        r"https?://(staging|dev|internal|test|qa|uat|preprod)\.[a-z0-9\.\-]+",
-    "Bearer Token":        r"(?i)bearer\s+[A-Za-z0-9\-_\.]{20,}",
-    "RSA Private Key":     r"-----BEGIN (RSA |EC )?PRIVATE KEY-----",
-    "DB Connection":       r"(?i)(mongodb|mysql|postgresql|redis|mssql):\/\/[^\s\"'<>]+",
-    "Mapbox Token":        r"pk\.eyJ1[A-Za-z0-9\._\-]+",
-    "NPM Token":           r"npm_[A-Za-z0-9]{36}",
-    "OpenAI Key":          r"sk-[A-Za-z0-9]{48}",
-    "Anthropic Key":       r"sk-ant-[A-Za-z0-9\-_]{95}",
-    "GCP Service Account": r"\"type\"\s*:\s*\"service_account\"",
-}
-
-
-# ==================================================================
-# CONSTANTES — Security headers
-# ==================================================================
-SECURITY_HEADERS: dict[str, dict[str, str]] = {
-    "Strict-Transport-Security":    {"severity": "MEDIO",  "desc": "HSTS ausente — downgrade HTTP possivel"},
-    "Content-Security-Policy":      {"severity": "MEDIO",  "desc": "CSP ausente — XSS mais exploravel"},
-    "X-Frame-Options":              {"severity": "BAIXO",  "desc": "Clickjacking nao prevenido"},
-    "X-Content-Type-Options":       {"severity": "BAIXO",  "desc": "MIME sniffing nao prevenido"},
-    "Referrer-Policy":              {"severity": "INFO",   "desc": "Referrer Policy nao definida"},
-    "Permissions-Policy":           {"severity": "INFO",   "desc": "Permissions Policy nao definida"},
-    "Cross-Origin-Opener-Policy":   {"severity": "INFO",   "desc": "COOP nao definida"},
-    "Cross-Origin-Resource-Policy": {"severity": "INFO",   "desc": "CORP nao definida"},
-    "Cache-Control":                {"severity": "INFO",   "desc": "Cache-Control nao definido"},
-}
-
-
-# ==================================================================
-# CONSTANTES — Versões desatualizadas em headers
-# ==================================================================
-OUTDATED_VERSIONS: dict[str, dict[str, str]] = {
-    r"Apache/([12]\.\d+\.\d+)": {"name": "Apache", "safe_from": "2.4.50"},
-    r"nginx/(\d+\.\d+\.\d+)":   {"name": "nginx",  "safe_from": "1.24.0"},
-    r"PHP/(\d+\.\d+\.\d+)":     {"name": "PHP",    "safe_from": "8.1.0"},
-    r"OpenSSL/(\d+\.\d+\.\d+)": {"name": "OpenSSL","safe_from": "3.0.0"},
-    r"IIS/(\d+\.\d+)":          {"name": "IIS",    "safe_from": "10.0"},
-    r"Tomcat/(\d+\.\d+\.\d+)":  {"name": "Tomcat", "safe_from": "9.0.70"},
-}
-
-
-# ==================================================================
-# CONSTANTES — Parâmetros de Open Redirect
-# ==================================================================
-REDIRECT_PARAMS: list[str] = [
-    "url", "redirect", "redirect_url", "redirectUrl", "next", "return",
-    "returnUrl", "return_url", "goto", "dest", "destination", "forward",
-    "location", "target", "redir", "redirect_uri", "callback", "continue",
-    "out", "view", "go", "link", "to", "logoutUrl",
-]
-
-
-# ==================================================================
-# CONSTANTES — Padrões de error disclosure
-# ==================================================================
-ERROR_PATTERNS: dict[str, str] = {
-    "Python Traceback":  r"Traceback \(most recent call last\)",
-    "Java Stack Trace":  r"at [\w\$]+\.[\w\$]+\([\w\.]+:\d+\)",
-    "ASP.NET Exception": r"System\.Web\.Http|System\.Web\.Mvc|\.NET Framework",
-    "PHP Fatal Error":   r"Fatal error:.+in .+\.php on line \d+",
-    "PHP Warning":       r"<b>Warning</b>:.+on line <b>\d+</b>",
-    "Rails Error":       r"ActiveRecord::\w+Error|ActionController::\w+Error",
-    "Django Error":      r"django\.core\.exceptions|Django Version:",
-    "Oracle Error":      r"ORA-\d{5}:",
-    "MySQL Error":       r"You have an error in your SQL syntax|MySQL server version",
-    "MSSQL Error":       r"Microsoft OLE DB Provider for SQL Server",
-    "PostgreSQL Error":  r"pg_query\(\)|ERROR:  syntax error at or near",
-    "MongoDB Error":     r"MongoError:|MongoServerError:",
-    "PDO SQL Error":     r"SQLSTATE\[",
-    "Node.js Error":     r"Error: Cannot find module|UnhandledPromiseRejection",
-    "Spring Boot Error": r"org\.springframework\.|java\.lang\.\w+Exception",
-}
-
-
-# ==================================================================
 # CONSTANTES — Wordlist de nomes de parametros HTTP (descoberta de parametros)
 # Usada pelo teste de payload/parametros do crawler. Diferente da wordlist
 # de senhas (EXTRA_PASSWORDS) — aqui sao nomes de PARAMETRO reais, no estilo
@@ -359,6 +241,7 @@ EXTRA_PASSWORDS: list[str] = [
 # CONFIGURAÇÃO PADRÃO
 # ==================================================================
 DEFAULT_CONFIG: dict = {
+    "language": "pt",
     "max_pages": 100,
     "delay": 0.3,
     "max_depth": 5,
@@ -399,14 +282,6 @@ DEFAULT_CONFIG: dict = {
     "google_hacking_mode": "scan",
     "stealth_mode": False,
     "database_path": "data/raveneye.db",
-    "scan_cache_ttl": 3600,
-    "scanner_rate_limit": 8.0,
-    "scanner_max_workers": 6,
-    "scanner_max_response_bytes": 2000000,
-    "scanner_allow_proxy": False,
-    "scanner_enable_smuggling": False,
-    "scanner_online_cve_enrichment": False,
-    "cve_records_path": "",
     "multi_target_enabled": False,
     "max_targets": 50,
 }
@@ -437,14 +312,3 @@ _DORK_INTERESTING_KEYWORDS: dict[str, list[str]] = {
     "Credenciais/Secrets": ["password", "senha", "api_key", "secret", "token",
                              "access_key"],
 }
-
-
-# ==================================================================
-# FUNÇÕES — JWT Weaknesses
-# ==================================================================
-_JWT_COMMON_SECRETS: list[str] = [
-    "secret", "Secret123", "your-256-bit-secret", "jwt_secret", "jwtsecret",
-    "changeme", "supersecret", "mysecretkey", "secretkey", "123456",
-    "password", "admin", "key", "jwt", "token", "auth_secret",
-    "your-secret-key", "test", "development", "production", "qwerty",
-]

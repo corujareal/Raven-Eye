@@ -22,6 +22,8 @@ from urllib.parse import urlsplit
 from raveneye.network.domains import host_matches_rule
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
+from raveneye_pkg.i18n import LANGUAGE_NAMES, choose_language, normalize_language, translate
+from raveneye_pkg.database import initialize as initialize_database
 from raveneye_pkg.state import vprint, set_verbose, _setup_logger, _sleep
 from raveneye_pkg.constants import (
     CONFIG_FILE, EXTRA_PASSWORDS, TOOL_VERSION, USER_AGENTS,
@@ -29,7 +31,7 @@ from raveneye_pkg.constants import (
 from raveneye_pkg.config_io import save_config, get_api_key, get_google_cse_id, set_api_key, _safe_domain_filename, _sanitize_domain_input
 from raveneye_pkg.network import resolve_host, ping_host, normalize_url, is_safe_url, request_url
 from raveneye_pkg.ascii_art import (
-    ascii_anarchy, ascii_raven_eye_logo, ascii_spider_web, ascii_skull,
+    ascii_raven_eye_logo, ascii_spider_web, ascii_skull,
     ascii_bruteforce, ascii_eye_double_pupil, ascii_radiation, ascii_book,
     ascii_books_stack, ascii_main_hall,
 )
@@ -51,9 +53,8 @@ from raveneye.bruteforce import BruteForceEngine, CredentialAuditPolicy
 from raveneye.bruteforce.protocols.http import Adapter as HTTPLoginAdapter
 from raveneye_pkg.crawler import RavenCrawler
 from raveneye_pkg.reports import save_all_reports
-from raveneye_pkg.vuln_scanner import RavenVulnScanner
 
-from raveneye.scanner.evidence import sanitize_url
+from raveneye.core.urls import sanitize_url
 from raveneye.core.targets import normalize_targets
 
 
@@ -96,39 +97,6 @@ def _confirm_aggressive(target: str) -> bool:
         return confirmed
     except Exception:
         return False
-
-
-def _confirm_vulnerability_scanner(target: str) -> bool:
-    """Ask for scanner-specific consent immediately before a scanner run."""
-    display_target = sanitize_url(target)
-    if not display_target and re.fullmatch(r"[A-Za-z0-9._-]{1,253}", str(target).strip()):
-        display_target = str(target).strip()
-    display_target = display_target or "alvo informado"
-    print(Fore.RED + f"\n[!] O Scanner de Vulnerabilidades vai testar ativamente:\n    {display_target}" + Style.RESET_ALL)
-    print(Fore.YELLOW + "Confirme autorização explícita para executar o Scanner neste alvo." + Style.RESET_ALL)
-    try:
-        confirmed = input("Digite 'SIM' para autorizar o Scanner: ").strip() == "SIM"
-    except Exception:
-        return False
-
-    parsed = urlsplit(target)
-    host = parsed.hostname or target.split("/", 1)[0][:253]
-    try:
-        port = parsed.port
-    except ValueError:
-        port = None
-    default_port = 443 if parsed.scheme.lower() == "https" else 80
-    authority = f"[{host}]" if ":" in host else host
-    if port is not None and port != default_port:
-        authority = f"{authority}:{port}"
-    audit_target = f"{parsed.scheme.lower()}://{authority}" if parsed.scheme else authority
-    with suppress(Exception):
-        with open("raveneye_audit_log.txt", "a", encoding="utf-8") as log:
-            log.write(
-                f"{datetime.datetime.now().isoformat()} | modulo=RavenVulnScanner | "
-                f"alvo={audit_target} | autorizado={'SIM' if confirmed else 'NAO'}\n"
-            )
-    return confirmed
 
 
 # ==================================================================
@@ -227,13 +195,10 @@ def menu_google_hacking() -> None:
 def show_manual(context: str) -> None:
     """Exibe manual contextual interativo."""
     extra_manuals = {
-        "principal": (
-            "1 inicia os módulos; 2 abre Configurações; 3 mostra Créditos.\n"
-            "00 encerra após salvar as configurações.\n"
-        ),
+        "principal": _t("1 opens the modules; 2 opens Settings; 3 shows Credits.\n00 attempts to save settings and exits.\nCheck the final message to confirm whether settings were saved.\n"),
         "hall": (
             "1 Crawler; 2 Crawler ofensivo; 3 Bruteforce; 4 Nmap; 5 NUKE/C4;\n"
-            "6 Logs; 7 VirusTotal; 8 Google Hacking; 9 Scanner de Vulnerabilidades.\n"
+            "6 Logs; 7 VirusTotal; 8 Google Hacking.\n"
             "00 volta ao menu principal.\n"
         ),
         "google_hacking": (
@@ -243,7 +208,7 @@ def show_manual(context: str) -> None:
         ),
         "virustotal": (
             "1 consulta URL; 2 consulta domínio; 3 consulta endereço IP.\n"
-            "Configure a chave VirusTotal em Configurações, opção 17.\n"
+            "Configure a chave VirusTotal em Configurações, opção 31.\n"
             "99 abre este manual; 00 volta.\n"
         ),
         "nmap": (
@@ -251,52 +216,66 @@ def show_manual(context: str) -> None:
             "4 enumera caminhos; 5 enumera endpoints; 6 enumera parâmetros HTTP.\n"
             "99 abre este manual; 00 volta. Confirme autorização antes de cada operação ativa.\n"
         ),
-        "exports": (
-            "Selecione um relatório, escolha CSV, JSONL ou PDF e indique o destino.\n"
-            "A gravação exige confirmação explícita. 99 abre este manual; 00 volta.\n"
-        ),
+        "exports": _t("Select a report, choose CSV, JSONL or PDF, and enter the destination.\nWriting requires explicit confirmation. 99 opens this manual; 00 returns.\n"),
         "wordlists": (
             "Selecione uma lista verificada da categoria atual ou digite A para importar\n"
             "um arquivo UTF-8 local. O conteúdo das listas não é exibido.\n"
             "99 abre este manual; 00 cancela.\n"
         ),
-        "config": (
-            "1 máximo de páginas; 2 intervalo entre requisições; 3 agente do usuário;\n"
-            "4 profundidade; 5 limite de tentativas de autenticação; 6 limite do relatório;\n"
-            "7 verbosidade; 8 profundidade NUKE; 9 workers do crawler; 10 proxy;\n"
-            "11 ano inicial do Wayback; 12 modo Google Hacking; 13 arquivo de escopo;\n"
-            "14 renderização JS; 15 variação de cabeçalhos; 16 dorks personalizados;\n"
-            "17 provedor de busca automática; 18 arquivo de log; 19 nível do log;\n"
-            "20 limite DNS; 21 banco local; 22 taxa do scanner; 23 workers do scanner;\n"
-            "24 cache do scanner; 25 múltiplos alvos; 26 URL SearXNG;\n"
-            "27 tentativas por conta; 28 intervalo de autenticação;\n"
-            "29 captura dinâmica SPA/XHR; 30 wordlist padrão de subdomínios;\n"
-            "31 abre o submenu de chaves e IDs de API; 32 salva.\n"
-            "99 manual; 00 voltar.\n"
-        ),
-        "api_keys": (
-            "Configure as credenciais e identificadores usados pelas integrações.\n"
-            "Os valores secretos não são exibidos; apenas seu estado configurado.\n"
-            "9 salva; 99 abre este manual; 00 volta às configurações gerais.\n"
-        ),
-        "logs": (
-            "Digite o número do arquivo para abrir; export inicia o fluxo guiado;\n"
-            "delete <arquivo> move para a lixeira RavenEye após confirmação SIM;\n"
-            "watch <arquivo> acompanha o arquivo. No leitor: grep, head, tail, less,\n"
-            "clear, delete, watch e export. 99 manual; 00 volta.\n"
-        ),
+        "config": "\n".join((
+            "1 - " + _t("Maximum pages"),
+            "2 - " + _t("Request interval"),
+            "3 - " + "User-Agent",
+            "4 - " + _t("Crawler depth"),
+            "5 - " + _t("Authentication attempts"),
+            "6 - " + _t("TXT link limit"),
+            "7 - " + _t("Verbosity (0-3)"),
+            "8 - " + _t("NUKE depth"),
+            "9 - " + _t("Crawler workers"),
+            "10 - " + "Proxy",
+            "11 - " + _t("Wayback start year"),
+            "12 - " + "Google Hacking",
+            "13 - " + _t("Scope file"),
+            "14 - " + _t("JS rendering"),
+            "15 - " + _t("Variable headers"),
+            "16 - " + _t("Custom queries file"),
+            "17 - " + _t("Automatic search"),
+            "18 - " + _t("Log file"),
+            "19 - " + _t("Log level"),
+            "20 - " + _t("DNS limit"),
+            "21 - " + _t("Local database"),
+            "25 - " + _t("Multiple targets"),
+            "26 - " + _t("SearXNG Docker URL"),
+            "27 - " + _t("Attempts per account"),
+            "28 - " + _t("Authentication interval"),
+            "29 - " + _t("Dynamic SPA/XHR capture"),
+            "30 - " + _t("Subdomain wordlist"),
+            "31 - " + _t("Configure API keys and IDs"),
+            "32 - " + _t("Save settings"),
+            "33 - " + _t("Language"),
+            "99 - " + _t("Manual"),
+            "00 - " + _t("Back"),
+            "",
+            _t("Choose 33 to change the language. Use 32 to save the preference."),
+            _t("Some legacy screens and prompts may remain in Portuguese."),
+            "",
+        )),
+        "api_keys": _t("Keys are hidden on screen. Use 9 to save, 00 to return. Saved keys are encoded, not encrypted."),
+        "logs": _t("Enter the file number to open it; export starts the guided flow;\ndelete <file> moves it to the RavenEye trash after SIM confirmation;\nwatch <file> follows the file. In the viewer: grep, head, tail, less,\nclear, delete, watch and export. 99 opens the manual; 00 returns.\n"),
     }
     if context in extra_manuals:
         manual_titles = {
-            "principal": "MENU PRINCIPAL", "hall": "SALÃO PRINCIPAL",
+            "principal": _t("MAIN MENU"), "hall": "SALÃO PRINCIPAL",
             "google_hacking": "GOOGLE HACKING", "virustotal": "VIRUSTOTAL",
-            "nmap": "NMAP", "exports": "EXPORTAÇÃO", "wordlists": "WORDLISTS",
-            "config": "CONFIGURAÇÕES", "api_keys": "CHAVES DE API",
-            "logs": "LEITOR DE LOGS",
+            "nmap": "NMAP", "exports": _t("EXPORT"), "wordlists": "WORDLISTS",
+            "config": _t("SETTINGS"), "api_keys": _t("API KEYS"),
+            "logs": _t("LOG VIEWER"),
         }
-        print(Fore.CYAN + f"\n[ MANUAL - {manual_titles[context]} ]" + Style.RESET_ALL)
+        localized = context in {"principal", "exports", "logs", "api_keys", "config"}
+        heading = _t("Manual").upper() if localized else "MANUAL"
+        print(Fore.CYAN + f"\n[ {heading} - {manual_titles[context]} ]" + Style.RESET_ALL)
         print(extra_manuals[context])
-        input("\nPressione Enter para continuar...")
+        input("\n" + (_t("Press Enter to continue...") if localized else "Pressione Enter para continuar..."))
         return
 
     manuals: dict[str, dict | str] = {
@@ -320,7 +299,7 @@ def show_manual(context: str) -> None:
                   "um após o outro.",
         },
         "ofensivo": {
-            "1": "Crawler + Shodan + Nmap (vulnerabilidades) — Nmap leve com scripts de detecção.",
+            "1": "Crawler + Shodan + Nmap.",
             "2": "Crawler + Shodan + checagens HTTP de baixo impacto.",
             "3": "Crawler + Shodan + Nmap — varredura completa, -D RND:5 (requer privilégios administrativos).",
             "4": "Abre a auditoria HTTP governada, com confirmação, limite serial e wordlists classificadas.",
@@ -334,75 +313,17 @@ def show_manual(context: str) -> None:
             "6": "Sondagem de parâmetros — linha de base e marcador benigno, sem exploração.",
             "7": "Auditoria de login HTTP — lista combinada usuário:senha.",
         },
-        "vulnerability": {
-            "1": "Scanner com privilégios administrativos e enriquecimento CVE/CWE quando houver correspondência confiável.",
-            "2": "Scanner sem privilégios administrativos, com linha de base, evidências e pontuação de confiança.",
-        },
         "nuke": {
-            "1": "NUKE — comportamento original, requer privilégios administrativos; sem Scanner de Vulnerabilidades.",
-            "2": "C4 — comportamento original, sem privilégios administrativos; sem Scanner de Vulnerabilidades.",
-            "3": "NUKE + Scanner de Vulnerabilidades (requer privilégios administrativos).",
-            "4": "C4 + Scanner de Vulnerabilidades (sem privilégios administrativos).",
+            "1": "NUKE — requer privilégios administrativos.",
+            "2": "C4.",
         },
-        "config": (
-            "Opções de configuração:\n"
-            "  1 - Máximo de páginas do crawler\n"
-            "  2 - Intervalo entre requisições (segundos)\n"
-            "  3 - User-Agent\n"
-            "  4 - Profundidade do crawler\n"
-            "  5 - Tentativas globais de autenticação (máximo 100)\n"
-            "  6 - Limite de links TXT por categoria\n"
-            "  7 - Verbosidade (0 a 3; depuração redigida)\n"
-            "  8 - Chave Shodan; 9 - Profundidade NUKE; 10 - Workers do crawler\n"
-            " 11 - Proxy; 12 - Ano inicial do Wayback; 13 - Modo Google Hacking\n"
-            " 14 - Arquivo de escopo; 15 - Renderização JavaScript\n"
-            " 16 - Headers variados; 17 - Chave VirusTotal; 18 - Dorks personalizados\n"
-            " 19 - Chave Google CSE; 20 - ID Google CSE; 21 - Provedor de busca\n"
-            " 22 - Salvar; 23 - Arquivo de log; 24 - Nível de log; 25 - Limite DNS\n"
-            " 26 - Banco local; 27 - Taxa do scanner; 28 - Workers do scanner; 29 - Cache do scanner\n"
-            " 30 - Múltiplos alvos; 31 - URL do SearXNG Docker; 32 - Tentativas por conta\n"
-            " 33 - Intervalo de autenticação; 34 - Chave Censys; 35 - Chave Netlas\n"
-            " 36 - Chave LeakIX; 37 - Organização Censys (opcional)\n"
-            " 38 - Captura dinâmica de SPA/XHR/fetch no engine async\n"
-            " 99 - Este manual\n"
-            " 00 - Voltar\n"
-        ),
-        "logs": (
-            "Manual do Leitor de Logs:\n"
-            "  Busca em reports/ (recursivo) e no diretório atual.\n"
-            "  Categorias disponíveis:\n"
-            "    TXT COMPLETO      — relatório principal com todos os achados\n"
-            "    GOOGLE HACKING    — dorks gerados (locais + Custom Search API)\n"
-            "    NMAP              — resultado da varredura de portas\n"
-            "    CSV               — achados em formato planilha\n"
-            "    MARKDOWN          — relatório resumido em .md\n"
-            "    VIRUSTOTAL        — consultas independentes de URL/domínio/IP\n"
-            "    SUBDOMÍNIOS       — resultado do bruteforce de subdomínios (DNS)\n"
-            "    WORDLIST          — URLs crawladas\n"
-            "    ENDPOINTS         — caminhos encontrados\n"
-            "    LOG ESTRUTURADO   — raveneye.log (eventos internos da ferramenta)\n"
-            "    AUDITORIA         — confirmações de autorização (digitou SIM)\n"
-            "  Comandos após escolher arquivo:\n"
-            "    grep <padrão>   filtra linhas pelo padrão\n"
-            "    head <n>        mostra primeiras N linhas\n"
-            "    tail <n>        mostra as últimas N linhas\n"
-            "    less            paginação (se disponível)\n"
-            "    clear           limpa a tela\n"
-            "    sair            volta à seleção de arquivo\n"
-            "  Padrões grep válidos: alfanuméricos, . - _ * ? | ^ $\n"
-            "  99 - exibe este manual\n"
-            "  00 - volta ao menu principal\n"
-        ),
     }
 
     ctx_map = {
         "crawler": ("\n[ MANUAL - WEB CRAWLER MAPEAMENTO ]", manuals["crawler"]),
         "ofensivo": ("\n[ MANUAL - WEB CRAWLER OFENSIVO ]", manuals["ofensivo"]),
         "bruteforce": ("\n[ MANUAL - FORÇA BRUTA ]", manuals["bruteforce"]),
-        "vulnerability": ("\n[ MANUAL - SCANNER DE VULNERABILIDADES ]", manuals["vulnerability"]),
         "nuke": ("\n[ MANUAL - NUKE/C4 ]", manuals["nuke"]),
-        "config": ("\n[ MANUAL - CONFIGURAÇÕES ]", manuals["config"]),
-        "logs": ("\n[ MANUAL - LEITOR DE LOGS ]", manuals["logs"]),
     }
 
     if context not in ctx_map:
@@ -441,7 +362,7 @@ def _is_log_subcategory(f: str) -> bool:
     """Retorna True se o arquivo é uma subcategoria (não relatorio principal)."""
     name = Path(f).name
     return any(tag in name for tag in [
-        "_wordlist", "_endpoints", "_dorks_", "_nmap_", "_report.", "_findings.csv"
+        "_wordlist", "_endpoints", "_dorks_", "_nmap_", "_report."
     ])
 
 
@@ -485,19 +406,19 @@ def _export_report_submenu(source: str | None = None) -> None:
     Mantem a operacao longe do prompt de comando para reduzir ambiguidades.
     """
     _clear_screen()
-    print(Fore.MAGENTA + "\n<===== EXPORTAR RELATÓRIO =====>" + Style.RESET_ALL)
+    print(Fore.MAGENTA + "\n<===== " + _t("EXPORT REPORT") + " =====>" + Style.RESET_ALL)
 
     reports = [source] if source else _list_exportable_reports()
     if not reports:
-        print(Fore.YELLOW + "\nNenhum arquivo de relatório encontrado." + Style.RESET_ALL)
-        print("\n  99 - Manual")
-        print("  00 - Voltar")
-        choice = input("\nEscolha: ").strip()
+        print(Fore.YELLOW + "\n" + _t("No report files found.") + Style.RESET_ALL)
+        print("\n  99 - " + _t("Manual"))
+        print("  00 - " + _t("Back"))
+        choice = input("\n" + _t("Choose: ")).strip()
         if choice == "99":
             show_manual("exports")
         return
 
-    print(Fore.WHITE + "\nSelecione o arquivo que será exportado:\n" + Style.RESET_ALL)
+    print(Fore.WHITE + "\n" + _t("Select the file to export:") + "\n" + Style.RESET_ALL)
     for idx, report in enumerate(reports, 1):
         try:
             size = Path(report).stat().st_size
@@ -505,32 +426,32 @@ def _export_report_submenu(source: str | None = None) -> None:
         except OSError:
             size_str = "?"
         print(f"  {idx} - {report} [{size_str}]")
-    print("\n  99 - Manual")
-    print("  00 - Voltar")
+    print("\n  99 - " + _t("Manual"))
+    print("  00 - " + _t("Back"))
 
-    choice = input("\nArquivo: ").strip()
+    choice = input("\n" + _t("File: ")).strip()
     if choice == "00":
         return
     if choice == "99":
         show_manual("exports")
         return
     if not choice.isdigit() or not (1 <= int(choice) <= len(reports)):
-        print(Fore.RED + "[!] Arquivo inválido." + Style.RESET_ALL)
-        input("Pressione Enter para continuar...")
+        print(Fore.RED + "[!] " + _t("Invalid file.") + Style.RESET_ALL)
+        input(_t("Press Enter to continue..."))
         return
 
     selected = Path(reports[int(choice) - 1])
     _clear_screen()
-    print(Fore.MAGENTA + "\n<===== EXPORTAR RELATÓRIO =====>" + Style.RESET_ALL)
-    print(Fore.WHITE + f"\nArquivo selecionado: {selected}" + Style.RESET_ALL)
-    print("\nSelecione o formato de exportação:\n")
+    print(Fore.MAGENTA + "\n<===== " + _t("EXPORT REPORT") + " =====>" + Style.RESET_ALL)
+    print(Fore.WHITE + "\n" + _t("Selected file: {path}").format(path=selected) + Style.RESET_ALL)
+    print("\n" + _t("Select the export format:") + "\n")
     print("  1 - CSV   (.csv)")
     print("  2 - JSONL (.jsonl)")
     print("  3 - PDF   (.pdf)")
-    print("\n  99 - Manual")
-    print("  00 - Voltar")
+    print("\n  99 - " + _t("Manual"))
+    print("  00 - " + _t("Back"))
 
-    fmt_choice = input("\nFormato: ").strip()
+    fmt_choice = input("\n" + _t("Format: ")).strip()
     formats = {"1": ("csv", ".csv"), "2": ("jsonl", ".jsonl"), "3": ("pdf", ".pdf")}
     if fmt_choice == "00":
         return
@@ -538,40 +459,40 @@ def _export_report_submenu(source: str | None = None) -> None:
         show_manual("exports")
         return
     if fmt_choice not in formats:
-        print(Fore.RED + "[!] Formato inválido." + Style.RESET_ALL)
-        input("Pressione Enter para continuar...")
+        print(Fore.RED + "[!] " + _t("Invalid format.") + Style.RESET_ALL)
+        input(_t("Press Enter to continue..."))
         return
 
     fmt, suffix = formats[fmt_choice]
     _clear_screen()
-    print(Fore.MAGENTA + "\n<===== CONFIRMAR EXPORTAÇÃO =====>" + Style.RESET_ALL)
-    print(f"\nArquivo de origem : {selected}")
-    print(f"Formato escolhido : {fmt.upper()}")
+    print(Fore.MAGENTA + "\n<===== " + _t("CONFIRM EXPORT") + " =====>" + Style.RESET_ALL)
+    print("\n" + _t("Source file : {path}").format(path=selected))
+    print(_t("Selected format : {format}").format(format=fmt.upper()))
     default_name = selected.stem + "_export" + suffix
-    output_name = input(f"Arquivo de destino [{default_name}]: ").strip() or default_name
+    output_name = input(_t("Destination file [{name}]: ").format(name=default_name)).strip() or default_name
     output = Path(output_name)
     if output.suffix.lower() != suffix:
         output = output.with_suffix(suffix)
 
-    print("\nResumo:")
-    print(f"  Origem : {selected}")
-    print(f"  Saída  : {output}")
-    confirm = input("\nDigite 'SIM' para confirmar: ").strip()
+    print("\n" + _t("Summary:"))
+    print("  " + _t("Source : {path}").format(path=selected))
+    print("  " + _t("Output : {path}").format(path=output))
+    confirm = input("\n" + _t("Type 'SIM' to confirm: ")).strip()
     if confirm != "SIM":
-        print(Fore.YELLOW + "[!] Exportação cancelada." + Style.RESET_ALL)
-        input("Pressione Enter para continuar...")
+        print(Fore.YELLOW + "[!] " + _t("Export cancelled.") + Style.RESET_ALL)
+        input(_t("Press Enter to continue..."))
         return
 
     try:
         # O exportador aceita logs JSONL. Para relatorios nao-JSONL, PDF/CSV/JSONL
         # sao derivados do conteudo textual sem executar comandos externos.
         dest = _export_report_file(str(selected), str(output), fmt)
-        print(Fore.GREEN + f"\n[+] Exportado com sucesso: {dest}" + Style.RESET_ALL)
+        print(Fore.GREEN + "\n[+] " + _t("Exported successfully: {path}").format(path=dest) + Style.RESET_ALL)
         if fmt == "pdf":
-            print(Fore.WHITE + "    Validacao PDF: assinatura %PDF confirmada." + Style.RESET_ALL)
+            print(Fore.WHITE + "    " + _t("PDF validation: %PDF signature confirmed.") + Style.RESET_ALL)
     except Exception as exc:
-        print(Fore.RED + f"\n[!] Falha na exportação: {exc}" + Style.RESET_ALL)
-    input("\nPressione Enter para voltar...")
+        print(Fore.RED + "\n[!] " + _t("Export failed ({error}).").format(error=type(exc).__name__) + Style.RESET_ALL)
+    input("\n" + _t("Press Enter to return..."))
 
 
 def menu_logs() -> None:
@@ -580,13 +501,13 @@ def menu_logs() -> None:
     ascii_book()
 
     while True:
-        search_dir = f"{Path.cwd()} (e reports/ recursivamente)"
+        search_dir = f"{Path.cwd()} " + _t("(and reports/ recursively)")
         txt_todos = _find_report_files("RavenEye_*.txt")
         txt_dorks = _find_report_files("RavenEye_dorks_*.txt")
         txt_nmap = _find_report_files("RavenEye_nmap_*.txt")
         txt_wordlist = _find_report_files("RavenEye_*_wordlist.txt")
         txt_endpoints = _find_report_files("RavenEye_*_endpoints.txt")
-        txt_csv = _find_report_files("RavenEye_*_findings.csv")
+        txt_csv = _find_report_files("RavenEye_*_report.csv")
         txt_markdown = _find_report_files("RavenEye_*_report.md")
         txt_vt = _find_report_files("RavenEye_virustotal_*.txt")
         txt_subs = _find_report_files("RavenEye_subdomains_bf_*.txt")
@@ -602,23 +523,23 @@ def menu_logs() -> None:
         txt_audit = sorted(glob.glob("raveneye_audit_log.txt"))
 
         all_categorized = [
-            ("<==== RELATÓRIO PRINCIPAL (TXT) ====>", txt_completos),
+            ("<==== " + _t("MAIN REPORT (TXT)") + " ====>", txt_completos),
             ("<==== GOOGLE HACKING — Dorks ====>", txt_dorks),
-            ("<==== NMAP — Portas e CVEs ====>", txt_nmap),
-            ("<==== CSV — Achados ====>", txt_csv),
+            ("<==== " + _t("NMAP — Ports") + " ====>", txt_nmap),
+            ("<==== " + _t("CSV — Records") + " ====>", txt_csv),
             ("<==== MARKDOWN ====>", txt_markdown),
             ("<==== VIRUSTOTAL (standalone) ====>", txt_vt),
-            ("<==== SUBDOMÍNIOS (força bruta DNS) ====>", txt_subs),
-            ("<==== WORDLIST — URLs crawladas ====>", txt_wordlist),
+            ("<==== " + _t("SUBDOMAINS (DNS brute force)") + " ====>", txt_subs),
+            ("<==== " + _t("WORDLIST — Crawled URLs") + " ====>", txt_wordlist),
             ("<==== ENDPOINTS ====>", txt_endpoints),
-            ("<==== EVENTOS DO SCAN — JSONL ====>", txt_events),
-            ("<==== LOG ESTRUTURADO (raveneye.log) ====>", txt_structured_log),
-            ("<==== AUDITORIA — autorizações confirmadas ====>", txt_audit),
+            ("<==== " + _t("SCAN EVENTS — JSONL") + " ====>", txt_events),
+            ("<==== " + _t("STRUCTURED LOG (raveneye.log)") + " ====>", txt_structured_log),
+            ("<==== " + _t("AUDIT — confirmed authorizations") + " ====>", txt_audit),
         ]
 
         all_files: list[str] = []
-        print(Fore.CYAN + "\n[ LEITOR DE LOGS ]" + Style.RESET_ALL)
-        print(Fore.WHITE + f"  Buscando em: {search_dir}" + Style.RESET_ALL)
+        print(Fore.CYAN + "\n[ " + _t("LOG READER") + " ]" + Style.RESET_ALL)
+        print(Fore.WHITE + "  " + _t("Searching in: {path}").format(path=search_dir) + Style.RESET_ALL)
         file_idx = 1
         for cat_name, files in all_categorized:
             print(Fore.YELLOW + f"\n{cat_name}" + Style.RESET_ALL)
@@ -633,12 +554,12 @@ def menu_logs() -> None:
                     all_files.append(f)
                     file_idx += 1
             else:
-                print(Fore.WHITE + "    (nenhum arquivo encontrado)" + Style.RESET_ALL)
+                print(Fore.WHITE + "    " + _t("(no files found)") + Style.RESET_ALL)
 
-        print(Fore.WHITE + "\n  export  - exportação guiada (arquivo -> formato -> destino)" + Style.RESET_ALL)
-        print(Fore.WHITE + "  delete <arquivo> | watch <arquivo>" + Style.RESET_ALL)
-        print(Fore.WHITE + "  99 - Manual" + Style.RESET_ALL)
-        print(Fore.WHITE + "  00 - Sair" + Style.RESET_ALL)
+        print(Fore.WHITE + "\n  export  - " + _t("guided export (file -> format -> destination)") + Style.RESET_ALL)
+        print(Fore.WHITE + "  delete <" + _t("file") + "> | watch <" + _t("file") + ">" + Style.RESET_ALL)
+        print("  99 - " + _t("Manual"))
+        print(Fore.WHITE + "  00 - " + _t("Exit") + Style.RESET_ALL)
         choice = input("> ").strip()
 
         if choice == "00":
@@ -657,49 +578,49 @@ def menu_logs() -> None:
         argument = parts[1] if len(parts) > 1 else ""
         if command == "delete":
             if not argument.strip():
-                print("Uso: delete <arquivo>; caminhos com espaços podem ser informados entre aspas.")
+                print(_t("Usage: {command} <file>; paths with spaces may be quoted.").format(command="delete"))
                 continue
             try:
                 target_name = _parse_log_path_argument(argument)
             except ValueError:
-                print("Caminho inválido. Confira as aspas e tente novamente.")
+                print(_t("Invalid path. Check quotes and try again."))
                 continue
             target = Path(target_name)
-            print(Fore.YELLOW + f"\n[!] O arquivo sera movido para .raveneye_trash/: {target}" + Style.RESET_ALL)
-            confirm = input("Digite 'SIM' para confirmar: ").strip()
+            print(Fore.YELLOW + "\n[!] " + _t("The file will be moved to .raveneye_trash/: {path}").format(path=target) + Style.RESET_ALL)
+            confirm = input(_t("Type 'SIM' to confirm: ")).strip()
             try:
                 dest = _safe_delete_log(str(target), confirmation=confirm)
-                print(Fore.GREEN + f"[+] Movido para: {dest}" + Style.RESET_ALL)
+                print(Fore.GREEN + "[+] " + _t("Moved to: {path}").format(path=dest) + Style.RESET_ALL)
             except Exception as exc:
-                print(Fore.RED + f"[!] Falha ao mover arquivo: {exc}" + Style.RESET_ALL)
+                print(Fore.RED + "[!] " + _t("Failed to move file ({error}).").format(error=type(exc).__name__) + Style.RESET_ALL)
             continue
         if command == "watch":
             if not argument.strip():
-                print("Uso: watch <arquivo>; caminhos com espaços podem ser informados entre aspas.")
+                print(_t("Usage: {command} <file>; paths with spaces may be quoted.").format(command="watch"))
                 continue
             try:
                 target_name = _parse_log_path_argument(argument)
             except ValueError:
-                print("Caminho inválido. Confira as aspas e tente novamente.")
+                print(_t("Invalid path. Check quotes and try again."))
                 continue
             target = Path(target_name)
             if not target.is_file():
-                print(Fore.RED + "[!] Arquivo de log não encontrado." + Style.RESET_ALL)
+                print(Fore.RED + "[!] " + _t("Log file not found.") + Style.RESET_ALL)
                 continue
-            print(Fore.CYAN + "[WATCH] Ctrl+C para parar." + Style.RESET_ALL)
+            print(Fore.CYAN + "[WATCH] " + _t("Ctrl+C to stop.") + Style.RESET_ALL)
             try:
                 asyncio.run(_watch_log(str(target)))
             except KeyboardInterrupt:
-                print(Fore.YELLOW + "\n[WATCH] encerrado." + Style.RESET_ALL)
+                print(Fore.YELLOW + "\n[WATCH] " + _t("stopped.") + Style.RESET_ALL)
             continue
         if choice.isdigit():
             idx = int(choice) - 1
             if 0 <= idx < len(all_files):
                 _log_file_viewer(all_files[idx])
             else:
-                print(Fore.RED + f"Número fora do intervalo (1–{len(all_files)})." + Style.RESET_ALL)
+                print(Fore.RED + _t("Number out of range (1–{count}).").format(count=len(all_files)) + Style.RESET_ALL)
         else:
-            print("Digite o número do arquivo, export, 99 para o manual ou 00 para sair.")
+            print(_t("Enter the file number, export, 99 for the manual or 00 to exit."))
 
 
 def _parse_log_path_argument(raw: str) -> str:
@@ -724,15 +645,15 @@ def _log_file_viewer(filename: str) -> None:
     try:
         raw_lines = Path(filename).read_text(encoding="utf-8", errors="replace").splitlines()
         lines = [_safe_log_line(line).rstrip("\n") for line in raw_lines]
-        print(f"  {len(lines)} linhas | Digite um comando ou 'sair'\n")
+        print("  " + _t("{count} lines | Enter a command or 'sair'").format(count=len(lines)) + "\n")
     except (IOError, FileNotFoundError) as e:
-        print(Fore.RED + f"Erro ao abrir arquivo: {e}" + Style.RESET_ALL)
+        print(Fore.RED + _t("Error opening file ({error}).").format(error=type(e).__name__) + Style.RESET_ALL)
         return
 
     while True:
-        print(Fore.WHITE + "  grep <padrão> | head <n> | tail <n> | less | clear | delete | watch | export | sair" + Style.RESET_ALL)
-        print(Fore.MAGENTA + "  Exportação: CSV | JSONL | PDF" + Style.RESET_ALL)
-        print(Fore.WHITE + "  99 - Manual  |  00 - Voltar" + Style.RESET_ALL)
+        print(Fore.WHITE + "  grep <" + _t("pattern") + "> | head <n> | tail <n> | less | clear | delete | watch | export | sair" + Style.RESET_ALL)
+        print(Fore.MAGENTA + "  " + _t("Export formats: CSV | JSONL | PDF") + Style.RESET_ALL)
+        print(Fore.WHITE + "  99 - " + _t("Manual") + "  |  00 - " + _t("Back") + Style.RESET_ALL)
         cmd = input(f"({Path(filename).name}) > ").strip()
 
         if not cmd or cmd.lower() in {"00", "sair"}:
@@ -745,15 +666,15 @@ def _log_file_viewer(filename: str) -> None:
         if command == "grep" and cmd.lower().startswith("grep "):
             pattern = cmd[5:].strip()
             if not _validate_grep_pattern(pattern):
-                print(Fore.RED + "[!] Padrão inválido. Use apenas letras, números e os símbolos . - _ * ? | ^ $." + Style.RESET_ALL)
+                print(Fore.RED + "[!] " + _t("Invalid pattern. Use only permitted letters, numbers and symbols.") + Style.RESET_ALL)
                 continue
             try:
                 results = [l for l in lines if re.search(pattern, l, re.IGNORECASE)]
-                print(Fore.CYAN + f"  {len(results)} resultados:" + Style.RESET_ALL)
+                print(Fore.CYAN + "  " + _t("{count} results:").format(count=len(results)) + Style.RESET_ALL)
                 for r in results[:200]:
                     print(f"  {r}")
             except re.error as e:
-                print(Fore.RED + f"Expressão regular inválida: {e}" + Style.RESET_ALL)
+                print(Fore.RED + _t("Invalid regular expression.") + Style.RESET_ALL)
 
         elif command == "head":
             parts = cmd.split()
@@ -769,7 +690,14 @@ def _log_file_viewer(filename: str) -> None:
 
         elif command == "less":
             if shutil.which("less"):
-                subprocess.run(["less", filename])
+                # Never give an external pager the unsanitized source.
+                try:
+                    subprocess.run(["less"], input="\n".join(lines) + "\n",
+                                   text=True, env={**os.environ, "LESSSECURE": "1"})
+                except (OSError, ValueError):
+                    print("[!] " + _t("Pager unavailable."))
+                    for l in lines:
+                        print(l)
             else:
                 for l in lines:
                     print(l)
@@ -779,35 +707,35 @@ def _log_file_viewer(filename: str) -> None:
             print(Fore.GREEN + f"\n[ LOG: {filename} ]" + Style.RESET_ALL)
 
         elif command == "delete":
-            confirm = input("Digite 'SIM' para mover este arquivo para .raveneye_trash/: ").strip()
+            confirm = input(_t("Type 'SIM' to move this file to .raveneye_trash/: ")).strip()
             try:
                 dest = _safe_delete_log(filename, confirmation=confirm)
-                print(Fore.GREEN + f"[+] Movido para: {dest}" + Style.RESET_ALL)
+                print(Fore.GREEN + "[+] " + _t("Moved to: {path}").format(path=dest) + Style.RESET_ALL)
                 break
             except Exception as exc:
-                print(Fore.RED + f"[!] Falha ao mover arquivo: {exc}" + Style.RESET_ALL)
+                print(Fore.RED + "[!] " + _t("Failed to move file ({error}).").format(error=type(exc).__name__) + Style.RESET_ALL)
 
         elif command == "watch":
-            print(Fore.CYAN + "[WATCH] Ctrl+C para parar." + Style.RESET_ALL)
+            print(Fore.CYAN + "[WATCH] " + _t("Ctrl+C to stop.") + Style.RESET_ALL)
             try:
                 asyncio.run(_watch_log(filename))
             except KeyboardInterrupt:
-                print(Fore.YELLOW + "\n[WATCH] encerrado." + Style.RESET_ALL)
+                print(Fore.YELLOW + "\n[WATCH] " + _t("stopped.") + Style.RESET_ALL)
 
         elif command == "export":
             args = cmd.split(maxsplit=2)
             if len(args) == 3:
                 try:
                     dest = _export_log_category(filename, args[1], args[2])
-                    print(Fore.GREEN + f"[+] Exportado para: {dest}" + Style.RESET_ALL)
+                    print(Fore.GREEN + "[+] " + _t("Exported to: {path}").format(path=dest) + Style.RESET_ALL)
                 except Exception as exc:
-                    print(Fore.RED + f"[!] Falha na exportação: {exc}" + Style.RESET_ALL)
+                    print(Fore.RED + "[!] " + _t("Export failed ({error}).").format(error=type(exc).__name__) + Style.RESET_ALL)
             else:
-                _log_format_menu()
-                print("Uso rápido: export <categoria> <arquivo.csv|arquivo.jsonl|arquivo.pdf>")
+                _log_format_menu(heading=_t("Available formats:"))
+                print(_t("Quick usage: export <category> <file.csv|file.jsonl|file.pdf>"))
 
         else:
-            print("Comando não reconhecido. Use grep, head, tail, less, clear, delete, watch, export, 99 ou 00.")
+            print(_t("Unknown command. Use grep, head, tail, less, clear, delete, watch, export, 99 or 00."))
 
 
 # ==================================================================
@@ -816,18 +744,18 @@ def _log_file_viewer(filename: str) -> None:
 def menu_api_keys() -> None:
     """Configure API integration keys in a dedicated submenu."""
     while True:
-        print(Fore.CYAN + "\n[ CHAVES DE API ]" + Style.RESET_ALL)
-        print(f"  1 - Shodan:                 {'configurada' if get_api_key('shodan') else 'vazia'}")
-        print(f"  2 - VirusTotal:             {'configurada' if get_api_key('virustotal') else 'vazia'}")
-        print(f"  3 - Google CSE API:         {'configurada' if get_api_key('google_cse') else 'vazia'}")
-        print(f"  4 - Google CSE ID:          {'configurado' if get_google_cse_id() else 'vazio'}")
-        print(f"  5 - Censys:                 {'configurada' if get_api_key('censys') else 'vazia'}")
-        print(f"  6 - Netlas:                 {'configurada' if get_api_key('netlas') else 'vazia'}")
-        print(f"  7 - LeakIX:                 {'configurada' if get_api_key('leakix') else 'vazia'}")
-        print(f"  8 - Organização Censys:     {'configurada' if state.config.get('censys_organization_id') or os.environ.get('CENSYS_ORGANIZATION_ID') else 'vazia'}")
-        print("\n  9  - Salvar configurações")
-        print("  99 - Manual")
-        print("  00 - Voltar")
+        print(Fore.CYAN + "\n[ " + _t("API KEYS") + " ]" + Style.RESET_ALL)
+        print(f"  1 - Shodan:                 {_t('configured') if get_api_key('shodan') else _t('empty')}")
+        print(f"  2 - VirusTotal:             {_t('configured') if get_api_key('virustotal') else _t('empty')}")
+        print(f"  3 - Google CSE API:         {_t('configured') if get_api_key('google_cse') else _t('empty')}")
+        print(f"  4 - Google CSE ID:          {_t('configured') if get_google_cse_id() else _t('empty')}")
+        print(f"  5 - Censys:                 {_t('configured') if get_api_key('censys') else _t('empty')}")
+        print(f"  6 - Netlas:                 {_t('configured') if get_api_key('netlas') else _t('empty')}")
+        print(f"  7 - LeakIX:                 {_t('configured') if get_api_key('leakix') else _t('empty')}")
+        print(f"  8 - {_t('Censys organization')}:     {_t('configured') if state.config.get('censys_organization_id') or os.environ.get('CENSYS_ORGANIZATION_ID') else _t('empty')}")
+        print("\n  9  - " + _t("Save settings"))
+        print("  99 - " + _t("Manual"))
+        print("  00 - " + _t("Back"))
 
         op = input("> ").strip()
         if op == "00":
@@ -836,34 +764,37 @@ def menu_api_keys() -> None:
             show_manual("api_keys")
             continue
         if op == "9":
-            save_config(state.config)
-            print(Fore.GREEN + f"Configurações salvas em {CONFIG_FILE}." + Style.RESET_ALL)
+            if save_config(state.config):
+                print(Fore.GREEN + _t("Settings saved to {path}").format(path=CONFIG_FILE) + Style.RESET_ALL)
+            else:
+                print(_t("Settings not saved; check the previous warning."))
             continue
 
         providers = {
-            "1": ("shodan", "Nova chave Shodan (Enter para remover): "),
-            "2": ("virustotal", "Nova chave VirusTotal (Enter para remover): "),
-            "3": ("google_cse", "Nova chave Google Custom Search API (Enter para remover): "),
-            "5": ("censys", "Personal Access Token Censys (Enter para remover): "),
-            "6": ("netlas", "Nova chave Netlas (Enter para remover): "),
-            "7": ("leakix", "Nova chave LeakIX (Enter para remover): "),
+            "1": ("shodan", _t("New {provider} key (Enter to remove): ").format(provider="Shodan")),
+            "2": ("virustotal", _t("New {provider} key (Enter to remove): ").format(provider="VirusTotal")),
+            "3": ("google_cse", _t("New {provider} key (Enter to remove): ").format(provider="Google Custom Search API")),
+            "5": ("censys", _t("Censys Personal Access Token (Enter to remove): ")),
+            "6": ("netlas", _t("New {provider} key (Enter to remove): ").format(provider="Netlas")),
+            "7": ("leakix", _t("New {provider} key (Enter to remove): ").format(provider="LeakIX")),
         }
         if op in providers:
             provider, prompt = providers[op]
             set_api_key(provider, input(prompt).strip())
-            print(Fore.GREEN + f"Chave {provider} atualizada. Use 9 para salvar." + Style.RESET_ALL)
+            print(_t("Key updated. Use 9 to save."))
+            print(_t("Environment variables, when set, still take priority."))
         elif op == "4":
             state.config["google_cse_id"] = input(
-                "Google CSE ID (Search Engine ID, Enter para remover): "
+                _t("Google CSE ID (Search Engine ID, Enter to remove): ")
             ).strip()
-            print(Fore.GREEN + "Google CSE ID atualizado. Use 9 para salvar." + Style.RESET_ALL)
+            print(Fore.GREEN + _t("Google CSE ID updated. Use 9 to save.") + Style.RESET_ALL)
         elif op == "8":
             state.config["censys_organization_id"] = input(
-                "Organization ID Censys opcional (Enter para remover): "
+                _t("Optional Censys Organization ID (Enter to remove): ")
             ).strip()
-            print(Fore.GREEN + "Organização Censys atualizada. Use 9 para salvar." + Style.RESET_ALL)
+            print(Fore.GREEN + _t("Censys organization updated. Use 9 to save.") + Style.RESET_ALL)
         else:
-            print("Opção inválida.")
+            print(_t("Invalid option."))
 
 
 def menu_config() -> None:
@@ -872,42 +803,41 @@ def menu_config() -> None:
 
     while True:
         gh_mode = state.config.get("google_hacking_mode", "scan")
-        print(Fore.WHITE + "\n[ CONFIGURAÇÕES GERAIS ]" + Style.RESET_ALL)
-        print(f"  1  - Máximo de páginas:       {state.config['max_pages']}")
-        print(f"  2  - Intervalo entre requisições: {state.config['delay']} s")
+        print(Fore.WHITE + "\n[ " + _t("GENERAL SETTINGS") + " ]" + Style.RESET_ALL)
+        print(f"  1  - {_t('Maximum pages')}:       {state.config['max_pages']}")
+        print(f"  2  - {_t('Request interval')}: {state.config['delay']} s")
         print(f"  3  - User-Agent:              {state.config['user_agent'][:50]}...")
-        print(f"  4  - Profundidade do crawler: {state.config['max_depth']}")
-        print(f"  5  - Tentativas de autenticação: {min(100, int(state.config['bf_attempts']))} (máx. 100)")
-        print(f"  6  - Limite de links TXT:     {state.config['report_link_limit']}")
-        print(f"  7  - Verbosidade (0-3):       {state.VERBOSE_LEVEL}")
-        print(Fore.RED + f"  8  - Profundidade NUKE:       {state.config.get('max_depth_nuke', 5)}" + Style.RESET_ALL)
-        print(f"  9  - Workers do crawler:      {state.config.get('max_workers', 5)}")
-        print(f"  10 - Proxy:                   {state.config.get('proxy', '') or 'nenhum'}")
-        print(f"  11 - Ano inicial do Wayback:  {state.config.get('wayback_from_year', 2020)}")
-        print(f"  12 - Google Hacking:          {gh_mode} (verificação integrada, modo interativo separado)")
-        print(f"  13 - Arquivo de escopo:       {state.config.get('scope_file', '') or 'nenhum'}")
-        print(f"  14 - Renderização JS:         {'ativa' if state.config.get('use_js_render') else 'inativa'}")
-        print(f"  15 - Headers variados:        {'ativos' if state.config.get('stealth_mode') else 'inativos'}")
-        print(f"  16 - Arquivo de consultas customizadas: {state.config.get('custom_dorks_file', '') or 'nenhum'}")
-        print(f"  17 - Busca automática:        {state.config.get('dork_search_provider', 'none')} (none/searxng/google_cse)")
-        print(f"  18 - Arquivo de log:          {state.config.get('log_file', '') or 'desativado'}")
-        print(f"  19 - Nível do log:            {state.config.get('log_level', 'WARNING')}")
-        print(f"  20 - Limite DNS:              {state.config.get('dns_rate_limit', 30)} req/s")
-        print(f"  21 - Banco local:             {state.config.get('database_path', 'data/raveneye.db')}")
-        print(f"  22 - Limite de taxa do scanner: {state.config.get('scanner_rate_limit', 8.0)} req/s")
-        print(f"  23 - Workers do scanner:      {state.config.get('scanner_max_workers', 6)}")
-        print(f"  24 - Cache do scanner:        {state.config.get('scan_cache_ttl', 3600)} s")
-        print(f"  25 - Múltiplos alvos:         {'ATIVO' if state.config.get('multi_target_enabled') else 'INATIVO'}")
-        print(f"  26 - URL SearXNG Docker:      {state.config.get('searxng_url', 'http://127.0.0.1:8080')}")
-        print(f"  27 - Tentativas por conta:    {state.config.get('bf_attempts_per_user', 5)} (máx. 100)")
-        print(f"  28 - Intervalo de autenticação: {state.config.get('bf_delay', 1.0)} s (mín. 1 s)")
-        print(f"  29 - Captura dinâmica SPA/XHR: {'ativa' if state.config.get('headless_rendering') else 'inativa'} (crawler async)")
-        print(f"  30 - Wordlist de subdomínios: {_configured_subdomain_wordlist_label()}")
-        print("\n  31 - Configurar chaves e IDs de API")
-        print(Fore.GREEN + "  32 - Salvar configurações" + Style.RESET_ALL)
+        print(f"  4  - {_t('Crawler depth')}: {state.config['max_depth']}")
+        print(f"  5  - {_t('Authentication attempts')}: {min(100, int(state.config['bf_attempts']))} ({_t('max.')} 100)")
+        print(f"  6  - {_t('TXT link limit')}:     {state.config['report_link_limit']}")
+        print(f"  7  - {_t('Verbosity (0-3)')}:       {state.VERBOSE_LEVEL}")
+        print(Fore.RED + f"  8  - {_t('NUKE depth')}:       {state.config.get('max_depth_nuke', 5)}" + Style.RESET_ALL)
+        print(f"  9  - {_t('Crawler workers')}:      {state.config.get('max_workers', 5)}")
+        print(f"  10 - Proxy:                   {_t('configured (value hidden)') if state.config.get('proxy') else _t('none')}")
+        print(f"  11 - {_t('Wayback start year')}:  {state.config.get('wayback_from_year', 2020)}")
+        print(f"  12 - Google Hacking:          {gh_mode} ({_t('integrated check, separate interactive mode')})")
+        print(f"  13 - {_t('Scope file')}:       {state.config.get('scope_file', '') or _t('none')}")
+        print(f"  14 - {_t('JS rendering')}:         {_t('enabled') if state.config.get('use_js_render') else _t('disabled')}")
+        print(f"  15 - {_t('Variable headers')}:        {_t('headers enabled') if state.config.get('stealth_mode') else _t('headers disabled')}")
+        print(f"  16 - {_t('Custom queries file')}: {state.config.get('custom_dorks_file', '') or _t('none')}")
+        print(f"  17 - {_t('Automatic search')}:        {state.config.get('dork_search_provider', 'none')} (none/searxng/google_cse)")
+        print(f"  18 - {_t('Log file')}:          {state.config.get('log_file', '') or _t('off')}")
+        print(f"  19 - {_t('Log level')}:            {state.config.get('log_level', 'WARNING')}")
+        print(f"  20 - {_t('DNS limit')}:              {state.config.get('dns_rate_limit', 30)} req/s")
+        print(f"  21 - {_t('Local database')}:             {state.config.get('database_path', 'data/raveneye.db')}")
+        print(f"  25 - {_t('Multiple targets')}:         {_t('ENABLED') if state.config.get('multi_target_enabled') else _t('DISABLED')}")
+        print(f"  26 - {_t('SearXNG Docker URL')}:      {_t('configured URL (value hidden)') if state.config.get('searxng_url') else _t('local default')}")
+        print(f"  27 - {_t('Attempts per account')}:    {state.config.get('bf_attempts_per_user', 5)} ({_t('max.')} 100)")
+        print(f"  28 - {_t('Authentication interval')}: {state.config.get('bf_delay', 1.0)} s ({_t('min.')} 1 s)")
+        print(f"  29 - {_t('Dynamic SPA/XHR capture')}: {_t('enabled') if state.config.get('headless_rendering') else _t('disabled')} ({_t('async crawler')})")
+        print(f"  30 - {_t('Subdomain wordlist')}: {_configured_subdomain_wordlist_label()}")
+        print("\n  31 - " + _t("Configure API keys and IDs"))
+        print(Fore.GREEN + "  32 - " + _t("Save settings") + Style.RESET_ALL)
+        print("  33 - " + _t("Language") + ": " + LANGUAGE_NAMES[normalize_language(state.config.get("language"))])
+        print("  " + _t("Some legacy screens and prompts are still in Portuguese."))
         print()
-        print(Fore.WHITE + "  99 - Manual" + Style.RESET_ALL)
-        print(Fore.WHITE + "  00 - Voltar" + Style.RESET_ALL)
+        print("  99 - " + _t("Manual"))
+        print("  00 - " + _t("Back"))
 
         selected = input("> ").strip()
         if selected == "00":
@@ -918,20 +848,25 @@ def menu_config() -> None:
         if selected == "31":
             menu_api_keys()
             continue
+        if selected == "33":
+            choose_language(state.config, input, print)
+            continue
         if selected == "32":
-            save_config(state.config)
-            print(Fore.GREEN + f"Configurações salvas em {CONFIG_FILE}" + Style.RESET_ALL)
+            if save_config(state.config):
+                print(Fore.GREEN + _t("Settings saved to {path}").format(path=CONFIG_FILE) + Style.RESET_ALL)
+            else:
+                print(_t("Settings not saved; check the previous warning."))
             continue
 
         op = {
             "1": "1", "2": "2", "3": "3", "4": "4", "5": "5", "6": "6", "7": "7",
             "8": "9", "9": "10", "10": "11", "11": "12", "12": "13", "13": "14",
             "14": "15", "15": "16", "16": "18", "17": "21", "18": "23", "19": "24",
-            "20": "25", "21": "26", "22": "27", "23": "28", "24": "29", "25": "30",
+            "20": "25", "21": "26", "25": "30",
             "26": "31", "27": "32", "28": "33", "29": "38", "30": "39",
         }.get(selected)
         if op is None:
-            print("Opção inválida.")
+            print(_t("Invalid option."))
             continue
 
         if op == "38":
@@ -952,30 +887,30 @@ def menu_config() -> None:
                 print(Fore.GREEN + f"[+] Padrão de subdomínios: {info.label} ({info.entries} entradas). Use 32 para salvar." + Style.RESET_ALL)
         elif op == "1":
             try:
-                v = int(input("Valor (1-999): "))
+                v = int(input(_t("Value (1-999): ")))
                 if 1 <= v <= 999:
                     state.config["max_pages"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op1: {e}")
+                vprint(2, _t("[WARN] config op{option}: invalid input ({error})").format(option="1", error=type(e).__name__))
         elif op == "2":
             try:
-                v = float(input("Intervalo (s): "))
+                v = float(input(_t("Interval (s): ")))
                 if v >= 0:
                     state.config["delay"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op2: {e}")
+                vprint(2, _t("[WARN] config op{option}: invalid input ({error})").format(option="2", error=type(e).__name__))
         elif op == "3":
-            ua = input("Novo User-Agent (Enter p/ reset): ").strip()
+            ua = input(_t("New User-Agent (Enter to reset): ")).strip()
             state.config["user_agent"] = ua if ua else USER_AGENTS[0]
         elif op == "4":
             try:
-                v = int(input("Profundidade (0-10): "))
+                v = int(input(_t("Depth (0-10): ")))
                 if 0 <= v <= 10:
                     state.config["max_depth"] = v
                 else:
-                    print("Valor fora do intervalo permitido.")
+                    print(_t("Value outside the allowed range."))
             except Exception as e:
-                vprint(2, f"[WARN] config op4: {e}")
+                vprint(2, _t("[WARN] config op{option}: invalid input ({error})").format(option="4", error=type(e).__name__))
         elif op == "5":
             try:
                 v = int(input("Tentativas de autenticação nesta execução (1–100): "))
@@ -987,20 +922,20 @@ def menu_config() -> None:
                 vprint(2, f"[WARN] config op5: {e}")
         elif op == "6":
             try:
-                v = int(input("Limite links: "))
+                v = int(input(_t("Link limit: ")))
                 if v >= 1:
                     state.config["report_link_limit"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op6: {e}")
+                vprint(2, _t("[WARN] config op{option}: invalid input ({error})").format(option="6", error=type(e).__name__))
         elif op == "7":
             try:
-                v = int(input("Nível de verbosidade (0-3): "))
+                v = int(input(_t("Verbosity level (0-3): ")))
                 if 0 <= v <= 3:
                     state.VERBOSE_LEVEL = v
                     set_verbose(v)
                     state.config["verbose"] = v
             except Exception as e:
-                vprint(2, f"[WARN] config op7: {e}")
+                vprint(2, _t("[WARN] config op{option}: invalid input ({error})").format(option="7", error=type(e).__name__))
         elif op == "9":
             try:
                 v = int(input("Profundidade NUKE (5-20): "))
@@ -1061,17 +996,21 @@ def menu_config() -> None:
             if url:
                 state.config["searxng_url"] = url
         elif op == "23":
-            path = input("Arquivo de log (Enter p/ desativar): ").strip()
-            state.config["log_file"] = path
-            _setup_logger(path, state.config.get("log_level", "WARNING"))
-            print("Log reconfigurado." if path else "Log desativado.")
-        elif op == "24":
-            lvl = input("Nível do log (DEBUG/INFO/WARNING/ERROR): ").strip().upper()
-            if lvl in ("DEBUG", "INFO", "WARNING", "ERROR"):
-                state.config["log_level"] = lvl
-                _setup_logger(state.config.get("log_file", ""), lvl)
+            path = input(_t("Log file (Enter to disable): ")).strip()
+            if _setup_logger(path, state.config.get("log_level", "WARNING")):
+                state.config["log_file"] = path
+                print(_t("Logging reconfigured.") if path else _t("Logging disabled."))
             else:
-                print("Nível inválido.")
+                print(_t("Previous logging setting retained."))
+        elif op == "24":
+            lvl = input(_t("Log level (DEBUG/INFO/WARNING/ERROR): ")).strip().upper()
+            if lvl in ("DEBUG", "INFO", "WARNING", "ERROR"):
+                if _setup_logger(state.config.get("log_file", ""), lvl):
+                    state.config["log_level"] = lvl
+                else:
+                    print(_t("Previous logging setting retained."))
+            else:
+                print(_t("Invalid level."))
         elif op == "25":
             try:
                 v = int(input("Limite de requisições DNS por segundo (1-200): "))
@@ -1082,39 +1021,17 @@ def menu_config() -> None:
             except Exception as e:
                 vprint(2, f"[WARN] config op25: {e}")
 
-
-# ==================================================================
-# FUNÇÕES — helpers para menus de scan
-# ==================================================================
         elif op == "26":
-            dbp = input("Caminho do banco SQLite (Enter = padrão): ").strip()
-            state.config["database_path"] = dbp or "data/raveneye.db"
+            dbp = input(_t("SQLite database path (Enter = default): ")).strip()
+            candidate = dbp or "data/raveneye.db"
             try:
-                path = initialize_database(state.config)
-                print(Fore.GREEN + f"Banco verificado: {path}" + Style.RESET_ALL)
+                path = initialize_database(dict(state.config, database_path=candidate))
             except Exception as e:
-                print(Fore.RED + f"[ERRO] banco: {e}" + Style.RESET_ALL)
-        elif op == "27":
-            try:
-                v = float(input("Scanner rate limit (0.5-50 req/s): "))
-                if 0.5 <= v <= 50:
-                    state.config["scanner_rate_limit"] = v
-            except Exception as e:
-                vprint(2, f"[WARN] config op27: {e}")
-        elif op == "28":
-            try:
-                v = int(input("Scanner workers (1-20): "))
-                if 1 <= v <= 20:
-                    state.config["scanner_max_workers"] = v
-            except Exception as e:
-                vprint(2, f"[WARN] config op28: {e}")
-        elif op == "29":
-            try:
-                v = int(input("TTL cache scanner (60-86400 s): "))
-                if 60 <= v <= 86400:
-                    state.config["scan_cache_ttl"] = v
-            except Exception as e:
-                vprint(2, f"[WARN] config op29: {e}")
+                print(Fore.RED + _t("[ERROR]") + " " + _t("Database unavailable ({error}).").format(error=type(e).__name__) + Style.RESET_ALL)
+                print(_t("Previous database setting retained."))
+            else:
+                state.config["database_path"] = candidate
+                print(Fore.GREEN + _t("Database verified: {path}").format(path=path) + Style.RESET_ALL)
         elif op == "30":
             v = input("Ativar múltiplos links/alvos? (s/N): ").strip().lower()
             state.config["multi_target_enabled"] = (v == "s")
@@ -1208,7 +1125,7 @@ def _load_scope() -> list[str]:
 
 
 def _load_scanner_scope() -> set[str] | None:
-    """Load an explicitly configured scanner scope, failing closed on errors."""
+    """Load the explicit scope for DNS queries, failing closed on errors."""
     scope_file = str(state.config.get("scope_file", "") or "").strip()
     if not scope_file:
         return None
@@ -1219,9 +1136,9 @@ def _load_scanner_scope() -> set[str] | None:
             if line.strip() and not line.lstrip().startswith("#")
         }
     except (OSError, UnicodeError) as exc:
-        raise ValueError(f"Arquivo de escopo do scanner indisponível: {exc}") from None
+        raise ValueError(f"Arquivo de escopo indisponível: {exc}") from None
     if not rules:
-        raise ValueError("Arquivo de escopo do scanner está vazio; operação bloqueada.")
+        raise ValueError("Arquivo de escopo está vazio; operação bloqueada.")
     return rules
 
 
@@ -1257,38 +1174,9 @@ def _make_output_dir(target: str) -> Path:
 
 
 
-def _run_vulnerability_scanner(
-    target: str,
-    root_mode: bool = False,
-    scope_domains: set[str] | list[str] | None = None,
-    scope_excludes: set[str] | list[str] | None = None,
-) -> None:
-    """Executa somente o scanner; não inicializa crawler nem módulos de recon."""
-    scanner = RavenVulnScanner(
-        target=target, root_mode=root_mode, urls=[target],
-        max_workers=state.config.get("scanner_max_workers", 6),
-        rate_limit=state.config.get("scanner_rate_limit", 8.0),
-        active=True, timeout=min(30, int(state.config.get("scanner_timeout", 8))),
-        enable_smuggling=bool(state.config.get("scanner_enable_smuggling", False)),
-        scope_domains=scope_domains,
-        scope_excludes=scope_excludes,
-    )
-    result = scanner.run()
-    out_dir = _make_output_dir(target)
-    report = {
-        "target": {"domain": scanner.domain, "ip": resolve_host(scanner.domain) if scanner.domain else ""},
-        "elapsed": result.get("elapsed", 0),
-        "vulnerability_scan": result,
-        "tech": result.get("technology", {}),
-        "crawler": {"list": [], "endpoints": []},
-    }
-    save_all_reports(report, str(out_dir / f"RavenEye_VulnScanner_{'ROOT' if root_mode else 'SOLO'}"))
-
-
 def _run_crawler(opts: dict, target: str, mp: int, md: int, root_mode: bool = False,
                  large_bf: bool = False, base_prefix: str = "RavenEye",
-                 include_vuln_scanner: bool = False, preflight_enumeration: dict | None = None,
-                 scanner_authorized: bool = False,
+                 preflight_enumeration: dict | None = None,
                  scope_domains_override: list[str] | None = None,
                  scope_excludes: set[str] | None = None) -> None:
     """Instancia e executa o crawler, salva relatórios em reports/<dominio>_<ts>/."""
@@ -1300,15 +1188,9 @@ def _run_crawler(opts: dict, target: str, mp: int, md: int, root_mode: bool = Fa
         include_shodan=opts.get("shodan", False),
         include_whois=opts.get("whois", False),
         include_archive=opts.get("archive", False),
-        include_exploitdb=opts.get("exploitdb", False),
         include_nmap=opts.get("nmap", False),
         include_bruteforce=False,
-        include_cache_poisoning=opts.get("cache_poisoning", False),
-        include_smuggling=opts.get("smuggling", False),
-        include_jwt=opts.get("jwt", False),
         include_virustotal=opts.get("virustotal", False),
-        include_vuln_scanner=include_vuln_scanner,
-        scanner_authorized=scanner_authorized,
         shodan_key=state.SHODAN_API_KEY,
         bf_attempts=state.config["bf_attempts"],
         root_mode=root_mode,
@@ -1367,14 +1249,10 @@ def menu_crawler() -> None:
             "shodan":   choice in ("5", "10", "11"),
             "whois":    choice in ("3", "11"),
             "archive":  choice in ("4", "11"),
-            "exploitdb": choice == "11",
             "nmap":     choice in ("6", "11"),
             "wayback":  choice in ("7", "11"),
             "payload":  choice in ("8", "11"),
             "google":   choice in ("9", "11"),
-            "cache_poisoning": choice == "11",
-            "smuggling": choice == "11",
-            "jwt": choice == "11",
             "virustotal": choice == "11" and bool(state.VIRUSTOTAL_API_KEY),
         }
         if choice == "11":
@@ -1412,11 +1290,11 @@ def menu_ofensivo() -> None:
     while True:
         print(Fore.YELLOW + """
   <=====> SEM ROOT <=====>
-  1 - Crawler + Shodan + Nmap (vuln, -D RND:5)
+  1 - Crawler + Shodan + Nmap
   2 - Crawler + Shodan + checagens HTTP de baixo impacto
 
   <=====> COM ROOT <=====>
-  3 - Crawler + Shodan + Nmap root (-sS -O -A -p-, -D RND:5)
+  3 - Crawler + Shodan + Nmap root (-sS -O -p-, -D RND:5)
 
   <=====> AUDITORIA HTTP GOVERNADA <=====>
   4 - Login HTTP serial, com wordlists classificadas e confirmação
@@ -1461,7 +1339,7 @@ def menu_ofensivo() -> None:
         mp, md = _get_crawl_params()
         opts = {
             "shodan": True, "whois": True, "archive": True,
-            "exploitdb": True, "payload": True, "google": True,
+            "payload": True, "google": True,
             "wayback": True,
             "nmap": choice in ("1", "3"),
         }
@@ -1842,117 +1720,41 @@ def _clear_screen() -> None:
         print("\n" * 3)
 
 
-def menu_vulnerability_scanner() -> None:
-    """Scanner de vulnerabilidades independente do NUKE/C4."""
-    _clear_screen()
-    ascii_anarchy()
-    while True:
-        print(Fore.CYAN + """
-  [ SCANNER DE VULNERABILIDADES ]
-
-  1 - Scanner com privilégios administrativos e enriquecimento CVE (quando houver correspondência)
-  2 - Scanner sem privilégios administrativos e sem enriquecimento CVE adicional
-
-  99 - Manual
-  00 - Voltar
-""" + Style.RESET_ALL)
-        choice = input("Escolha: ").strip()
-        if choice == "00":
-            break
-        if choice == "99":
-            show_manual("vulnerability")
-            continue
-        if choice not in ("1", "2"):
-            print("Opção inválida")
-            continue
-        targets = _get_targets_for_safe_operation()
-        if not targets:
-            print("Operação cancelada.")
-            continue
-        try:
-            scanner_scope = _load_scanner_scope()
-        except ValueError as exc:
-            print(Fore.RED + f"[!] Scanner bloqueado: {exc}" + Style.RESET_ALL)
-            continue
-        root_mode = choice == "1"
-        if root_mode and os.geteuid() != 0:
-            print(Fore.RED + "[!] Esta modalidade requer privilégios administrativos (sudo)." + Style.RESET_ALL)
-            continue
-        for target in targets:
-            if not _confirm_vulnerability_scanner(target):
-                continue
-            try:
-                _run_vulnerability_scanner(
-                    target, root_mode=root_mode, scope_domains=scanner_scope,
-                )
-            except KeyboardInterrupt:
-                raise
-            except Exception as exc:
-                print(Fore.RED + f"[!] Falha no alvo {sanitize_url(target) or 'alvo informado'}: {exc}" + Style.RESET_ALL)
-
-
 def menu_nuke() -> None:
-    """Orquestrador completo de recon + auditoria segura; scanner continua separado."""
+    """Menu NUKE/C4."""
     _clear_screen()
     ascii_radiation()
     while True:
-        print(Fore.RED + """
-  <=====> SEM SCANNER <=====>
-  1 - NUKE (completo, todos os módulos; Nmap agressivo; requer privilégios administrativos)
-  2 - C4 (parcial, sem recursos que exigem privilégios administrativos)
-
-  <=====> COM SCANNER DE VULNERABILIDADES <=====>
-  3 - NUKE + Scanner (requer privilégios administrativos)
-  4 - C4 + Scanner (sem privilégios administrativos)
-
-  99 - Manual
-  00 - Voltar
-""" + Style.RESET_ALL)
-        choice = input("Escolha: ").strip()
+        status = _t("Administrative privileges required") if os.geteuid() == 0 else _t("unavailable in this session")
+        print(Fore.RED + f"\n  1 - NUKE ({status})\n  2 - C4\n"
+              + "  99 - " + _t("Manual") + "\n  00 - " + _t("Back") + Style.RESET_ALL)
+        choice = input(_t("Choose: ")).strip()
         if choice == "00":
             break
         if choice == "99":
             show_manual("nuke")
             continue
-        if choice not in ("1", "2", "3", "4"):
-            print("Opção inválida")
+        if choice not in ("1", "2"):
+            print(_t("Invalid option."))
             continue
 
-        root_mode = choice in ("1", "3")
+        root_mode = choice == "1"
         if root_mode and os.geteuid() != 0:
-            print(Fore.RED + "[!] Esta opção usa recursos locais que exigem privilégios administrativos (detecção SYN/OS do Nmap)." + Style.RESET_ALL)
-            print(Fore.YELLOW + "    Para o fluxo equivalente sem privilégios, escolha C4 ou C4 + Scanner." + Style.RESET_ALL)
-            print(Fore.YELLOW + "    Se 'sudo raven' ainda não funciona, rode novamente: sh ~/.local/share/raveneye/installer/install.sh" + Style.RESET_ALL)
+            print(Fore.RED + _t("Unavailable. This process has no administrative privileges.") + Style.RESET_ALL)
             continue
-
-        includes_scanner = choice in ("3", "4")
-        scanner_scope = None
-        if includes_scanner:
-            try:
-                scanner_scope = _load_scanner_scope()
-            except ValueError as exc:
-                print(Fore.RED + f"[!] Scanner bloqueado: {exc}" + Style.RESET_ALL)
-                continue
 
         target = _get_target()
         if not target or not _confirm_aggressive(target):
             print("Operação cancelada.")
             continue
 
-        if includes_scanner and not _confirm_vulnerability_scanner(target):
-            print("Execução cancelada: autorização do Scanner não confirmada.")
-            continue
-
         depth = max(5, state.config.get("max_depth_nuke", 5))
         mp = state.config["max_pages"]
         opts = {
             "shodan": True, "whois": True, "archive": True,
-            "exploitdb": True, "nmap": True, "wayback": True,
+            "nmap": True, "wayback": True,
             "payload": True, "google": True,
         }
-        # NUKE/C4 inclui também a enumeração HTTP não autenticada que existe no
-        # menu de Bruteforce. Ela é mantida separada do Scanner de Vulnerabilidades:
-        # aqui descobrimos superfície; o Scanner decide se algo é uma vulnerabilidade.
         enum_results = {
             "paths": enumerate_paths(target, limit=int(state.config.get("enum_paths_limit", 200))),
             "endpoints": enumerate_endpoints(target, limit=int(state.config.get("enum_endpoints_limit", 200))),
@@ -1961,11 +1763,12 @@ def menu_nuke() -> None:
         _run_crawler(
             opts, target, mp, depth, root_mode=root_mode,
             large_bf=True, base_prefix=f"RavenEye_{'NUKE' if root_mode else 'C4'}",
-            include_vuln_scanner=includes_scanner,
-            scanner_authorized=includes_scanner,
             preflight_enumeration=enum_results,
-            scope_domains_override=sorted(scanner_scope) if scanner_scope is not None else None,
         )
+
+
+def _t(key: str) -> str:
+    return translate(state.config.get("language", "pt"), key)
 
 
 def menu_principal() -> None:
@@ -1979,18 +1782,18 @@ def menu_principal() -> None:
         verify_integrity()
         ascii_raven_eye_logo()
         if first_run:
-            print(Fore.GREEN + f"  RavenEye v{TOOL_VERSION} iniciado." + Style.RESET_ALL)
-            print(Fore.WHITE + f"  Wordlist embutida: {len(EXTRA_PASSWORDS)} senhas" + Style.RESET_ALL)
-            print(Fore.WHITE + f"  Consultas Google: {len(google_dork_search('example.com'))} integradas" + Style.RESET_ALL)
+            print(Fore.GREEN + "  " + _t("RavenEye v{version} started.").format(version=TOOL_VERSION) + Style.RESET_ALL)
+            print(Fore.WHITE + "  " + _t("Embedded wordlist: {count} passwords").format(count=len(EXTRA_PASSWORDS)) + Style.RESET_ALL)
+            print(Fore.WHITE + "  " + _t("Google queries: {count} built in").format(count=len(google_dork_search('example.com'))) + Style.RESET_ALL)
             print()
             first_run = False
-        print(Fore.CYAN + "  1. INICIAR" + Style.RESET_ALL)
-        print(Fore.CYAN + "  2. CONFIGURAÇÕES" + Style.RESET_ALL)
-        print(Fore.CYAN + "  3. CRÉDITOS" + Style.RESET_ALL)
+        print(Fore.CYAN + "  1. " + _t("START") + Style.RESET_ALL)
+        print(Fore.CYAN + "  2. " + _t("SETTINGS") + Style.RESET_ALL)
+        print(Fore.CYAN + "  3. " + _t("CREDITS") + Style.RESET_ALL)
         print()
-        print(Fore.CYAN + "  00. SAIR" + Style.RESET_ALL)
+        print(Fore.CYAN + "  00. " + _t("EXIT") + Style.RESET_ALL)
 
-        op = input("\nEscolha: ").strip()
+        op = input("\n" + _t("Choose: ")).strip()
 
         if op == "1":
             _menu_sala_principal()
@@ -1998,13 +1801,13 @@ def menu_principal() -> None:
             menu_config()
         elif op == "3":
             show_credits()
-            input("\n  Pressione Enter para voltar...")
+            input("\n  " + _t("Press Enter to return..."))
         elif op == "00":
-            save_config(state.config)
-            print("\nEncerrando. Configurações salvas.\n")
+            saved = save_config(state.config)
+            print("\n" + _t("Exiting. Settings saved." if saved else "Exiting without saving settings.") + "\n")
             sys.exit(0)
         else:
-            print("Opção inválida")
+            print(_t("Invalid option."))
 
 
 def _menu_sala_principal() -> None:
@@ -2013,24 +1816,16 @@ def _menu_sala_principal() -> None:
     ascii_main_hall()
     while True:
         print(Fore.MAGENTA + "\n  ============================" + Style.RESET_ALL)
-        print(Fore.MAGENTA + "       SALÃO PRINCIPAL" + Style.RESET_ALL)
+        print(Fore.MAGENTA + "       " + _t("MAIN HALL") + Style.RESET_ALL)
         print(Fore.MAGENTA + "  ============================" + Style.RESET_ALL)
 
-        print(Fore.CYAN + """
-  1. WEB CRAWLER MAPEAMENTO
-  2. WEB CRAWLER OFENSIVO
-  3. FORÇA BRUTA
-  4. NMAP
-  5. NUKE
-  6. LEITURA DE LOGS
-  7. VIRUSTOTAL
-  8. GOOGLE HACKING
-  9. SCANNER DE VULNERABILIDADES
+        print(Fore.CYAN + ("\n  1. " + _t("WEB CRAWLER MAPPING")
+              + "\n  2. " + _t("OFFENSIVE WEB CRAWLER")
+              + "\n  3. " + _t("BRUTE FORCE")
+              + "\n  4. NMAP\n  5. NUKE\n  6. " + _t("LOG READER")
+              + "\n  7. VIRUSTOTAL\n  8. GOOGLE HACKING\n\n  00. " + _t("BACK") + "\n") + Style.RESET_ALL)
 
-  00. VOLTAR
-""" + Style.RESET_ALL)
-
-        sub = input("Escolha: ").strip()
+        sub = input(_t("Choose: ")).strip()
 
         if sub == "00":
             break
@@ -2039,9 +1834,6 @@ def _menu_sala_principal() -> None:
             continue
         if sub == "8":
             menu_google_hacking()
-            continue
-        if sub == "9":
-            menu_vulnerability_scanner()
             continue
 
         if sub == "1":
@@ -2057,7 +1849,7 @@ def _menu_sala_principal() -> None:
         elif sub == "6":
             menu_logs()
         else:
-            print("Opção inválida")
+            print(_t("Invalid option."))
 
 
 def menu_virustotal() -> None:
@@ -2076,7 +1868,7 @@ def menu_virustotal() -> None:
             continue
         if sub not in ("1", "2", "3"): print("Opção inválida"); continue
         if not state.VIRUSTOTAL_API_KEY:
-            print(Fore.RED + "[!] Chave VirusTotal não configurada. Acesse Configurações > opção 17." + Style.RESET_ALL)
+            print(Fore.RED + "[!] Chave VirusTotal não configurada. Acesse Configurações > opção 31." + Style.RESET_ALL)
             continue
         values=[]
         if state.config.get("multi_target_enabled"):
@@ -2112,7 +1904,7 @@ def _menu_nmap_standalone() -> None:
   [ NMAP ]
 
   1 - Varredura leve (sem root, -sT -sV -D RND:5)
-  2 - Varredura agressiva (com root, -sS -O -A -p- -D RND:5)
+  2 - Varredura agressiva (com root, -sS -O -p- -D RND:5)
   3 - Descobrir IP real (por trás de CDN/WAF como Cloudflare)
 
   4 - Descobrir diretórios/caminhos HTTP
@@ -2178,7 +1970,7 @@ def _menu_nmap_standalone() -> None:
                                          "pode estar fora do escopo do programa de bug bounty." + Style.RESET_ALL)
                 else:
                     print(Fore.WHITE + "\nNenhum candidato encontrado (subdomínios conhecidos também "
-                                        "estão atrás do CDN, sem IP declarado no SPF)." + Style.RESET_ALL)
+                                        "estão atrás do CDN)." + Style.RESET_ALL)
             save_choice = input("\nSalvar resultado em arquivo? (s/N): ").strip().lower()
             if save_choice == "s":
                 fname = f"RavenEye_realip_{domain_safe}_{int(time.time())}.txt"
@@ -2213,7 +2005,6 @@ def _menu_nmap_standalone() -> None:
 
         if isinstance(result, dict):
             print(Fore.GREEN + f"\nPortas abertas: {len(result.get('portas', []))}" + Style.RESET_ALL)
-            print(Fore.RED + f"CVEs detectadas: {len(result.get('vulns', []))}" + Style.RESET_ALL)
             if result.get("erro"):
                 print(Fore.RED + f"Erro: {result['erro']}" + Style.RESET_ALL)
             fname = f"RavenEye_nmap_{target_safe}_{int(time.time())}.txt"
@@ -2226,9 +2017,6 @@ def _menu_nmap_standalone() -> None:
                     f"## PORTAS ({len(result.get('portas', []))})",
                 ]
                 lines.extend(result.get("portas", []))
-                if result.get("vulns"):
-                    lines.append("\n## CVEs")
-                    lines.extend(result["vulns"])
                 if result.get("raw"):
                     lines.append("\n## RAW")
                     lines.extend(result["raw"].splitlines()[:50])

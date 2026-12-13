@@ -58,9 +58,9 @@ def verify_integrity() -> None:
     burlar a checagem.
     """
     if _current_hash() != _EXPECTED_HASH:
-        print(Fore.RED + "\n[ERRO] Integridade dos créditos do RavenEye foi violada." + Style.RESET_ALL)
-        print(Fore.RED + "Este build foi modificado e a execução foi bloqueada." + Style.RESET_ALL)
-        print(Fore.WHITE + "Restaure raveneye_pkg/credits.py original para continuar." + Style.RESET_ALL)
+        from raveneye_pkg.i18n import saved_language, translate
+        warning = translate(saved_language(), "The credits have changed. Restore the original raveneye_pkg/credits.py to continue.")
+        print(Fore.RED + warning + Style.RESET_ALL)
         sys.exit(1)
 
 

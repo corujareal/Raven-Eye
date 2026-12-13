@@ -19,14 +19,10 @@ colorama = ">=0.4,<1"
 click = ">=8.1,<9"
 beautifulsoup4 = ">=4.12,<5"
 lxml = ">=5.2,<7"
-aiosqlite = ">=0.20,<1"
-sqlalchemy = ">=2.0,<3"
 playwright = ">=1.48,<2"
 python-dotenv = ">=1.0,<2"
 dnspython = ">=2.6,<3"
 python-whois = ">=0.9,<1"
-PyJWT = ">=2.8,<3"
-jsbeautifier = ">=1.15,<2"
 tqdm = ">=4.66,<5"
 reportlab = ">=4.0,<5"
 Pillow = ">=13.0.0,<14"
@@ -52,7 +48,6 @@ example = "raveneye.plugins:PluginLoader"
 [tool.poetry.scripts]
 raveneye = "raveneye.cli.main:main"
 raveneye-crawler = "raveneye.cli.main:crawler"
-raveneye-scan = "raveneye.cli.main:scan"
 
 [build-system]
 requires = ["poetry-core>=1.9"]

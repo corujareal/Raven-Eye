@@ -29,11 +29,11 @@ Na configuração do RavenEye, a opção `31` define a URL local e a opção `21
 
 O RavenEye envia consultas por POST no corpo do formulário, então elas não aparecem na URL do access log. O Granian não grava access logs e a retenção dos logs do container tem limite configurado; mensagens administrativas ou logs de engines externos ainda dependem de cada engine. A consulta não é gravada nos logs e relatórios do RavenEye. Se o mecanismo devolver a consulta refletida em título ou trecho, ela é substituída por um marcador; uma URL que a repita é descartada e contada separadamente. Os arquivos guardam respostas em escopo (título, URL, trecho redigido e sinais de classificação), a fonte e contagens. URLs fora do domínio exato ou de seus subdomínios são ignoradas. Padrões comuns de chaves e senhas são redigidos dos trechos.
 
-Scans integrados também escrevem essas respostas como eventos `search.response` em `<base>_events.jsonl`; o esquema e os eventos de vulnerabilidade estão em [scan-event-log-v1.md](scan-event-log-v1.md). Os eventos do scanner separam resultados confirmados dos candidatos possíveis ou prováveis.
+As respostas aparecem como eventos `search.response` em `<base>_events.jsonl`. Consulte o [esquema dos eventos](scan-event-log-v1.md).
 
 POST evita expor o corpo em URLs e access logs comuns, mas o processo SearXNG recebe o conteúdo da consulta e as engines habilitadas podem encaminhá-lo aos provedores externos. Não trate o serviço local como anonimização.
 
-O RavenEye retém resultados em escopo de baixa confiança para preservar recall; confiança alta exige sinais mais específicos. Isso não confirma uma vulnerabilidade. Verifique a página antes de reportar. A instância local não controla políticas de logging dos mecanismos de busca externos habilitados no SearXNG.
+O RavenEye retém resultados em escopo de baixa confiança para preservar recall; confiança alta exige sinais mais específicos. A instância local não controla políticas de logging dos mecanismos de busca externos habilitados no SearXNG.
 
 Para encerrar:
 

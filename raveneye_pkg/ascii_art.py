@@ -209,22 +209,3 @@ def ascii_main_hall() -> None:
 ║                                                                      ║
 ╚══════════════════════════════════════════════════════════════════════╝
     """ + Style.RESET_ALL)
-    print(Fore.MAGENTA + "                 SALAO PRINCIPAL" + Style.RESET_ALL)
-    print()
-
-def ascii_anarchy() -> None:
-    """Símbolo anarquista em bloco compacto para o Scanner de Vulnerabilidades."""
-    print(Fore.RED + r"""
-              .-----------.
-             /      A      \
-            /     /\      \
-           |     /  \      |
-           |    /----\     |
-           |   /      \    |
-           |  /   /\   \   |
-           | /   /__\   \  |
-           |/              \|
-           |----------------|
-            \              /
-             \____________/
-""" + Style.RESET_ALL)

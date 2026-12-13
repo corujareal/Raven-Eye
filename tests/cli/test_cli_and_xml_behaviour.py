@@ -52,6 +52,6 @@ def test_pinned_resolver_is_mutable_per_host():
 
 
 def test_cli_report_formats_include_all_supported_report_types():
-    text = Path('raveneye/cli/main.py').read_text(encoding='utf-8')
+    text = Path('RavenEye.py').read_text(encoding='utf-8')
     for fmt in ('txt', 'json', 'html', 'csv', 'markdown', 'pdf'):
         assert fmt in text

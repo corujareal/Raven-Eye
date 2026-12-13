@@ -155,32 +155,24 @@ def _netlas_summary(payload: dict[str, Any]) -> dict[str, Any]:
 
 def _leakix_summary(payload: dict[str, Any]) -> dict[str, Any]:
     services = payload.get("services", payload.get("Services"))
-    leaks = payload.get("leaks", payload.get("Leaks"))
     services = services if isinstance(services, list) else []
-    leaks = leaks if isinstance(leaks, list) else []
 
     def compact(items: list[Any]) -> list[dict[str, Any]]:
         out = []
         for item in items[:25]:
             if not isinstance(item, dict):
                 continue
-            leak = item.get("leak") if isinstance(item.get("leak"), dict) else {}
             out.append({
                 "host": str(item.get("host", ""))[:253],
                 "ip": str(item.get("ip", ""))[:64],
                 "port": item.get("port") if isinstance(item.get("port"), (int, str)) else None,
                 "protocol": str(item.get("protocol", ""))[:32],
-                "event_type": str(item.get("event_type", ""))[:120],
-                "leak_type": str(leak.get("type", ""))[:120],
-                "severity": str(leak.get("severity", ""))[:32],
             })
         return out
 
     return {
         "services_count": len(services),
-        "leaks_count": len(leaks),
         "services": compact(services),
-        "leaks": compact(leaks),
     }
 
 

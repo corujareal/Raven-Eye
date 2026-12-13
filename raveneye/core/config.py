@@ -68,7 +68,6 @@ class RavenConfig(BaseModel):
     headless_max_pages: int = Field(default=50, ge=1, le=1_000)
     headless_max_events: int = Field(default=500, ge=10, le=5_000)
     headless_concurrency: int = Field(default=2, ge=1, le=8)
-    cve_records_path: str | None = None
     multi_target_enabled: bool = False
     max_targets: int = Field(default=50, ge=1, le=500)
     scope: ScopeConfig = Field(default_factory=ScopeConfig)
@@ -98,7 +97,6 @@ def _env_overrides() -> dict[str, Any]:
         'RAVENEYE_OUTPUT_DIR':'output_dir','RAVENEYE_DATABASE_PATH':'database_path','RAVENEYE_LOG_PATH':'log_path',
         'RAVENEYE_MAX_TARGETS':'max_targets','RAVENEYE_CRAWL_MAX_DEPTH':'crawl_max_depth',
         'RAVENEYE_RETRY_ATTEMPTS':'retry_attempts','RAVENEYE_RETRY_BACKOFF_SECONDS':'retry_backoff_seconds',
-        'RAVENEYE_CVE_RECORDS_PATH':'cve_records_path',
         'RAVENEYE_HEADLESS_TIMEOUT_MS':'headless_timeout_ms',
         'RAVENEYE_HEADLESS_WAIT_MS':'headless_wait_ms',
         'RAVENEYE_HEADLESS_MAX_PAGES':'headless_max_pages',

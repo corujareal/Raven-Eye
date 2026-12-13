@@ -10,7 +10,6 @@ files.
 
 from pathlib import Path
 from datetime import datetime, timezone
-from collections import Counter
 from xml.sax.saxutils import escape
 
 try:
@@ -29,7 +28,6 @@ except ImportError:
     _REPORTLAB_AVAILABLE = False
     colors = None
 
-from .base import risk_score
 
 if _REPORTLAB_AVAILABLE:
     BLACK = colors.HexColor("#07111F")
@@ -49,13 +47,6 @@ if _REPORTLAB_AVAILABLE:
     BLUE_INK = colors.HexColor("#286A8E")
     TEXT_INK = colors.HexColor("#24394B")
     TEXT_MUTED = colors.HexColor("#526B7C")
-    SEV = {
-        "CRITICAL": RED,
-        "HIGH": colors.HexColor("#FF9A62"),
-        "MEDIUM": colors.HexColor("#F3CB69"),
-        "LOW": CYAN,
-        "INFO": colors.HexColor("#8DA9BA"),
-    }
 
 
 
@@ -75,14 +66,6 @@ def _image_candidates(report: dict) -> list[Path]:
             value = [value]
         if isinstance(value, list):
             candidates.extend(value)
-    # Also support images attached directly to findings.
-    for finding in report.get("vulnerabilities", []) or []:
-        if isinstance(finding, dict):
-            value = finding.get("screenshot") or finding.get("image") or finding.get("images", [])
-            if isinstance(value, (str, Path)):
-                value = [value]
-            if isinstance(value, list):
-                candidates.extend(value)
     seen = set(); result = []
     for raw in candidates:
         try:
@@ -181,86 +164,6 @@ if _REPORTLAB_AVAILABLE:
             canvas.drawString(8 * mm, height - 7 * mm, "RAVENEYE SECURE ROUTE  /  TELEMETRIA LOCAL")
 
 
-def _severity_table(counts):
-    data = [["SEVERIDADE", "QUANTIDADE", "PESO"]]
-    weights = {"CRITICAL": 10, "HIGH": 7, "MEDIUM": 4, "LOW": 1, "INFO": 0}
-    for sev in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"):
-        data.append([sev, str(counts[sev]), str(weights[sev])])
-    table = Table(data, colWidths=[55 * mm, 35 * mm, 25 * mm])
-    style = [
-        ("BACKGROUND", (0, 0), (-1, 0), PURPLE_DARK),
-        ("TEXTCOLOR", (0, 0), (-1, 0), WHITE),
-        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-        ("BACKGROUND", (0, 1), (-1, -1), GREY_DARK),
-        ("TEXTCOLOR", (0, 1), (-1, -1), GREY),
-        ("GRID", (0, 0), (-1, -1), 0.4, BORDER),
-        ("ALIGN", (1, 0), (-1, -1), "CENTER"),
-        ("FONTSIZE", (0, 0), (-1, -1), 8),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [GREY_DARK, colors.HexColor("#211A29")]),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-    ]
-    for idx, sev in enumerate(("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"), 1):
-        style.append(("TEXTCOLOR", (0, idx), (0, idx), SEV[sev]))
-    table.setStyle(TableStyle(style))
-    return table
-
-
-def _normalize_severity(value) -> str:
-    raw = str(value or "INFO").strip().upper()
-    return {
-        "CRITICO": "CRITICAL", "CRÍTICO": "CRITICAL", "ALTO": "HIGH",
-        "MEDIO": "MEDIUM", "MÉDIO": "MEDIUM", "BAIXO": "LOW",
-    }.get(raw, raw if raw in {"CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"} else "INFO")
-
-
-def _normalize_stage(value) -> str:
-    raw = str(value or "POSSIBLE").strip().upper()
-    return raw if raw in {"CONFIRMED", "PROBABLE", "POSSIBLE"} else "POSSIBLE"
-
-
-def _finding_card(finding, styles):
-    sev = _normalize_severity(finding.get("severity", "INFO"))
-    stage = _normalize_stage(finding.get("stage", "POSSIBLE"))
-    title = _safe_text(finding.get("name") or finding.get("id") or "Finding")
-    rows = [
-        [Paragraph(f"<b>{title}</b>", styles["finding_title"]), Paragraph(sev, styles["severity"])],
-        [Paragraph(f"<b>URL:</b> {_safe_text(finding.get('url'))}", styles["body_dark"]),
-         Paragraph(f"<b>Stage:</b> {_safe_text(stage)} · <b>Evidence score:</b> {_safe_text(finding.get('confidence_score', 0))}/100 · <b>Confidence:</b> {_safe_text(finding.get('confidence', 'MEDIUM'))}", styles["body_dark"])],
-    ]
-    details = []
-    recommendation = finding.get("remediation") or finding.get("recommendation")
-    for label, value in (("Descrição", finding.get("description")), ("Evidência", finding.get("evidence")),
-                         ("Impacto", finding.get("impact")), ("Remediação", recommendation)):
-        if value:
-            details.append(Paragraph(f"<b>{label}</b>", styles["label"]))
-            details.append(Paragraph(_safe_text(value, 1200).replace("\n", "<br/>"), styles["body_dark"]))
-    cwe = finding.get("cwe"); cve = finding.get("cve")
-    if cwe or cve:
-        details.append(Paragraph(f"<b>Referências:</b> CWE={_safe_text(cwe)} · CVE={_safe_text(cve)}", styles["body_dark"]))
-    inner = Table([[rows[0][0], rows[0][1]], [rows[1][0], rows[1][1]]], colWidths=[125 * mm, 35 * mm])
-    inner.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#17121D")),
-        ("BACKGROUND", (0, 1), (-1, 1), NAVY),
-        ("TEXTCOLOR", (1, 0), (1, 0), SEV.get(sev, PURPLE)),
-        ("BOX", (0, 0), (-1, -1), 0.7, SEV.get(sev, PURPLE)),
-        ("INNERGRID", (0, 0), (-1, -1), 0.25, BORDER),
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 7), ("RIGHTPADDING", (0, 0), (-1, -1), 7),
-        ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-    ]))
-    flow = [inner]
-    if details:
-        body = Table([[x] for x in details], colWidths=[160 * mm])
-        body.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, -1), GREY_DARK),
-            ("BOX", (0, 0), (-1, -1), 0.7, BORDER),
-            ("LEFTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
-            ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-        ]))
-        flow.append(body)
-    return flow
-
-
 def render_pdf(report: dict, filename: str) -> str:
     """Render a polished, self-contained PDF and return its path."""
     if not _REPORTLAB_AVAILABLE:
@@ -278,47 +181,14 @@ def render_pdf(report: dict, filename: str) -> str:
         safe_report["google_dorks_results"] = safe_dorks
     else:
         safe_report.pop("google_dorks_results", None)
-    raw_js_secrets = safe_report.get("secrets_js", [])
-    if isinstance(raw_js_secrets, list):
-        safe_report["secrets_js"] = [
-            {**item, "valor": "[REDACTED]"} if isinstance(item, dict) else item
-            for item in raw_js_secrets
-        ]
     report = redact_data(safe_report)
 
     target = report.get("target", {}) if isinstance(report.get("target", {}), dict) else {}
     target_name = target.get("domain") or report.get("target") or "N/A"
     ip = target.get("ip") or report.get("ip") or "N/A"
     scan_time = report.get("timestamp") or report.get("started_at") or report.get("date") or datetime.now(timezone.utc).isoformat()
-    scan = report.get("vulnerability_scan") or {}
-    findings = list(report.get("findings") or [])
-    if not findings and isinstance(scan, dict):
-        findings = list(scan.get("findings") or [])
-    findings = [
-        {**finding, "severity": _normalize_severity(finding.get("severity")),
-         "stage": _normalize_stage(finding.get("stage"))}
-        for finding in findings if isinstance(finding, dict)
-    ]
-    from raveneye.scanner.evidence import sanitize_url
-    surface_hints = [
-        {**item, "url": sanitize_url(str(item.get("url", "")))}
-        for item in report.get("surface_hints", []) if isinstance(item, dict)
-    ][:200]
-    if not surface_hints and isinstance(report.get("vulnerabilities"), dict):
-        for category, raw_urls in report["vulnerabilities"].items():
-            urls = raw_urls if isinstance(raw_urls, (list, tuple, set)) else [raw_urls]
-            for raw_url in urls:
-                if isinstance(raw_url, str) and (safe_url := sanitize_url(raw_url)):
-                    surface_hints.append({"category": str(category)[:80], "url": safe_url})
-                    if len(surface_hints) >= 200:
-                        break
-            if len(surface_hints) >= 200:
-                break
-    javascript_secrets = report.get("javascript_secrets", report.get("secrets_js", []))
-    javascript_secrets = [
-        {**item, "url": sanitize_url(str(item.get("url", ""))), "value": "[REDACTED]", "valor": "[REDACTED]"}
-        for item in javascript_secrets if isinstance(item, dict)
-    ][:200] if isinstance(javascript_secrets, list) else []
+    from raveneye.core.urls import sanitize_url
+    dork_results = safe_dorks
     raw_route_templates = report.get("javascript_route_templates")
     if not isinstance(raw_route_templates, list):
         crawler_data = report.get("crawler", {})
@@ -327,18 +197,6 @@ def render_pdf(report: dict, filename: str) -> str:
         value for raw in raw_route_templates if isinstance(raw, str)
         if (value := sanitize_url(raw))
     ))[:200] if isinstance(raw_route_templates, list) else []
-    stage_counts = Counter(finding["stage"] for finding in findings)
-    counts = Counter(finding["severity"] for finding in findings)
-    for sev in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"):
-        counts.setdefault(sev, 0)
-    for stage in ("CONFIRMED", "PROBABLE", "POSSIBLE"):
-        stage_counts.setdefault(stage, 0)
-
-    try:
-        from .dork_results import sanitize_dork_results
-        dork_results = sanitize_dork_results(report)
-    except (ImportError, TypeError, ValueError):
-        dork_results = None
     api_results = report.get("asset_intelligence", {})
     if not isinstance(api_results, dict):
         api_results = {}
@@ -351,8 +209,6 @@ def render_pdf(report: dict, filename: str) -> str:
     styles.add(ParagraphStyle(name="body", parent=styles["BodyText"], fontSize=8.5, leading=12, textColor=TEXT_INK))
     styles.add(ParagraphStyle(name="body_dark", parent=styles["BodyText"], fontSize=8.5, leading=12, textColor=GREY))
     styles.add(ParagraphStyle(name="label", parent=styles["BodyText"], fontSize=8, leading=10, textColor=GREEN, spaceBefore=3))
-    styles.add(ParagraphStyle(name="finding_title", parent=styles["BodyText"], fontSize=10, leading=12, textColor=WHITE))
-    styles.add(ParagraphStyle(name="severity", parent=styles["BodyText"], fontSize=8, leading=10, textColor=WHITE, alignment=TA_CENTER))
     styles.add(ParagraphStyle(name="small", parent=styles["BodyText"], fontSize=7, leading=9, textColor=GREY))
     styles.add(ParagraphStyle(name="small_light", parent=styles["BodyText"], fontSize=7, leading=9, textColor=TEXT_MUTED))
 
@@ -365,8 +221,7 @@ def render_pdf(report: dict, filename: str) -> str:
     # Cover
     cover = Table([[Paragraph("RAVENEYE 6.6.6", styles["cover"])], [Paragraph("I see you", styles["cover_sub"])],
                    [Paragraph(f"<b>Alvo:</b> {_safe_text(target_name)}<br/><b>IP:</b> {_safe_text(ip)}<br/><b>Data:</b> {_safe_text(scan_time)}", styles["cover_sub"])],
-                   [Paragraph(f"<b>RISK SCORE</b> &nbsp; {risk_score(findings):.1f}/10", ParagraphStyle(name="score", parent=styles["cover"], fontSize=19, textColor=RED))]],
-                  colWidths=[160 * mm], rowHeights=[42 * mm, 22 * mm, 40 * mm, 35 * mm])
+                  ], colWidths=[160 * mm], rowHeights=[42 * mm, 22 * mm, 40 * mm])
     cover.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), BLACK), ("BOX", (0, 0), (-1, -1), 1.2, PURPLE),
         ("LEFTPADDING", (0, 0), (-1, -1), 14), ("RIGHTPADDING", (0, 0), (-1, -1), 14),
@@ -375,26 +230,22 @@ def render_pdf(report: dict, filename: str) -> str:
     ]))
     story += [Spacer(1, 12 * mm), _TunnelDiagram(160 * mm, 47 * mm), Spacer(1, 4 * mm), cover, PageBreak()]
 
-    story += [Paragraph("Resumo executivo", styles["h1r"]), Paragraph(
-        f"O scan registrou <b>{len(findings)}</b> findings: <b>{stage_counts['CONFIRMED']}</b> confirmados, "
-        f"<b>{stage_counts['PROBABLE']}</b> prováveis e <b>{stage_counts['POSSIBLE']}</b> possíveis. "
-        "A etapa descreve a força da evidência observada; referências CVE e sinais heurísticos não elevam um finding a confirmado.", styles["body"]),
-        Spacer(1, 5 * mm), _severity_table(counts), Spacer(1, 6 * mm)]
+    story += [Paragraph("Resumo executivo", styles["h1r"]), Spacer(1, 5 * mm)]
     surface = report.get("surface", {}) if isinstance(report.get("surface", {}), dict) else {}
     crawl = report.get("crawler", {}) if isinstance(report.get("crawler", {}), dict) else {}
     metrics = [
-        ["PÁGINAS", "ENDPOINTS", "ARQUIVOS JS", "ERROS", "CONFIRMADOS", "PROVÁVEIS", "POSSÍVEIS"],
+        ["PÁGINAS", "ENDPOINTS", "ARQUIVOS JS", "ERROS"],
         [str(surface.get("urls", len(crawl.get("list", []) or report.get("urls", []) or []))),
          str(surface.get("endpoints", len(crawl.get("endpoints", []) or report.get("endpoints", []) or []))),
          str(surface.get("javascript_files", len(crawl.get("js_urls", []) or []))),
          str(surface.get("crawl_errors", crawl.get("metrics", {}).get("errors", 0) if isinstance(crawl.get("metrics", {}), dict) else 0)),
-         str(stage_counts["CONFIRMED"]), str(stage_counts["PROBABLE"]), str(stage_counts["POSSIBLE"])],
+        ],
     ]
-    mt = Table(metrics, colWidths=[23 * mm] * 7)
+    mt = Table(metrics, colWidths=[40 * mm] * 4)
     mt.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), NAVY), ("TEXTCOLOR", (0, 0), (-1, -1), GREY),
         ("TEXTCOLOR", (0, 0), (1, 0), CYAN), ("TEXTCOLOR", (2, 0), (2, 0), GREEN),
-        ("TEXTCOLOR", (4, 0), (4, 0), RED), ("GRID", (0, 0), (-1, -1), 0.4, BORDER),
+        ("GRID", (0, 0), (-1, -1), 0.4, BORDER),
         ("ALIGN", (0, 0), (-1, -1), "CENTER"), ("FONTSIZE", (0, 0), (-1, -1), 7.5),
         ("FONTNAME", (0, 0), (-1, -1), "Helvetica-Bold"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("TOPPADDING", (0, 0), (-1, -1), 8), ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
@@ -402,12 +253,12 @@ def render_pdf(report: dict, filename: str) -> str:
     story.append(mt)
     dork_count = dork_results.get("total_interessantes", 0) if dork_results else 0
     overview = [
-        ["RESPOSTAS DE BUSCA", "ROTAS PARA REVISAR", "ROTAS JS DINÂMICAS", "CANDIDATOS JS", "INTEGRAÇÕES"],
-        [str(dork_count), str(len(surface_hints)),
+        ["RESPOSTAS DE BUSCA", "ROTAS JS DINÂMICAS", "INTEGRAÇÕES"],
+        [str(dork_count),
          str(surface.get("javascript_route_templates", len(javascript_route_templates))),
-         str(len(javascript_secrets)), str(len(api_results))],
+         str(len(api_results))],
     ]
-    overview_table = Table(overview, colWidths=[32 * mm] * 5)
+    overview_table = Table(overview, colWidths=[53 * mm] * 3)
     overview_table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), PURPLE_DARK), ("BACKGROUND", (0, 1), (-1, 1), NAVY),
         ("TEXTCOLOR", (0, 0), (-1, 0), WHITE), ("TEXTCOLOR", (0, 1), (-1, 1), GREY),
@@ -416,7 +267,9 @@ def render_pdf(report: dict, filename: str) -> str:
         ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"), ("FONTSIZE", (0, 0), (-1, -1), 7.5),
         ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
     ]))
-    story += [Spacer(1, 5 * mm), Paragraph("Sinais do scan", styles["h2r"]), overview_table]
+    story += [Spacer(1, 5 * mm), Paragraph("Atividade", styles["h2r"]), overview_table]
+    for entry in report.get("records", [])[:1000]:
+        story.append(Paragraph(_safe_text(entry, 600), styles["body"]))
     if api_results:
         api_rows = [["PROVEDOR", "ESTADO", "HTTP", "OBSERVAÇÃO"]]
         for provider, result in sorted(api_results.items(), key=lambda pair: str(pair[0]).lower()):
@@ -439,57 +292,6 @@ def render_pdf(report: dict, filename: str) -> str:
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
             ]))
             story += [Spacer(1, 5 * mm), Paragraph("Integrações de inteligência", styles["h2r"]), api_table]
-    story += [PageBreak(), Paragraph("Findings", styles["h1r"])]
-
-    if findings:
-        for idx, finding in enumerate(findings, 1):
-            story.append(Paragraph(f"#{idx}", styles["h2r"]))
-            story.extend(_finding_card(finding, styles))
-            finding_images = []
-            if isinstance(finding, dict):
-                value = finding.get("screenshots") or finding.get("evidence_images") or finding.get("images") or finding.get("screenshot") or finding.get("image")
-                if isinstance(value, (str, Path)):
-                    value = [value]
-                if isinstance(value, list):
-                    for raw in value:
-                        try:
-                            fp = Path(raw).expanduser().resolve()
-                            if fp.is_file() and fp.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"} and fp.stat().st_size <= 12 * 1024 * 1024:
-                                finding_images.append(fp)
-                        except (TypeError, OSError):
-                            continue
-            for fp in finding_images[:4]:
-                try:
-                    story.append(Paragraph(f"<b>Evidência visual:</b> {_safe_text(fp.name, 200)}", styles["label"]))
-                    img = Image(str(fp)); img._restrictSize(150 * mm, 75 * mm); story.append(img)
-                except Exception:
-                    continue
-            story.append(Spacer(1, 5 * mm))
-    else:
-        story.append(Paragraph("Nenhum finding registrado.", styles["body"]))
-
-    if surface_hints:
-        story += [Spacer(1, 3 * mm), Paragraph("Indícios de rota — não verificados", styles["h2r"]), Paragraph(
-            "Estes caminhos coincidem com padrões conhecidos, mas a resposta do endpoint não foi validada. Não são findings confirmados.",
-            styles["body"],
-        )]
-        hint_rows = [[Paragraph("PADRÃO", styles["small"]), Paragraph("ROTA OBSERVADA", styles["small"]), Paragraph("VALIDAÇÃO", styles["small"])]]
-        for item in surface_hints[:40]:
-            hint_rows.append([
-                Paragraph(_safe_text(item.get("category", "padrão de URL"), 100), styles["body_dark"]),
-                Paragraph(_safe_text(item.get("url", ""), 400), styles["body_dark"]),
-                Paragraph("Não verificado", styles["body_dark"]),
-            ])
-        hint_table = Table(hint_rows, colWidths=[35 * mm, 95 * mm, 30 * mm], repeatRows=1, hAlign="LEFT")
-        hint_table.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), PURPLE_DARK), ("BACKGROUND", (0, 1), (-1, -1), GREY_DARK),
-            ("TEXTCOLOR", (0, 0), (-1, 0), WHITE), ("GRID", (0, 0), (-1, -1), 0.35, BORDER),
-            ("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 6),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 6), ("TOPPADDING", (0, 0), (-1, -1), 5),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-        ]))
-        story.append(hint_table)
-
     if javascript_route_templates:
         story += [Spacer(1, 3 * mm), Paragraph("Rotas dinâmicas JavaScript — não requisitadas", styles["h2r"]), Paragraph(
             "Templates observados em chamadas JavaScript. Valores dinâmicos e query strings foram omitidos; os caminhos abaixo não foram requisitados pelo crawler.",
@@ -510,28 +312,6 @@ def render_pdf(report: dict, filename: str) -> str:
             ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
         ]))
         story.append(route_table)
-
-    if javascript_secrets:
-        story += [Spacer(1, 3 * mm), Paragraph("Candidatos a segredo em JavaScript — valores ocultos", styles["h2r"]), Paragraph(
-            "Correspondências de padrões encontradas nos arquivos JS. O conteúdo do possível segredo foi removido do relatório.",
-            styles["body"],
-        )]
-        js_rows = [[Paragraph("PADRÃO", styles["small"]), Paragraph("ARQUIVO", styles["small"]), Paragraph("SEVERIDADE", styles["small"])]]
-        for item in javascript_secrets[:40]:
-            js_rows.append([
-                Paragraph(_safe_text(item.get("type", item.get("tipo", "secret pattern")), 120), styles["body_dark"]),
-                Paragraph(_safe_text(item.get("url", ""), 400), styles["body_dark"]),
-                Paragraph(_safe_text(item.get("severity", "ALTO"), 24), styles["body_dark"]),
-            ])
-        js_table = Table(js_rows, colWidths=[45 * mm, 85 * mm, 30 * mm], repeatRows=1, hAlign="LEFT")
-        js_table.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), PURPLE_DARK), ("BACKGROUND", (0, 1), (-1, -1), GREY_DARK),
-            ("TEXTCOLOR", (0, 0), (-1, 0), WHITE), ("GRID", (0, 0), (-1, -1), 0.35, BORDER),
-            ("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 6),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 6), ("TOPPADDING", (0, 0), (-1, -1), 5),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-        ]))
-        story.append(js_table)
 
     if dork_results:
         story += [Spacer(1, 5 * mm), Paragraph("Busca automatizada — respostas", styles["h1r"])]

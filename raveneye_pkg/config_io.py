@@ -7,11 +7,13 @@ import base64
 import json
 import os
 import re
-import stat
+import tempfile
+from contextlib import suppress
 import sys
 from pathlib import Path
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
+from raveneye_pkg.i18n import normalize_language, translate
 from raveneye_pkg.constants import CONFIG_FILE, DEFAULT_CONFIG
 
 
@@ -129,19 +131,29 @@ def load_config() -> dict:
     """Carrega configuração do JSON com validação de schema e tipos."""
     base = DEFAULT_CONFIG.copy()
     config_path = Path(CONFIG_FILE)
-    if config_path.exists():
+    if config_path.exists() or config_path.is_symlink():
         try:
+            if config_path.is_symlink() or not config_path.is_file():
+                raise OSError("Expected a regular file")
             with open(config_path, "r", encoding="utf-8") as f:
                 loaded = json.load(f)
+            if not isinstance(loaded, dict):
+                raise ValueError("Expected a JSON object")
+            locale = normalize_language(loaded.get("language"))
             for key, value in loaded.items():
+                if key.startswith("_") or key.startswith("scanner_") or key in {"scan_cache_ttl", "cve_records_path"}:
+                    continue
                 if key in DEFAULT_CONFIG and not isinstance(value, type(DEFAULT_CONFIG[key])):
                     # BUG FIX: config editada a mao com tipo errado (ex: max_pages="cem")
                     # nao deve quebrar o programa no meio de um scan — cai no default
-                    print(Fore.YELLOW + f"[!] Config: '{key}' com tipo invalido, usando default." + Style.RESET_ALL)
+                    warning = translate(locale, "Invalid type for {key}. Using the default.")
+                    print(Fore.YELLOW + warning.format(key=key) + Style.RESET_ALL, file=sys.stderr)
                     continue
                 base[key] = value
-        except (json.JSONDecodeError, IOError) as e:
-            print(f"[WARN] Config corrompida, usando defaults: {e}", file=sys.stderr)
+        except (ValueError, OSError, RecursionError):
+            base["_config_unreadable"] = True
+            print(translate(base["language"], "Cannot read {path}. The original file will be preserved.").format(path=CONFIG_FILE), file=sys.stderr)
+    base["language"] = normalize_language(base.get("language"))
     raw = base.get("shodan_api_key", "")
     # Authentication audit guardrails were added in v6.6.6. Clamp old config
     # files that may still contain the previous 50k attempt setting.
@@ -177,22 +189,35 @@ def load_config() -> dict:
     return base
 
 
-def save_config(cfg: dict) -> None:
-    """Salva configuração no JSON com API keys ofuscadas."""
+def save_config(cfg: dict) -> bool:
+    """Save privately and atomically. Environment credentials stay in memory."""
+    if cfg.get("_config_unreadable"):
+        print(translate(cfg.get("language"), "Cannot read {path}. The original file will be preserved.").format(path=CONFIG_FILE), file=sys.stderr)
+        return False
     out = {k: v for k, v in cfg.items() if not k.startswith("_")}
-    for provider, (field, decoded_field, global_name) in _API_KEY_SPECS.items():
-        value = str(state.config.get(decoded_field, "") or getattr(state, global_name, "") or "")
-        out[field] = base64.b64encode(value.encode()).decode() if value else ""
+    for field, decoded_field, _ in _API_KEY_SPECS.values():
+        if decoded_field in cfg:
+            value = str(cfg[decoded_field] or "")
+            out[field] = base64.b64encode(value.encode()).decode() if value else ""
     out["verbose"] = state.VERBOSE_LEVEL
+    destination = Path(CONFIG_FILE)
+    temporary = None
     try:
-        with open(CONFIG_FILE, "w", encoding="utf-8") as f:
-            json.dump(out, f, indent=2, ensure_ascii=False)
-        # As API keys ficam apenas ofuscadas em base64 (nao criptografadas de
-        # verdade), entao restringimos o arquivo a leitura/escrita do dono
-        # para reduzir exposicao a outros usuarios locais na mesma maquina.
-        try:
-            os.chmod(CONFIG_FILE, stat.S_IRUSR | stat.S_IWUSR)
-        except OSError as e:
-            print(f"[WARN] save_config: nao foi possivel restringir permissoes: {e}", file=sys.stderr)
-    except (IOError, PermissionError) as e:
-        print(f"[WARN] save_config: {e}", file=sys.stderr)
+        if destination.is_symlink() or (destination.exists() and not destination.is_file()):
+            raise OSError("Expected a regular file")
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=destination.parent, delete=False
+        ) as stream:
+            temporary = Path(stream.name)
+            json.dump(out, stream, indent=2, ensure_ascii=False, allow_nan=False)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, destination)
+        return True
+    except (OSError, ValueError, TypeError) as exc:
+        print(f"[WARN] {CONFIG_FILE}: {type(exc).__name__}", file=sys.stderr)
+        return False
+    finally:
+        if temporary is not None:
+            with suppress(OSError):
+                temporary.unlink(missing_ok=True)

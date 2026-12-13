@@ -3,7 +3,6 @@ from raveneye.crawler.api_discovery import discover_api_urls, parse_openapi, gra
 from raveneye.crawler.sitemaps import parse_robots, parse_sitemap
 from raveneye_pkg.network import get_js_urls_from_soup
 from bs4 import BeautifulSoup
-from raveneye.reports.html import render
 
 def test_extracts_js_endpoints_and_websockets():
     x=extract_html('https://example.test/a', '<script>fetch("/api/users");</script><a href="/x">x</a><script>wss://socket.example/ws</script>')
@@ -63,6 +62,7 @@ def test_robots_and_sitemap():
     assert r['sitemaps']==['https://e.test/sitemap.xml']
     assert parse_sitemap('<urlset><url><loc>/a</loc></url></urlset>','https://e.test/')==['https://e.test/a']
 
-def test_html_report_has_expected_columns():
-    out=render('https://e.test',[{'severity':'HIGH','name':'Test','url':'https://e.test/x','confidence':'HIGH'}])
-    assert '<th>Severity</th>' in out and '<th>Finding</th>' in out and '<th>URL</th>' in out
+
+def test_sitemap_index_locations_are_discovered():
+    text='<sitemapindex><sitemap><loc>/a.xml</loc></sitemap><sitemap><loc>https://x.test/b.xml</loc></sitemap></sitemapindex>'
+    assert parse_sitemap(text, 'https://x.test/') == ['https://x.test/a.xml','https://x.test/b.xml']

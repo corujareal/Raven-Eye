@@ -147,7 +147,6 @@ def sanitize_dork_results(report: dict) -> dict | None:
             "confidence": confidence,
             "score": score,
             "evidencias": safe_evidence,
-            # A search result is never proof that a vulnerability exists.
             "confirmed": False,
         }
         if row_provider == "SearXNG local (Docker)" and isinstance(item.get("engines"), str):

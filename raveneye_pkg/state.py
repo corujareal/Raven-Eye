@@ -51,18 +51,6 @@ except ImportError:
     PLAYWRIGHT_AVAILABLE = False
 
 try:
-    import jwt as _pyjwt
-    PYJWT_AVAILABLE = True
-except ImportError:
-    PYJWT_AVAILABLE = False
-
-try:
-    import jsbeautifier
-    JSBEAUTIFIER_AVAILABLE = True
-except ImportError:
-    JSBEAUTIFIER_AVAILABLE = False
-
-try:
     from tqdm import tqdm
     TQDM_AVAILABLE = True
 except ImportError:
@@ -109,7 +97,7 @@ _SESSION = requests.Session()
 logger = logging.getLogger("RavenEye")
 
 
-def _setup_logger(log_file: str, level_name: str = "WARNING") -> None:
+def _setup_logger(log_file: str, level_name: str = "WARNING") -> bool:
     """Configura o logger para escrever em arquivo rotativo (5MB x 3 backups).
 
     Mantido separado dos prints coloridos do terminal (que continuam existindo
@@ -117,20 +105,26 @@ def _setup_logger(log_file: str, level_name: str = "WARNING") -> None:
     com outras ferramentas via arquivo/pipe sem depender de parsear a saida
     colorida do terminal.
     """
-    logger.handlers.clear()
-    if not log_file:
-        return
-    try:
-        handler = RotatingFileHandler(log_file, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8")
+    handler = None
+    level = getattr(logging, level_name.upper(), logging.WARNING)
+    if log_file:
+        try:
+            handler = RotatingFileHandler(log_file, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8")
+        except (OSError, ValueError) as exc:
+            print(f"[WARN] {exc}", file=sys.stderr)
+            return False
         handler.setFormatter(logging.Formatter(
             "%(asctime)s %(levelname)s %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
         ))
         handler.addFilter(RedactionFilter())
-        level = getattr(logging, level_name.upper(), logging.WARNING)
         handler.setLevel(level)
+    for previous in list(logger.handlers):
+        logger.removeHandler(previous)
+        previous.close()
+    if handler:
         logger.addHandler(handler)
-    except (OSError, PermissionError) as e:
-        print(f"[WARN] Nao foi possivel abrir log '{log_file}': {e}", file=sys.stderr)
+    logger.setLevel(level)
+    return True
 
 
 # ==================================================================
@@ -188,7 +182,7 @@ def check_dependencies() -> None:
     """Reject missing Python runtime packages; browser engines stay optional.
 
     Browser availability is reported by ``raven doctor`` and checked when a
-    headless crawl is requested. It must not block the CLI, scanner, or the
+    headless crawl is requested. It must not block the CLI or the
     static crawler merely because Firefox or WebKit is not installed.
     """
     from raveneye_pkg.doctor import REQUIRED_DEPENDENCIES, _available

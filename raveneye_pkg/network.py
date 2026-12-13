@@ -54,9 +54,6 @@ def get_stealth_headers() -> dict[str, str]:
     """Headers com maior variacao entre requests, para reduzir a chance de
     um WAF identificar um padrao fixo de fingerprint entre requisicoes.
 
-    Nao faz spoofing de IP/host (X-Forwarded-For/-Host) por padrao — isso
-    e feito de forma isolada e opcional em check_web_cache_poisoning(),
-    onde o objetivo e testar reflexao, nao evasao geral.
     """
     accept_langs = [
         "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
