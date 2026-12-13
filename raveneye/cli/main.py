@@ -10,7 +10,7 @@ from ..core.config import load_config
 from ..crawler.engine import Crawler
 from ..crawler.filters import Scope
 from ..core.targets import normalize_targets
-from .log_viewer import watch as watch_log, safe_delete, export_category
+from .log_viewer import run_watch, safe_delete, export_category
 
 console = Console()
 
@@ -127,9 +127,9 @@ def crawler(urls,output,max_pages,scope,exclude,headless):
 def log_watch(path):
     """Watch a local log until interrupted."""
     try:
-        asyncio.run(watch_log(path, language=saved_language()))
+        run_watch(path, language=saved_language())
     except KeyboardInterrupt:
-        pass
+        click.echo("[WATCH] " + _t("stopped."))
 
 
 @main.command("log-delete", cls=_LogCommand)

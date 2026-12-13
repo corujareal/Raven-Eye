@@ -21,6 +21,7 @@ import requests
 from raveneye.core.logger import RedactionFilter, redact
 
 
+from raveneye_pkg.i18n import translate
 from raveneye_pkg.terminal import init, Fore, Style
 init(autoreset=True)
 
@@ -166,12 +167,15 @@ def _sleep(seconds: float) -> None:
 # ==================================================================
 def signal_handler(sig, frame) -> None:
     """Handler de SIGINT: salva config e encerra."""
-    print("\n\n" + Fore.RED + "[!] Operacao interrompida pelo usuario." + Style.RESET_ALL)
-    try:
-        from raveneye_pkg.config_io import save_config
-        save_config(config)
-    except Exception as exc:
-        logger.warning("Falha ao salvar config durante SIGINT: %s", exc)
+    language = config.get("language", "pt")
+    print("\n\n" + Fore.RED + "[!] " + translate(language, "Interrupted by user.") + Style.RESET_ALL)
+    if config:
+        try:
+            from raveneye_pkg.config_io import save_config
+            if not save_config(config):
+                print(translate(language, "Could not save the configuration."), file=sys.stderr)
+        except Exception as exc:
+            logger.warning("%s (%s)", translate(language, "Could not save the configuration."), type(exc).__name__)
     sys.exit(0)
 
 
@@ -192,8 +196,10 @@ def check_dependencies() -> None:
         modules.append("uvloop")
     missing = [name for name in modules if not _available(name)]
     if missing:
-        print(Fore.RED + "[ERRO] Runtime incompleto (pacotes: " + ", ".join(missing) + ")." + Style.RESET_ALL)
-        print(Fore.YELLOW + "Execute novamente installer/install.sh com acesso à rede e, no Linux, sudo." + Style.RESET_ALL)
+        language = config.get("language", "pt")
+        message = translate(language, "Missing packages: {names}").format(names=", ".join(missing))
+        print(Fore.RED + translate(language, "[ERROR]") + " " + message + Style.RESET_ALL)
+        print(Fore.YELLOW + translate(language, "Check the local environment with raven doctor.") + Style.RESET_ALL)
         raise SystemExit(1)
 
 

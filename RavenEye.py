@@ -243,11 +243,13 @@ def _run_command(args) -> bool:
         print(_t("Exported to: {path}").format(path=dest))
         return True
     if command == "logs":
-        from raveneye.cli.log_viewer import watch, safe_delete, export_category
-        import asyncio
+        from raveneye.cli.log_viewer import run_watch, safe_delete, export_category
 
         if args.watch:
-            asyncio.run(watch(args.watch, language=_LANGUAGE))
+            try:
+                run_watch(args.watch, language=_LANGUAGE)
+            except KeyboardInterrupt:
+                print("[WATCH] " + _t("stopped."))
         elif args.delete:
             prompt = _t("Type 'SIM' to move this file to .raveneye_trash/: ")
             dest = safe_delete(args.delete, confirmation=input(prompt))

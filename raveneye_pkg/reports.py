@@ -21,9 +21,26 @@ from raveneye.reports.local import (
 )
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
-from raveneye_pkg.i18n import saved_language, translate
+from raveneye_pkg.i18n import LocalDisplayError, normalize_language, saved_language, translate
 from raveneye_pkg.state import vprint
 from raveneye_pkg.constants import TOOL_NAME, TOOL_VERSION
+
+
+def _language() -> str:
+    return normalize_language(state.config["language"]) if "language" in state.config else saved_language()
+
+
+def _saved(kind: str, path: str) -> None:
+    if not state.QUIET_MODE:
+        message = translate(_language(), "{kind} saved to {path}")
+        vprint(1, message.format(kind=kind, path=path))
+
+
+def _save_error(kind: str, exc: Exception) -> str:
+    if isinstance(exc, LocalDisplayError):
+        return str(exc)
+    template = translate(_language(), "Could not save {kind} ({error}).")
+    return template.format(kind=kind, error=type(exc).__name__)
 
 
 def _dork_results_for_export(report: dict) -> dict | None:
@@ -281,7 +298,7 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
     report = _safe_report_for_export(report)
     t = report.get("target", {})
     crawl = report.get("crawler", {})
-    language = saved_language()
+    language = _language()
     tr = partial(translate, language)
     now = _report_time(report)
 
@@ -519,33 +536,33 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
 
             f.write("\n" + "=" * 90 + "\n")
     except (IOError, PermissionError) as e:
-        print(Fore.RED + f"[ERRO] save_report: {e}" + Style.RESET_ALL, file=sys.stderr)
+        print(Fore.RED + _save_error("TXT", e) + Style.RESET_ALL, file=sys.stderr)
         raise
 
 
-def save_wordlist(report: dict, filename: str) -> None:
-    """Salva wordlist de todas as URLs encontradas."""
-    report = _safe_report_for_export(report)
-    urls = report.get("crawler", {}).get("all_urls", [])
+def _save_url_list(values, filename: str, label: str) -> bool:
+    """Report success for the current export only."""
     try:
-        Path(filename).write_text("\n".join(sorted(urls)), encoding="utf-8")
-        vprint(1, f"Wordlist salva: {filename} ({len(urls)} URLs)")
-    except (IOError, PermissionError) as e:
-        vprint(2, f"[WARN] save_wordlist: {e}")
+        Path(filename).write_text("\n".join(sorted(values)), encoding="utf-8")
+    except OSError as exc:
+        print(_save_error(label, exc), file=sys.stderr)
+        return False
+    _saved(label, filename)
+    return True
 
 
-def save_endpoints(report: dict, filename: str) -> None:
-    """Salva lista de endpoints encontrados."""
-    report = _safe_report_for_export(report)
-    endpoints = report.get("crawler", {}).get("endpoints", [])
-    try:
-        Path(filename).write_text("\n".join(sorted(endpoints)), encoding="utf-8")
-        vprint(1, f"Endpoints salvos: {filename} ({len(endpoints)} caminhos)")
-    except (IOError, PermissionError) as e:
-        vprint(2, f"[WARN] save_endpoints: {e}")
+def save_wordlist(report: dict, filename: str) -> bool:
+    """Save the URLs from an existing report."""
+    urls = _safe_report_for_export(report).get("crawler", {}).get("all_urls", [])
+    return _save_url_list(urls, filename, "URLs")
 
 
-def save_dorks_file(report: dict, filename: str) -> None:
+def save_endpoints(report: dict, filename: str) -> bool:
+    endpoints = _safe_report_for_export(report).get("crawler", {}).get("endpoints", [])
+    return _save_url_list(endpoints, filename, translate(_language(), "Endpoints"))
+
+
+def save_dorks_file(report: dict, filename: str) -> bool:
     """Salva respostas de buscas automatizadas sem payloads de consulta.
     
     BUG FIX: garante que logs do Google Hacking apareçam no leitor de logs.
@@ -579,12 +596,14 @@ def save_dorks_file(report: dict, filename: str) -> None:
     try:
         abs_path = str(Path(filename).resolve())
         Path(filename).write_text("\n".join(lines), encoding="utf-8")
-        print(Fore.GREEN + f"[+] Respostas salvas: {abs_path} ({gdr.get('total_interessantes', 0) if gdr else 0} resultados)" + Style.RESET_ALL)
-    except (IOError, PermissionError) as e:
-        print(Fore.RED + f"[ERRO] save_dorks_file: {e}" + Style.RESET_ALL, file=sys.stderr)
+        _saved(translate(_language(), "Search results"), abs_path)
+    except OSError as exc:
+        print(Fore.RED + _save_error(translate(_language(), "Search results"), exc) + Style.RESET_ALL, file=sys.stderr)
+        return False
+    return True
 
 
-def save_nmap_file(report: dict, filename: str) -> None:
+def save_nmap_file(report: dict, filename: str) -> bool:
     """Salva arquivo separado do resultado Nmap para o leitor de logs.
     
     BUG FIX: garante que logs do Nmap apareçam no leitor de logs.
@@ -623,9 +642,11 @@ def save_nmap_file(report: dict, filename: str) -> None:
     try:
         abs_path = str(Path(filename).resolve())
         Path(filename).write_text("\n".join(lines), encoding="utf-8")
-        print(Fore.GREEN + f"[+] Nmap salvo: {abs_path}" + Style.RESET_ALL)
-    except (IOError, PermissionError) as e:
-        print(Fore.RED + f"[ERRO] save_nmap_file: {e}" + Style.RESET_ALL, file=sys.stderr)
+        _saved("Nmap", abs_path)
+    except OSError as exc:
+        print(Fore.RED + _save_error("Nmap", exc) + Style.RESET_ALL, file=sys.stderr)
+        return False
+    return True
 
 
 # ==================================================================
@@ -660,9 +681,9 @@ def save_report_json(report: dict, filename: str) -> None:
             json.dumps(output, indent=2, ensure_ascii=False, default=str),
             encoding="utf-8"
         )
-        vprint(1, f"JSON salvo: {filename}")
+        _saved("JSON", filename)
     except (IOError, PermissionError) as e:
-        vprint(2, f"[WARN] save_report_json: {e}")
+        vprint(2, "[WARN] " + _save_error("JSON", e))
         raise
 
 
@@ -674,7 +695,7 @@ def save_report_html(report: dict, filename: str) -> None:
     report = _safe_report_for_export(report)
     t = report.get("target", {})
     crawl = report.get("crawler", {})
-    language = saved_language()
+    language = _language()
     tr = partial(translate, language)
     now = _report_time(report)
 
@@ -830,9 +851,9 @@ def save_report_html(report: dict, filename: str) -> None:
     html_parts.append("</body></html>")
     try:
         Path(filename).write_text("".join(html_parts), encoding="utf-8")
-        vprint(1, f"HTML salvo: {filename}")
+        _saved("HTML", filename)
     except (IOError, PermissionError) as e:
-        vprint(2, f"[WARN] save_report_html: {e}")
+        vprint(2, "[WARN] " + _save_error("HTML", e))
         raise
 
 
@@ -844,7 +865,7 @@ def save_report_markdown(report: dict, filename: str) -> None:
     report = _safe_report_for_export(report)
     t = report.get("target", {})
     crawl = report.get("crawler", {})
-    tr = partial(translate, saved_language())
+    tr = partial(translate, _language())
     now = _report_time(report)
     lines = [
         f"# RavenEye v{TOOL_VERSION} — {tr('Security report')}",
@@ -916,9 +937,9 @@ def save_report_markdown(report: dict, filename: str) -> None:
 
     try:
         Path(filename).write_text("\n".join(lines), encoding="utf-8")
-        vprint(1, f"Markdown salvo: {filename}")
+        _saved("Markdown", filename)
     except (IOError, PermissionError) as e:
-        vprint(2, f"[WARN] save_report_markdown: {e}")
+        vprint(2, "[WARN] " + _save_error("Markdown", e))
         raise
 
 
@@ -939,9 +960,9 @@ def save_report_csv(report: dict, filename: str) -> None:
     try:
         with open(filename, "w", newline="", encoding="utf-8") as f:
             csv.writer(f).writerows([[_csv_safe_cell(cell) for cell in row] for row in rows])
-        vprint(1, f"CSV salvo: {filename} ({len(rows) - 1} registros)")
+        _saved("CSV", filename)
     except (IOError, PermissionError) as e:
-        vprint(2, f"[WARN] save_report_csv: {e}")
+        vprint(2, "[WARN] " + _save_error("CSV", e))
         raise
 
 
@@ -997,16 +1018,16 @@ def _publish_pdf_for_easy_access(filename: str, target_dir: str = "reports/PDF")
     return str(dest)
 
 
-def save_report_pdf(report: dict, filename: str) -> None:
+def save_report_pdf(report: dict, filename: str) -> str:
     """Gera o relatório PDF e publica uma cópia em ``reports/PDF`` para fácil acesso."""
     try:
         from raveneye.reports.pdf import render_pdf
-        render_pdf(_safe_report_for_export(report), filename)
+        render_pdf(_safe_report_for_export(report), filename, language=_language())
         easy_path = _publish_pdf_for_easy_access(filename)
-        vprint(1, f"PDF salvo: {filename}")
-        vprint(1, f"PDF de fácil acesso: {easy_path}")
+        _saved("PDF", filename)
+        return easy_path
     except Exception as e:
-        vprint(2, f"[WARN] save_report_pdf: {e}")
+        vprint(2, "[WARN] " + _save_error("PDF", e))
         raise
 
 
@@ -1045,91 +1066,92 @@ def convert_report(source: str, destination: str, fmt: str) -> Path:
 
 
 def save_all_reports(report: dict, base: str) -> None:
-    """Salva TXT, JSON, HTML, Markdown, CSV, wordlist, endpoints, dorks e nmap
-    — todos no MESMO diretorio de 'base', para nao espalhar arquivos de um
-    mesmo scan em lugares diferentes."""
-    events_fname = base + "_events.jsonl"
+    """List outputs produced by this run, even if an optional export failed."""
+    from raveneye_pkg.config_io import _safe_domain_filename
+
+    tr = partial(translate, _language())
+    files: list[tuple[str, str]] = []
+
+    def failed(kind: str, exc: Exception) -> None:
+        message = _save_error(kind, exc)
+        if state.QUIET_MODE:
+            print(message, file=sys.stderr)
+        else:
+            print(Fore.YELLOW + "[!] " + message + Style.RESET_ALL)
+
+    events = base + "_events.jsonl"
     try:
-        # Persist the primary scan log before optional exporters such as PDF.
-        save_scan_events(report, events_fname)
+        save_scan_events(report, events)
     except Exception as exc:
-        vprint(2, f"[WARN] save_scan_events: {type(exc).__name__}")
-    save_report(report, base + ".txt", state.config.get("report_link_limit", 200))
-    save_wordlist(report, base + "_wordlist.txt")
-    save_endpoints(report, base + "_endpoints.txt")
-    save_report_json(report, base + "_report.json")
-    save_report_html(report, base + "_report.html")
-    save_report_markdown(report, base + "_report.md")
-    save_report_csv(report, base + "_report.csv")
-    main_pdf = base + "_report.pdf"
-    try:
-        save_report_pdf(report, main_pdf)
-    except Exception as exc:
-        vprint(2, f"[WARN] PDF indisponível: {type(exc).__name__}")
-        if not state.QUIET_MODE:
-            print(Fore.YELLOW + f"[!] PDF não gerado ({type(exc).__name__}); os demais relatórios serão salvos." + Style.RESET_ALL)
-    easy_pdf_candidate = Path.cwd() / "reports" / "PDF" / Path(main_pdf).name
-    if easy_pdf_candidate.is_file():
-        easy_pdf = str(easy_pdf_candidate.resolve())
-    elif Path(main_pdf).is_file():
-        easy_pdf = str(Path(main_pdf).resolve())
+        failed("JSONL", exc)
     else:
-        easy_pdf = ""
+        files.append((tr("Events"), events))
 
-    # BUG FIX: dorks e nmap agora salvos no mesmo diretorio de 'base' (antes
-    # iam parar soltos no diretorio atual, fora de reports/<dominio>_<ts>/)
-    out_dir = Path(base).parent
-    domain = report.get("target", {}).get("domain", "alvo").replace(".", "_")
-    dorks_fname = str(out_dir / f"RavenEye_dorks_{domain}_{int(time.time())}.txt")
-    save_dorks_file(report, dorks_fname)
+    text_file = base + ".txt"
+    save_report(report, text_file, state.config.get("report_link_limit", 200))
+    files.append((tr("Report"), text_file))
+    for label, suffix, writer in (
+        ("URLs", "_wordlist.txt", save_wordlist),
+        (tr("Endpoints"), "_endpoints.txt", save_endpoints),
+        ("JSON", "_report.json", save_report_json),
+        ("HTML", "_report.html", save_report_html),
+        ("Markdown", "_report.md", save_report_markdown),
+        ("CSV", "_report.csv", save_report_csv),
+    ):
+        path = base + suffix
+        if writer(report, path) is not False:
+            files.append((label, path))
 
+    try:
+        pdf_copy = save_report_pdf(report, base + "_report.pdf")
+    except Exception as exc:
+        failed("PDF", exc)
+    else:
+        if pdf_copy:
+            files.append((tr("PDF copy"), pdf_copy))
+            if not state.QUIET_MODE:
+                files.append((tr("Latest PDF"), str(Path(pdf_copy).with_name("LATEST.pdf"))))
+
+    directory = Path(base).parent
+    domain = _safe_domain_filename(str(report.get("target", {}).get("domain") or "alvo"))
+    stamp = int(time.time())
+    responses = str(directory / f"RavenEye_dorks_{domain}_{stamp}.txt")
+    if save_dorks_file(report, responses):
+        files.append((tr("Search results"), responses))
     if report.get("nmap") is not None:
-        nmap_fname = str(out_dir / f"RavenEye_nmap_{domain}_{int(time.time())}.txt")
-        save_nmap_file(report, nmap_fname)
-    else:
-        nmap_fname = None
+        nmap_file = str(directory / f"RavenEye_nmap_{domain}_{stamp}.txt")
+        if save_nmap_file(report, nmap_file):
+            files.append(("Nmap", nmap_file))
 
-    elapsed = report.get("elapsed", 0)
-    cwd = str(out_dir.resolve())
-    if state.QUIET_MODE:
-        generated_paths = [f"{base}.txt", f"{base}_report.json", f"{base}_report.html",
-                           f"{base}_report.md", f"{base}_report.csv", f"{base}_wordlist.txt",
-                           f"{base}_endpoints.txt", dorks_fname]
-        if easy_pdf:
-            generated_paths.append(easy_pdf)
-        if Path(events_fname).is_file():
-            generated_paths.append(events_fname)
-        if nmap_fname:
-            generated_paths.append(nmap_fname)
-        for p in generated_paths:
-            print(p)
-    else:
-        print(Fore.GREEN + f"\n[OK] Concluido em {int(elapsed//60)}m{int(elapsed%60)}s" + Style.RESET_ALL)
-        print(Fore.CYAN + f"[DIR] Arquivos salvos em: {cwd}" + Style.RESET_ALL)
-        if easy_pdf:
-            print(Fore.MAGENTA + f"[PDF] Acesso rápido: {easy_pdf}" + Style.RESET_ALL)
-            print(Fore.MAGENTA + f"[PDF] Sempre o mais recente: {Path(easy_pdf).parent / 'LATEST.pdf'}" + Style.RESET_ALL)
-        print(Fore.GREEN + f"  Relatorio : {base}.txt" + Style.RESET_ALL)
-        print(Fore.GREEN + f"  JSON      : {base}_report.json" + Style.RESET_ALL)
-        print(Fore.GREEN + f"  HTML      : {base}_report.html" + Style.RESET_ALL)
-        print(Fore.GREEN + f"  Markdown  : {base}_report.md" + Style.RESET_ALL)
-        print(Fore.GREEN + f"  CSV       : {base}_report.csv" + Style.RESET_ALL)
-        print(Fore.GREEN + f"  Wordlist  : {base}_wordlist.txt" + Style.RESET_ALL)
-        print(Fore.GREEN + f"  Endpoints : {base}_endpoints.txt" + Style.RESET_ALL)
-        print(Fore.GREEN + f"  Dorks     : {dorks_fname}" + Style.RESET_ALL)
-        if Path(events_fname).is_file():
-            print(Fore.GREEN + f"  Eventos   : {events_fname}" + Style.RESET_ALL)
-        if nmap_fname:
-            print(Fore.GREEN + f"  Nmap      : {nmap_fname}" + Style.RESET_ALL)
-        _offer_open_report(base + ".txt")
+    if not state.QUIET_MODE:
+        print(Fore.GREEN + "\n[OK] " + tr("Completed in {duration}").format(duration=_duration(report)) + Style.RESET_ALL)
+        print(Fore.CYAN + "[DIR] " + tr("Files saved in {path}").format(path=directory.resolve()) + Style.RESET_ALL)
+    for label, path in files:
+        if Path(path).is_file():
+            print(path if state.QUIET_MODE else Fore.GREEN + f"  {label:<16} {path}" + Style.RESET_ALL)
+    if not state.QUIET_MODE:
+        _offer_open_report(text_file)
 
 
 def _offer_open_report(txt_path: str) -> None:
-    """Oferece abrir o relatório TXT ao terminar."""
+    """Preview sanitized text, without passing a report path to a shell or pager."""
+    from raveneye.cli.log_viewer import _safe_log_line
+
+    language = _language()
+    tr = partial(translate, language)
+    yes = {"pt": "s", "es": "s", "ru": "д", "en": "y"}
     try:
-        choice = input("\nDeseja visualizar o relatorio agora? (s/N): ").strip().lower()
-        if choice == "s":
-            pager = "less" if shutil.which("less") else "cat"
-            subprocess.run([pager, txt_path])
-    except Exception as e:
-        vprint(2, f"[WARN] _offer_open_report: {e}")
+        choice = input("\n" + tr("Open the report now? [y/N] ")).strip().casefold()
+        if choice != yes[language]:
+            return
+        with Path(txt_path).open(encoding="utf-8", errors="replace") as stream:
+            content = "".join(_safe_log_line(line, language=language) for line in stream)
+        if shutil.which("less"):
+            subprocess.run(["less"], input=content, text=True, check=True,
+                           env={**os.environ, "LESSSECURE": "1"})
+        else:
+            print(content, end="")
+    except EOFError:
+        return
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        print(tr("Could not display the report ({error}).").format(error=type(exc).__name__), file=sys.stderr)

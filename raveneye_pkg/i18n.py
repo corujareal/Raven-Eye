@@ -9,6 +9,19 @@ LANGUAGE_NAMES = {"en": "English", "pt": "Português", "es": "Español", "ru": "
 
 # English source keys; translations in Portuguese, Spanish and Russian order.
 CATALOG = {
+    "Interrupted by user.": ("Operação interrompida pelo usuário.", "Operación interrumpida por el usuario.", "Операция прервана пользователем."),
+    "Missing packages: {names}": ("Faltam pacotes: {names}", "Faltan paquetes: {names}", "Отсутствуют пакеты: {names}"),
+    "Check the local environment with raven doctor.": ("Confira o ambiente local com raven doctor.", "Comprueba el entorno local con raven doctor.", "Проверьте локальное окружение командой raven doctor."),
+    "Files saved in {path}": ("Arquivos salvos em {path}", "Archivos guardados en {path}", "Файлы сохранены в {path}"),
+    "Completed in {duration}": ("Concluído em {duration}", "Completado en {duration}", "Выполнено за {duration}"),
+    "{kind} saved to {path}": ("{kind} salvo em {path}", "{kind} guardado en {path}", "{kind} сохранён в {path}"),
+    "Could not save {kind} ({error}).": ("Não foi possível salvar {kind} ({error}).", "No se pudo guardar {kind} ({error}).", "Не удалось сохранить {kind} ({error})."),
+    "Report": ("Relatório", "Informe", "Отчёт"),
+    "Events": ("Eventos", "Eventos", "События"),
+    "Latest PDF": ("PDF mais recente", "PDF más reciente", "Последний PDF"),
+    "PDF copy": ("Cópia do PDF", "Copia del PDF", "Копия PDF"),
+    "Open the report now? [y/N] ": ("Abrir o relatório agora? [s/N] ", "¿Abrir el informe ahora? [s/N] ", "Открыть отчёт сейчас? [д/Н] "),
+    "Could not display the report ({error}).": ("Não foi possível exibir o relatório ({error}).", "No se pudo mostrar el informe ({error}).", "Не удалось показать отчёт ({error})."),
     "Final report": ("Relatório final", "Informe final", "Итоговый отчёт"),
     "Duration": ("Duração", "Duración", "Длительность"),
     "Metric": ("Métrica", "Métrica", "Показатель"),

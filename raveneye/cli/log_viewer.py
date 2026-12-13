@@ -1,5 +1,7 @@
 from __future__ import annotations
 import asyncio, pathlib, shutil, time, json, csv
+import signal
+import threading
 import unicodedata
 from datetime import datetime, timezone
 from uuid import uuid4
@@ -154,6 +156,18 @@ def _pdf_report_from_events(rows: list[dict], fallback_target: str) -> dict:
     if api_results:
         report["asset_intelligence"] = api_results
     return report
+
+
+def run_watch(path: str, *, language: str = "pt") -> None:
+    """Let Ctrl+C interrupt only this reader, then restore the caller's handler."""
+    main_thread = threading.current_thread() is threading.main_thread()
+    if main_thread:
+        previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        asyncio.run(watch(path, language=language))
+    finally:
+        if main_thread:
+            signal.signal(signal.SIGINT, previous)
 
 
 async def watch(path: str, interval: float = .5, *, language: str = "pt"):

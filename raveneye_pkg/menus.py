@@ -62,7 +62,7 @@ from raveneye.core.targets import normalize_targets
 
 
 from raveneye_pkg.state import PLAYWRIGHT_AVAILABLE
-from raveneye.cli.log_viewer import watch as _watch_log, safe_delete as _safe_delete_log, export_category as _export_log_category, export_report_file as _export_report_file, format_menu as _log_format_menu, _safe_log_line
+from raveneye.cli.log_viewer import run_watch as _watch_log, safe_delete as _safe_delete_log, export_category as _export_log_category, export_report_file as _export_report_file, format_menu as _log_format_menu, _safe_log_line
 
 
 def _confirm_aggressive(target: str) -> bool:
@@ -616,7 +616,7 @@ def menu_logs() -> None:
                 continue
             print(Fore.CYAN + "[WATCH] " + _t("Ctrl+C to stop.") + Style.RESET_ALL)
             try:
-                asyncio.run(_watch_log(str(target), language=state.config.get("language", "pt")))
+                _watch_log(str(target), language=state.config.get("language", "pt"))
             except KeyboardInterrupt:
                 print(Fore.YELLOW + "\n[WATCH] " + _t("stopped.") + Style.RESET_ALL)
             except (OSError, ValueError) as exc:
@@ -728,7 +728,7 @@ def _log_file_viewer(filename: str) -> None:
         elif command == "watch":
             print(Fore.CYAN + "[WATCH] " + _t("Ctrl+C to stop.") + Style.RESET_ALL)
             try:
-                asyncio.run(_watch_log(filename, language=language))
+                _watch_log(filename, language=language)
             except KeyboardInterrupt:
                 print(Fore.YELLOW + "\n[WATCH] " + _t("stopped.") + Style.RESET_ALL)
             except (OSError, ValueError) as exc:
