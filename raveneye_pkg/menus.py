@@ -8,6 +8,9 @@ import asyncio
 import json
 import csv
 import glob
+from fnmatch import fnmatchcase
+from itertools import chain
+import stat
 import os
 import random
 import re
@@ -353,17 +356,9 @@ def _validate_grep_pattern(pattern: str) -> bool:
     for f in forbidden:
         if f in pattern:
             return False
-    if re.search(r"[^a-zA-Z0-9.\-_*?|^$\s\[\](){}+\\]", pattern):
+    if re.search(r"[^\w.\-*?|^$\s\[\](){}+\\]", pattern):
         return False
     return True
-
-
-def _is_log_subcategory(f: str) -> bool:
-    """Retorna True se o arquivo é uma subcategoria (não relatorio principal)."""
-    name = Path(f).name
-    return any(tag in name for tag in [
-        "_wordlist", "_endpoints", "_dorks_", "_nmap_", "_report."
-    ])
 
 
 def _find_report_files(pattern: str) -> list[str]:
@@ -371,33 +366,29 @@ def _find_report_files(pattern: str) -> list[str]:
     normais salvam desde a reorganizacao de output) quanto no diretorio atual
     (arquivos soltos de ferramentas standalone como VirusTotal/subdominios,
     ou relatorios de versoes antigas). Ordenado do mais recente para o mais antigo."""
-    found: set[str] = set()
-    reports_dir = Path("reports")
-    # Resolve every entry before presenting it.  The log menu is also used as
-    # the source for ``watch``, ``delete`` and export operations; absolute
-    # paths remove the ambiguity between a report in ``reports/`` and a file
-    # with the same name in the caller's current directory.
-    if reports_dir.is_dir():
-        found.update(str(p.resolve()) for p in reports_dir.rglob(pattern))
-    found.update(str(Path(p).resolve()) for p in glob.glob(pattern))
-    return sorted(found, key=lambda f: Path(f).stat().st_mtime if Path(f).exists() else 0, reverse=True)
+    reports = Path("reports")
+    nested = reports.rglob(pattern) if reports.is_dir() and not reports.is_symlink() else ()
+    found = {}
+    for path in chain(Path.cwd().glob(pattern), nested):
+        try:
+            info = path.lstat()
+        except OSError:
+            continue  # File was rotated, removed or is inaccessible.
+        if stat.S_ISREG(info.st_mode):
+            found[str(path.absolute())] = info.st_mtime_ns
+    return sorted(found, key=lambda name: (-found[name], name))
 
 
 def _list_exportable_reports() -> list[str]:
-    """Lista apenas artefatos de relatório exportáveis, numerados por idade."""
-    patterns = (
-        "RavenEye_*.txt", "RavenEye_*.json", "RavenEye_*.jsonl",
-        "RavenEye_*.html", "RavenEye_*.csv", "RavenEye_*.md",
-        "RavenEye_*.pdf",
-    )
-    found: set[str] = set()
-    for pattern in patterns:
-        found.update(_find_report_files(pattern))
-    return sorted(
-        (f for f in found if Path(f).is_file()),
-        key=lambda f: Path(f).stat().st_mtime,
-        reverse=True,
-    )
+    """Collect all supported formats in a single walk of the report tree."""
+    formats = {".txt", ".json", ".jsonl", ".html", ".csv", ".md", ".pdf"}
+    return [p for p in _find_report_files("RavenEye_*") if Path(p).suffix.lower() in formats]
+
+
+def _log_number(raw: str) -> int | None:
+    if raw.isdecimal() and len(raw) <= 12:
+        return int(raw)
+    return None
 
 
 def _export_report_submenu(source: str | None = None) -> None:
@@ -435,12 +426,13 @@ def _export_report_submenu(source: str | None = None) -> None:
     if choice == "99":
         show_manual("exports")
         return
-    if not choice.isdigit() or not (1 <= int(choice) <= len(reports)):
+    number = _log_number(choice)
+    if number is None or not 1 <= number <= len(reports):
         print(Fore.RED + "[!] " + _t("Invalid file.") + Style.RESET_ALL)
         input(_t("Press Enter to continue..."))
         return
 
-    selected = Path(reports[int(choice) - 1])
+    selected = Path(reports[number - 1])
     _clear_screen()
     print(Fore.MAGENTA + "\n<===== " + _t("EXPORT REPORT") + " =====>" + Style.RESET_ALL)
     print(Fore.WHITE + "\n" + _t("Selected file: {path}").format(path=selected) + Style.RESET_ALL)
@@ -502,25 +494,34 @@ def menu_logs() -> None:
 
     while True:
         search_dir = f"{Path.cwd()} " + _t("(and reports/ recursively)")
-        txt_todos = _find_report_files("RavenEye_*.txt")
-        txt_dorks = _find_report_files("RavenEye_dorks_*.txt")
-        txt_nmap = _find_report_files("RavenEye_nmap_*.txt")
-        txt_wordlist = _find_report_files("RavenEye_*_wordlist.txt")
-        txt_endpoints = _find_report_files("RavenEye_*_endpoints.txt")
-        txt_csv = _find_report_files("RavenEye_*_report.csv")
-        txt_markdown = _find_report_files("RavenEye_*_report.md")
-        txt_vt = _find_report_files("RavenEye_virustotal_*.txt")
-        txt_subs = _find_report_files("RavenEye_subdomains_bf_*.txt")
-        # Keep the canonical timestamped name and the compact legacy name
-        # visible; both are produced by supported report paths.
-        txt_events = sorted(set(
-            _find_report_files("RavenEye_*_events.jsonl")
-            + _find_report_files("RavenEye_events.jsonl")
-        ), key=lambda item: Path(item).stat().st_mtime if Path(item).exists() else 0, reverse=True)
-        txt_completos = [f for f in txt_todos if not _is_log_subcategory(f)]
+        reports = [(path, Path(path).name) for path in _find_report_files("RavenEye_*")]
+
+        def matching(*patterns):
+            return [path for path, name in reports
+                    if any(fnmatchcase(name, pattern) for pattern in patterns)]
+
+        txt_dorks = matching("RavenEye_dorks_*.txt", "RavenEye_*_dorks_*.txt", "RavenEye_*_dorks.txt")
+        txt_nmap = matching("RavenEye_nmap_*.txt", "RavenEye_*_nmap_*.txt", "RavenEye_*_nmap.txt")
+        txt_wordlist = matching("RavenEye_*_wordlist.txt")
+        txt_endpoints = matching("RavenEye_*_endpoints.txt")
+        txt_csv = matching("RavenEye_*_report.csv")
+        txt_markdown = matching("RavenEye_*_report.md")
+        txt_vt = matching("RavenEye_virustotal_*.txt")
+        txt_subs = matching("RavenEye_subdomains_bf_*.txt")
+        txt_events = matching("RavenEye_*_events.jsonl", "RavenEye_events.jsonl")
+        special = set(chain(txt_dorks, txt_nmap, txt_wordlist, txt_endpoints, txt_vt, txt_subs))
+        txt_completos = [p for p in matching("*.txt") if p not in special]
         log_file_cfg = state.config.get("log_file", "raveneye.log")
-        txt_structured_log = sorted(glob.glob(f"{log_file_cfg}*")) if log_file_cfg else []
-        txt_audit = sorted(glob.glob("raveneye_audit_log.txt"))
+        txt_structured_log = []
+        if log_file_cfg:
+            log_name = str(Path(log_file_cfg).expanduser())
+            txt_structured_log = sorted(
+                f for f in glob.glob(glob.escape(log_name) + "*")
+                if (f == log_name or (f.startswith(log_name + ".") and f[len(log_name)+1:].isdigit()))
+                and not Path(f).is_symlink() and Path(f).is_file()
+            )
+        audit = Path("raveneye_audit_log.txt")
+        txt_audit = [str(audit)] if audit.is_file() and not audit.is_symlink() else []
 
         all_categorized = [
             ("<==== " + _t("MAIN REPORT (TXT)") + " ====>", txt_completos),
@@ -609,12 +610,15 @@ def menu_logs() -> None:
                 continue
             print(Fore.CYAN + "[WATCH] " + _t("Ctrl+C to stop.") + Style.RESET_ALL)
             try:
-                asyncio.run(_watch_log(str(target)))
+                asyncio.run(_watch_log(str(target), language=state.config.get("language", "pt")))
             except KeyboardInterrupt:
                 print(Fore.YELLOW + "\n[WATCH] " + _t("stopped.") + Style.RESET_ALL)
+            except (OSError, ValueError) as exc:
+                print(Fore.RED + _t("Error opening file ({error}).").format(error=type(exc).__name__) + Style.RESET_ALL)
             continue
-        if choice.isdigit():
-            idx = int(choice) - 1
+        number = _log_number(choice)
+        if number is not None:
+            idx = number - 1
             if 0 <= idx < len(all_files):
                 _log_file_viewer(all_files[idx])
             else:
@@ -643,10 +647,11 @@ def _log_file_viewer(filename: str) -> None:
     """Exibe arquivo de log com comandos interativos."""
     print(Fore.GREEN + f"\n[ LOG: {filename} ]" + Style.RESET_ALL)
     try:
-        raw_lines = Path(filename).read_text(encoding="utf-8", errors="replace").splitlines()
-        lines = [_safe_log_line(line).rstrip("\n") for line in raw_lines]
+        language = state.config.get("language", "pt")
+        with Path(filename).open(encoding="utf-8", errors="replace") as stream:
+            lines = [_safe_log_line(line, language=language).rstrip("\n") for line in stream]
         print("  " + _t("{count} lines | Enter a command or 'sair'").format(count=len(lines)) + "\n")
-    except (IOError, FileNotFoundError) as e:
+    except OSError as e:
         print(Fore.RED + _t("Error opening file ({error}).").format(error=type(e).__name__) + Style.RESET_ALL)
         return
 
@@ -656,7 +661,7 @@ def _log_file_viewer(filename: str) -> None:
         print(Fore.WHITE + "  99 - " + _t("Manual") + "  |  00 - " + _t("Back") + Style.RESET_ALL)
         cmd = input(f"({Path(filename).name}) > ").strip()
 
-        if not cmd or cmd.lower() in {"00", "sair"}:
+        if not cmd or cmd.lower() in {"00", "sair", "exit", "salir", "выход"}:
             break
         if cmd == "99":
             show_manual("logs")
@@ -669,24 +674,23 @@ def _log_file_viewer(filename: str) -> None:
                 print(Fore.RED + "[!] " + _t("Invalid pattern. Use only permitted letters, numbers and symbols.") + Style.RESET_ALL)
                 continue
             try:
-                results = [l for l in lines if re.search(pattern, l, re.IGNORECASE)]
+                search = re.compile(pattern, re.IGNORECASE).search
+                results = [line for line in lines if search(line)]
                 print(Fore.CYAN + "  " + _t("{count} results:").format(count=len(results)) + Style.RESET_ALL)
                 for r in results[:200]:
                     print(f"  {r}")
-            except re.error as e:
+            except (re.error, OverflowError, RecursionError):
                 print(Fore.RED + _t("Invalid regular expression.") + Style.RESET_ALL)
 
-        elif command == "head":
-            parts = cmd.split()
-            n = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 10
-            for l in lines[:n]:
-                print(l)
-
-        elif command == "tail":
-            parts = cmd.split()
-            n = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 10
-            for l in lines[-n:]:
-                print(l)
+        elif command in {"head", "tail"}:
+            parts = cmd.split(maxsplit=1)
+            n = _log_number(parts[1]) if len(parts) == 2 else 10
+            if n is None:
+                print(Fore.RED + _t("Invalid line count.") + Style.RESET_ALL)
+                continue
+            if n:
+                for line in (lines[:n] if command == "head" else lines[-n:]):
+                    print(line)
 
         elif command == "less":
             if shutil.which("less"):
@@ -718,9 +722,11 @@ def _log_file_viewer(filename: str) -> None:
         elif command == "watch":
             print(Fore.CYAN + "[WATCH] " + _t("Ctrl+C to stop.") + Style.RESET_ALL)
             try:
-                asyncio.run(_watch_log(filename))
+                asyncio.run(_watch_log(filename, language=language))
             except KeyboardInterrupt:
                 print(Fore.YELLOW + "\n[WATCH] " + _t("stopped.") + Style.RESET_ALL)
+            except (OSError, ValueError) as exc:
+                print(Fore.RED + _t("Error opening file ({error}).").format(error=type(exc).__name__) + Style.RESET_ALL)
 
         elif command == "export":
             args = cmd.split(maxsplit=2)

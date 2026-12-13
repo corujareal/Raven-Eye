@@ -1,18 +1,57 @@
 from __future__ import annotations
 import asyncio
+
 import click
 from rich.console import Console
+
+from raveneye_pkg.i18n import saved_language, translate
 from ..core.config import load_config
 from ..crawler.engine import Crawler
 from ..crawler.filters import Scope
 from ..core.targets import normalize_targets
 from .log_viewer import watch as watch_log, safe_delete, export_category
 
-console=Console()
+console = Console()
 
-@click.group(context_settings={"help_option_names": ["-h", "--help"]})
+
+def _t(key: str) -> str:
+    ctx = click.get_current_context(silent=True)
+    if ctx is None:
+        return translate(saved_language(), key)
+    if "raveneye.language" not in ctx.meta:
+        ctx.meta["raveneye.language"] = saved_language()
+    return translate(ctx.meta["raveneye.language"], key)
+
+
+class _LocalHelp:
+    """Resolve descriptions when Click renders help for this invocation."""
+
+    @property
+    def help(self):
+        return _t(self._help_key) if self._help_key else None
+
+    @help.setter
+    def help(self, value):
+        self._help_key = value
+
+
+class _Group(_LocalHelp, click.Group):
+    pass
+
+
+class _LogCommand(_LocalHelp, click.Command):
+    def invoke(self, ctx):
+        try:
+            return super().invoke(ctx)
+        except (OSError, ValueError, RuntimeError) as exc:
+            message = _t("Could not read or write the file ({error}).")
+            raise click.ClickException(message.format(error=type(exc).__name__)) from None
+
+
+@click.group(cls=_Group, context_settings={"help_option_names": ["-h", "--help"]})
 def main():
-    """RavenEye 6.6.6 — reconhecimento e auditoria autorizada."""
+    """RavenEye 6.6.6 — authorized assessments and local logs."""
+
 
 @main.command()
 @click.argument('urls', nargs=-1, required=True)
@@ -40,31 +79,42 @@ def crawler(urls,output,max_pages,scope,exclude,headless):
         console.print(f'[green]Alvo concluído:[/green] {crawled} URLs ({target})')
     console.print(f'[green]Rastreamento concluído:[/green] {len(batch.urls)} alvo(s)')
 
-@main.command('log-watch')
-@click.argument('path')
+@main.command("log-watch", cls=_LogCommand)
+@click.argument("path", type=click.Path(exists=True, dir_okay=False, readable=True))
 def log_watch(path):
-    """Acompanha um arquivo de log do RavenEye até ser interrompido."""
-    try: asyncio.run(watch_log(path))
-    except KeyboardInterrupt: pass
+    """Watch a local log until interrupted."""
+    try:
+        asyncio.run(watch_log(path, language=saved_language()))
+    except KeyboardInterrupt:
+        pass
 
-@main.command('log-delete')
-@click.argument('path')
-@click.option('--confirm', prompt='Digite SIM para confirmar')
+
+@main.command("log-delete", cls=_LogCommand)
+@click.argument("path")
+@click.option("--confirm")
 def log_delete(path, confirm):
-    """Move um log para .raveneye_trash sem apagá-lo permanentemente."""
-    dest=safe_delete(path, confirmation=confirm)
-    console.print(f'[yellow]Movido para:[/yellow] {dest}')
+    """Move a log to .raveneye_trash without permanently deleting it."""
+    if confirm is None:
+        confirm = click.prompt(_t("Type 'SIM' to confirm: "), prompt_suffix="")
+    dest = safe_delete(path, confirmation=confirm)
+    click.echo(_t("Moved to: {path}").format(path=dest))
 
-@main.command('log-export')
-@click.argument('path')
-@click.argument('category')
-@click.option('--output', required=True)
+
+@main.command("log-export", cls=_LogCommand)
+@click.argument("path")
+@click.argument("category")
+@click.option("--output", required=True)
 def log_export(path, category, output):
-    """Exporta registros de uma categoria JSONL para CSV, JSONL ou PDF."""
-    dest=export_category(path, category, output)
-    console.print(f'[green]Exportado:[/green] {dest}')
+    """Export records from a JSONL category to CSV, JSONL or PDF."""
+    dest = export_category(path, category, output)
+    click.echo(_t("Exported to: {path}").format(path=dest))
 
-@main.command('version')
-def version(): console.print('RavenEye 6.6.6 — eu vejo você')
 
-if __name__=='__main__': main()
+@main.command("version", cls=_LogCommand)
+def version():
+    """Display the installed version."""
+    click.echo("RavenEye 6.6.6 — " + _t("I see you"))
+
+
+if __name__ == "__main__":
+    main()

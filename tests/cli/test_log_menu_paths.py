@@ -8,7 +8,6 @@ def test_menu_logs_deletes_unquoted_path_with_spaces(tmp_path, monkeypatch):
     monkeypatch.setattr(menus, "_find_report_files", lambda _pattern: [])
     monkeypatch.setattr(menus, "_clear_screen", lambda: None)
     monkeypatch.setattr(menus, "ascii_book", lambda: None)
-    monkeypatch.setattr(menus, "_is_log_subcategory", lambda _path: False)
     monkeypatch.setattr(state, "config", {"log_file": ""})
 
     answers = iter([f"delete {target}", "SIM", "00"])

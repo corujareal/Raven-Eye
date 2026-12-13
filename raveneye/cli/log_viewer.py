@@ -3,10 +3,14 @@ import asyncio, pathlib, shutil, time, json, csv
 import unicodedata
 from datetime import datetime, timezone
 from uuid import uuid4
+from raveneye_pkg.i18n import translate
 from raveneye.core.logger import redact_data, redact_text
 
 
-def _safe_log_line(line: str) -> str:
+def _safe_log_line(line: str, *, language: str = "pt") -> str:
+    def t(key):
+        return translate(language, key)
+
     try:
         value = json.loads(line)
     except json.JSONDecodeError:
@@ -27,7 +31,7 @@ def _safe_log_line(line: str) -> str:
     data = value.get("data", {}) if isinstance(value, dict) else {}
     if isinstance(event, str) and isinstance(data, dict) and value.get("schema_version") == "1.0":
         timestamp = str(value.get("timestamp", ""))[:19].replace("T", " ")
-        target = str(value.get("target", "[target omitted]"))
+        target = str(value.get("target", t("[target omitted]")))
 
         def compact(raw, limit: int = 320) -> str:
             text = "".join(" " if unicodedata.category(char) == "Cc" else char for char in str(raw or ""))
@@ -39,14 +43,20 @@ def _safe_log_line(line: str) -> str:
                 dorks = {}
             pages = data.get("pages_crawled", 0)
             endpoints = data.get("endpoints", 0)
-            message = (f"SCAN {compact(target, 260)} | {pages} páginas | {endpoints} endpoints | "
-                       f"dorks {dorks.get('provider', 'off')}: "
-                       f"{dorks.get('unique_results', 0)} respostas")
+            summary = t("{pages} pages | {endpoints} endpoints").format(pages=pages, endpoints=endpoints)
+            responses = t("{count} responses").format(count=dorks.get("unique_results", 0))
+            provider = dorks.get("provider") or t("off")
+            message = f"SCAN {compact(target, 260)} | {summary} | dorks {provider}: {responses}"
         elif event == "search.summary":
-            message = (f"BUSCA {compact(data.get('provider'), 80)} | {data.get('dorks_executados', 0)} consultas | "
-                       f"{data.get('total_bruto', 0)} respostas brutas | {data.get('total_interessantes', 0)} resultados únicos")
+            summary = t("{queries} queries | {raw} raw responses | {unique} unique results").format(
+                queries=data.get("dorks_executados", 0), raw=data.get("total_bruto", 0),
+                unique=data.get("total_interessantes", 0),
+            )
+            message = f"{t('SEARCH')} {compact(data.get('provider'), 80)} | {summary}"
         elif event == "search.response":
-            message = (f"RESPOSTA {compact(data.get('provider'), 80)} [{data.get('confidence', 'baixa')}] "
+            raw = compact(data.get("confidence", "baixa"), 60)
+            confidence = {"baixa": t("low"), "média": t("medium"), "alta": t("high")}.get(raw, raw)
+            message = (f"{t('RESPONSE')} {compact(data.get('provider'), 80)} [{confidence}] "
                        f"{compact(data.get('titulo'), 180)} | {compact(data.get('link'), 220)} | "
                        f"{compact(data.get('snippet'), 320)}")
         elif event == "crawl.summary":
@@ -56,12 +66,17 @@ def _safe_log_line(line: str) -> str:
             js_count = len(js_urls) if isinstance(js_urls, list) else 0
             endpoint_count = len(endpoint_urls) if isinstance(endpoint_urls, list) else 0
             route_template_examples = len(route_templates) if isinstance(route_templates, list) else 0
-            message = (f"CRAWL | {data.get('pages', 0)} páginas | {data.get('endpoints', 0)} endpoints | "
-                       f"{data.get('javascript_files', 0)} arquivos JS | "
-                       f"{data.get('javascript_route_templates', 0)} rotas JS dinâmicas | "
-                       f"{data.get('requests', 0)} requisições | "
-                       f"{data.get('errors', 0)} erros | exemplos: {endpoint_count} endpoints / {js_count} JS / "
-                       f"{route_template_examples} rotas dinâmicas")
+            message = " | ".join((
+                "CRAWL",
+                t("{pages} pages | {endpoints} endpoints").format(
+                    pages=data.get("pages", 0), endpoints=data.get("endpoints", 0)),
+                t("{files} JS files | {routes} dynamic JS routes").format(
+                    files=data.get("javascript_files", 0), routes=data.get("javascript_route_templates", 0)),
+                t("{requests} requests | {errors} errors").format(
+                    requests=data.get("requests", 0), errors=data.get("errors", 0)),
+                t("examples: {endpoints} endpoints / {js} JS / {routes} dynamic routes").format(
+                    endpoints=endpoint_count, js=js_count, routes=route_template_examples),
+            ))
         elif event == "integration.status":
             status = f" HTTP {data['http_status']}" if isinstance(data.get("http_status"), int) else ""
             message = f"API {compact(data.get('provider'), 80)}: {compact(data.get('status'), 60)}{status} {compact(data.get('message'), 160)}"
@@ -142,7 +157,7 @@ def _pdf_report_from_events(rows: list[dict], fallback_target: str) -> dict:
     return report
 
 
-async def watch(path: str, interval: float = .5):
+async def watch(path: str, interval: float = .5, *, language: str = "pt"):
     """Tail a log safely, including truncation/rotation detection."""
     if interval <= 0:
         raise ValueError("interval must be > 0")
@@ -164,7 +179,7 @@ async def watch(path: str, interval: float = .5):
             data = f.read()
             pos = f.tell()
         if data:
-            print("".join(_safe_log_line(line) for line in data.splitlines(keepends=True)), end="")
+            print("".join(_safe_log_line(line, language=language) for line in data.splitlines(keepends=True)), end="")
         await asyncio.sleep(interval)
 
 def safe_delete(path: str, trash: str = '.raveneye_trash', confirmation: str = ''):

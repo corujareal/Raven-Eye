@@ -229,7 +229,7 @@ def _run_command(args) -> bool:
         import asyncio
 
         if args.watch:
-            asyncio.run(watch(args.watch))
+            asyncio.run(watch(args.watch, language=_LANGUAGE))
         elif args.delete:
             prompt = _t("Type 'SIM' to move this file to .raveneye_trash/: ")
             dest = safe_delete(args.delete, confirmation=input(prompt))
