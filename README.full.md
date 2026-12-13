@@ -4,7 +4,7 @@
 
 [Banner original / Original banner](assets/banner.svg)
 
-# RAVEN EYE // V7 BETA DRAFT
+# RAVEN EYE // V7.0.0
 
 **SEE BEYOND THE SURFACE.**
 
@@ -20,7 +20,7 @@
 
 </div>
 
-> **BETA EM PREPARAÇÃO / BETA IN PREPARATION.** A fundação V7 foi integrada à `main` pelo [PR #7](https://github.com/corujareal/Raven-Eye/pull/7). A beta pública não foi publicada. Os metadados do pacote e o runtime identificam a versão 7.0.0; a linha V7 permanece em desenvolvimento, sem release publicada.
+> **V7.0.0 PUBLICADA / RELEASED.** A [release oficial v7.0.0](https://github.com/corujareal/Raven-Eye/releases/tag/v7.0.0) disponibiliza o código-fonte Python e Rust. A extensão nativa permanece opcional; não há binários pré-compilados anexados. / The official release contains Python and Rust source code; the native extension remains optional and no prebuilt binaries are attached.
 
 ---
 
@@ -68,7 +68,7 @@ O scanner de vulnerabilidades dedicado foi descontinuado nesta branch: os pontos
 | Kali Linux, Debian e Ubuntu | Prioridade de aceitação da V7; instalação nativa no candidato atual ainda pendente por distribuição |
 | Android/Termux | Suporte descontinuado na V7 por decisão do mantenedor; fora dos critérios de lançamento |
 | macOS | Smoke nativo em CI histórico; instalação integral não validada |
-| Windows e demais combinações | Não validados para esta beta |
+| Windows e demais combinações | Não validados para esta versão |
 
 **Escopo atual:** Kali Linux, Debian e Ubuntu são as prioridades. Arch/EndeavourOS permanece no escopo de manutenção; macOS mantém o escopo experimental existente. Não recomendamos novas instalações Android/Termux. As evidências anteriores permanecem históricas; a presença de código legado não implica suporte. Consulte [a matriz de aceitação](docs/V7_INSTALLER_ACCEPTANCE.md).
 
@@ -80,7 +80,7 @@ Requisito declarado: Python >=3.11 e <3.15. A extensão Rust e a renderização 
 
 ![EXECUÇÃO](assets/hud-section-02.svg)
 
-Não há tag ou pacote V7 beta publicado. Para consultar o histórico da integração à main, use o [PR #7](https://github.com/corujareal/Raven-Eye/pull/7). As instruções abaixo são a referência do código desta branch, não um convite de teste.
+A [release v7.0.0](https://github.com/corujareal/Raven-Eye/releases/tag/v7.0.0) está publicada. As instruções abaixo documentam o código desta branch; consulte as limitações de plataforma e utilize a ferramenta somente em ambientes autorizados.
 
 Em um checkout já obtido, a execução manual em ambiente virtual não modifica o Python do sistema:
 
@@ -94,7 +94,7 @@ python RavenEye.py doctor
 
 O instalador oferece `sh installer/install.sh --dry-run` para inspecionar destinos. A instalação completa é `sh installer/install.sh` e não inicia transações APT automaticamente no Kali/Debian/Ubuntu: prefere Chromium existente e baixa o navegador Playwright sem instalar bibliotecas do sistema quando necessário. Se faltarem bibliotecas, instale-as separadamente. Outras distribuições podem solicitar sudo para pacotes; não cria nem atualiza wrapper global. Use o comando como usuário normal. Arquivos globais existentes são preservados. O desinstalador `sh installer/uninstall.sh --dry-run` apresenta a remoção proposta. Ele aceita caches CPython convencionais associados a fontes inventariadas, recusa dados desconhecidos e instalações antigas que não reconhece; não force a remoção. A falha de instalação de dependências Python preservou a versão anterior nas fixtures do CI.
 
-Antes de atualizar, feche o programa, preserve os dados em backup privado, mantenha bancos e arquivos auxiliares consistentes e não sobrescreva o diretório antigo. Se uma instalação legada não for reconhecida, preserve-a separadamente e use um destino novo; não copie configurações com segredos nem apague os dados para contornar o bloqueio. Consulte as [notas de atualização da beta](docs/V7_RELEASE_DRAFT.md#atualização-e-preservação-de-dados) e a [política de dados locais](docs/LOCAL_DATA.md).
+Antes de atualizar, feche o programa, preserve os dados em backup privado, mantenha bancos e arquivos auxiliares consistentes e não sobrescreva o diretório antigo. Se uma instalação legada não for reconhecida, preserve-a separadamente e use um destino novo; não copie configurações com segredos nem apague os dados para contornar o bloqueio. Consulte as [orientações históricas de atualização](docs/V7_RELEASE_DRAFT.md#atualização-e-preservação-de-dados) e a [política de dados locais](docs/LOCAL_DATA.md).
 
 ### 03.1 // API keys — credenciais opcionais / optional credentials
 
@@ -121,7 +121,7 @@ Veja / See [integrações de API](docs/api-integrations.md), [política de dados
 
 | Referência | Conteúdo |
 | --- | --- |
-| [Notas da beta — rascunho](docs/V7_RELEASE_DRAFT.md) | Mudanças, atualização, riscos e pendências |
+| [Histórico de preparação da V7](docs/V7_RELEASE_DRAFT.md) | Mudanças, atualização, riscos e pendências |
 | [Changelog](CHANGELOG.md) | Resumo da linha V7 e histórico |
 | [Fundação V7](docs/V7_FOUNDATION.md) | Registro técnico das revisões |
 | [Dados locais](docs/LOCAL_DATA.md) | Credenciais, SQLite, logs, backups e retenção |
@@ -141,11 +141,11 @@ Veja / See [integrações de API](docs/api-integrations.md), [política de dados
 
 ![English — documentation](assets/section-en.svg)
 
-Raven Eye is a terminal-based web assessment and reconnaissance tool for security students and practitioners working in owned labs or explicitly authorized engagements. It combines web mapping, optional integrations, local SQLite storage, reporting and runtime diagnostics. The V7 branch is a **draft for a future public beta**, not a published release. The runtime and package identify as 7.0.0; this is not a published release. The dedicated vulnerability scanner has been retired; historical reports remain readable. The async engine, optional headless rendering and real platform integrations remain in transition.
+Raven Eye is a terminal-based web assessment and reconnaissance tool for security students and practitioners working in owned labs or explicitly authorized engagements. It combines web mapping, optional integrations, local SQLite storage, reporting and runtime diagnostics. The [v7.0.0 release](https://github.com/corujareal/Raven-Eye/releases/tag/v7.0.0) is publicly available as source code. The optional native Rust extension is not distributed as a prebuilt binary. The dedicated vulnerability scanner has been retired; historical reports remain readable. The async engine, optional headless rendering and real platform integrations remain in transition.
 
 **Verified:** Linux x86-64 CI on Python 3.11–3.13 (including locked Rust sanitizer builds and Python fallback). **Observed:** EndeavourOS Python 3.14.10 local startup and a maintainer-reported successful user installation; no complete privileged-install or native-vault acceptance. The maintainer's `fe6cf7d` uninstall dry-run succeeded both with and without sudo, targeting the user installation without modifying files. **Current V7 scope:** Kali Linux, Debian and Ubuntu are the priority for native acceptance. Arch/EndeavourOS remains in maintenance scope; macOS remains experimental. Android/Termux support is discontinued and excluded from release acceptance; legacy code may remain temporarily for safe maintenance. **Pending:** native acceptance on each priority distribution, remaining credential-vault checks, privileged Linux installation/removal, and other platforms. See [CI at fe6cf7d](https://github.com/corujareal/Raven-Eye/actions/runs/47929038568), [Python/Rust audits](https://github.com/corujareal/Raven-Eye/actions/runs/47929038437) and [secret-history audit](https://github.com/corujareal/Raven-Eye/actions/runs/47929038268). The full offline suite passed 695 tests per Python version; the selected suite passed 461, including installer fixtures. These results do not establish native Termux or vault support.
 
-Back up local data privately before upgrades. Do not force deletion of unrecognized installations, migrate old secrets automatically or remove live SQLite sidecars. See [draft beta notes](docs/V7_RELEASE_DRAFT.md), [local data policy](docs/LOCAL_DATA.md) and [changelog](CHANGELOG.md). Report ordinary bugs through [Issues](https://github.com/corujareal/Raven-Eye/issues) and security concerns via [SECURITY.md](SECURITY.md). Raven Eye v7.0.0's original code is licensed under [GNU GPL v3.0 only (GPL-3.0-only)](LICENSE). Third-party components retain their own licenses and notices; see [NOTICE](NOTICE) for scope and outstanding distribution checks.
+Back up local data privately before upgrades. Do not force deletion of unrecognized installations, migrate old secrets automatically or remove live SQLite sidecars. See [historical V7 preparation notes](docs/V7_RELEASE_DRAFT.md), [local data policy](docs/LOCAL_DATA.md) and [changelog](CHANGELOG.md). Report ordinary bugs through [Issues](https://github.com/corujareal/Raven-Eye/issues) and security concerns via [SECURITY.md](SECURITY.md). Raven Eye v7.0.0's original code is licensed under [GNU GPL v3.0 only (GPL-3.0-only)](LICENSE). Third-party components retain their own licenses and notices; see [NOTICE](NOTICE) for scope and outstanding distribution checks.
 
 ---
 

@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="assets/nightwatch-raven.svg" width="880" alt="RAVEN EYE // V7 BETA DRAFT">
+<img src="assets/nightwatch-raven.svg" width="880" alt="RAVEN EYE // V7.0.0">
 
-# RAVEN EYE // V7 BETA DRAFT
+# RAVEN EYE // V7.0.0
 
 Authorized web assessment and evidence organization
 
@@ -10,13 +10,13 @@ Authorized web assessment and evidence organization
 
 [![Português](assets/readme-lang/switch-pt.svg)](README.PT-BR.md)
 
-**[Documentation](DOCUMENTATION.EN.md)**
+**[Official release v7.0.0](https://github.com/corujareal/Raven-Eye/releases/tag/v7.0.0)** · **[Documentation](DOCUMENTATION.EN.md)**
 
 </div>
 
 ## Overview
 
-Terminal-based modular tool for authorized web research, crawling, local reporting and environment diagnostics. V7 is a beta draft, not a released version. The dedicated vulnerability scanner has been retired; Rust is optional and Python fallback remains available.
+Terminal-based modular tool for authorized web research, crawling, local reporting and environment diagnostics. Version 7.0.0 is publicly released as source code, with an optional native Rust extension and Python fallback. Precompiled native binaries are not included. The dedicated vulnerability scanner has been retired.
 
 [Original project banner](assets/banner.svg) · [Maintainer videos](https://www.youtube.com/@corujareal.01/videos)
 
