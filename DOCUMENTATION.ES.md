@@ -31,4 +31,6 @@ El directorio de trabajo determina la ubicación de `raven_eye_config.json`, `da
 
 Consulta los cambios con `sh installer/uninstall.sh --dry-run`. Para desinstalar el programa de tu cuenta, usa `sh installer/uninstall.sh`.
 
+El desinstalador lee el idioma guardado si Python 3 está disponible. Para elegir otro idioma, usa `RAVENEYE_LANG=es sh installer/uninstall.sh --dry-run`. Se conservan las copias de Git y los directorios sin una marca de instalación válida.
+
 [Eventos JSONL](docs/scan-event-log-v1.md) · [Notas de actualización en portugués](MIGRATION.md)

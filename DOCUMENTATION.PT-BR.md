@@ -31,4 +31,6 @@ A pasta de trabalho determina onde ficam `raven_eye_config.json`, `data/raveneye
 
 Para conferir o que a desinstalação removeria, use `sh installer/uninstall.sh --dry-run`. Para remover a instalação do usuário, use `sh installer/uninstall.sh`.
 
+O desinstalador lê o idioma salvo quando o Python 3 está disponível. Para escolher outro idioma, use `RAVENEYE_LANG=pt sh installer/uninstall.sh --dry-run` com `pt`, `en`, `es` ou `ru`. Ele preserva cópias Git e pastas sem um marcador de instalação válido.
+
 [Eventos JSONL](docs/scan-event-log-v1.md) · [Estrutura e atualização](MIGRATION.md)
