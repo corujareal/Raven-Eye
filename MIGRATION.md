@@ -4,6 +4,14 @@ Os números de 1 a 8 no salão principal continuam os mesmos. Os índices
 retirados das configurações ficam livres para preservar os outros atalhos.
 Use 2 → 33 para escolher o idioma e 32 para salvar.
 
+O menu de mapeamento perdeu as opções 8 e 9. A opção 8 do salão principal
+continua disponível para consultas personalizadas. As 88 consultas embutidas
+foram removidas. Arquivos de consulta do usuário permanecem intactos.
+
+A conversão de arquivos antigos ignora as pontuações das respostas de busca.
+O JSON preserva o horário original em `meta.timestamp` e registra a duração
+em `summary.duration_seconds`. O leitor aceita o formato anterior.
+
 O arquivo `raven_eye_config.json` continua no diretório de trabalho.
 Os dados de uma instalação anterior e os relatórios históricos ficam intactos.
 Um banco novo contém apenas a tabela de metadados locais.

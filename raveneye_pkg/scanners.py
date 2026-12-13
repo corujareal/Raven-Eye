@@ -33,7 +33,7 @@ from raveneye_pkg.network import (
     request_url, resolve_host,
 )
 from raveneye_pkg.constants import (
-    SUBDOMAIN_WORDLIST, _DORK_INTERESTING_KEYWORDS,
+    SUBDOMAIN_WORDLIST,
     CLOUDFLARE_IPV4_RANGES, CLOUDFLARE_IPV6_RANGES,
 )
 
@@ -374,7 +374,7 @@ def get_tech(url: str, requester=None) -> dict:
 
 
 # ==================================================================
-# FUNÇÕES — Google Dorks (EXPANDIDO ~85 dorks)
+# FUNÇÕES — Consultas personalizadas
 # ==================================================================
 def load_custom_dorks() -> list[str]:
     """Carrega dorks customizados de um arquivo texto (um por linha), se configurado
@@ -392,117 +392,10 @@ def load_custom_dorks() -> list[str]:
 
 
 def google_dork_search(domain: str) -> list[str]:
-    """Gera lista expandida de Google Dorks (built-in + customizados via config)."""
+    """Load only user-supplied queries. There is no embedded query catalog."""
     custom = [d.replace("{domain}", domain) if "{domain}" in d else f"site:{domain} {d}"
               for d in load_custom_dorks()]
-    return custom + [
-        # ── Arquivos sensíveis ──────────────────────────────────────
-        f"site:{domain} filetype:pdf",
-        f"site:{domain} filetype:xls OR filetype:xlsx OR filetype:csv",
-        f"site:{domain} filetype:doc OR filetype:docx",
-        f"site:{domain} ext:env OR ext:sql OR ext:bak OR ext:old OR ext:backup",
-        f"site:{domain} ext:log OR ext:conf OR ext:cfg OR ext:ini OR ext:yaml OR ext:yml",
-        f"site:{domain} ext:xml OR ext:json OR ext:txt inurl:password OR inurl:secret",
-        f"site:{domain} filetype:php inurl:config OR inurl:setup OR inurl:install",
-        f"site:{domain} filetype:asp OR filetype:aspx inurl:admin",
-        f"site:{domain} filetype:sh OR filetype:bash OR filetype:py",
-        f'site:{domain} ext:pem OR ext:key OR ext:crt OR ext:p12 OR ext:pfx',
-        f'site:{domain} filetype:sql "INSERT INTO" OR "CREATE TABLE"',
-        f'site:{domain} filetype:txt inurl:robots OR inurl:security OR inurl:sitemap',
-        # ── Admin / Painel ──────────────────────────────────────────
-        f"site:{domain} inurl:admin OR inurl:administrator OR inurl:dashboard",
-        f"site:{domain} inurl:login OR inurl:signin OR inurl:auth OR inurl:sso",
-        f"site:{domain} inurl:wp-content OR inurl:wp-admin OR inurl:wp-login",
-        f'site:{domain} intitle:"phpMyAdmin" OR inurl:phpmyadmin',
-        f"site:{domain} inurl:cpanel OR inurl:webmail OR inurl:plesk OR inurl:whm",
-        f"site:{domain} inurl:panel OR inurl:controlpanel OR inurl:manage",
-        f'site:{domain} intitle:"Admin" OR intitle:"Login" OR intitle:"Dashboard"',
-        f"site:{domain} inurl:adminer OR inurl:dbadmin OR inurl:database",
-        f'site:{domain} inurl:admin inurl:login',
-        f'site:{domain} intitle:"control panel" OR intitle:"admin panel"',
-        # ── API / GraphQL / Swagger ─────────────────────────────────
-        f"site:{domain} inurl:api OR inurl:v1 OR inurl:v2 OR inurl:v3",
-        f"site:{domain} inurl:swagger OR inurl:graphql OR inurl:api-docs",
-        f"site:{domain} inurl:openapi OR inurl:redoc OR inurl:api/swagger.json",
-        f'site:{domain} inurl:rest OR inurl:restapi OR inurl:jsonapi',
-        f'site:{domain} inurl:api/users OR inurl:api/admin OR inurl:api/token',
-        f'site:{domain} inurl:.json OR inurl:.xml inurl:api',
-        f'site:{domain} inurl:graphql/console OR inurl:graphiql',
-        # ── Debug / Dev / Staging ───────────────────────────────────
-        f"site:{domain} inurl:debug OR inurl:test OR inurl:dev OR inurl:staging",
-        f"site:{domain} inurl:beta OR inurl:uat OR inurl:qa OR inurl:preprod",
-        f'site:{domain} intitle:"test" OR intitle:"debug" OR intitle:"development"',
-        f'site:{domain} inurl:phpinfo OR inurl:info.php OR inurl:php-info',
-        f'site:{domain} "phpinfo()" OR "php info" OR "PHP Version"',
-        f'site:{domain} inurl:server-status OR inurl:server-info',
-        # ── Credenciais / Secrets ───────────────────────────────────
-        f'site:{domain} "DB_PASSWORD" OR "DB_USER" OR "API_KEY" OR "SECRET_KEY"',
-        f'site:{domain} "password" filetype:txt OR filetype:log',
-        f'site:{domain} "username" OR "password" filetype:env',
-        f'site:{domain} "access_token" OR "refresh_token" OR "client_secret"',
-        f'site:{domain} "aws_access_key_id" OR "aws_secret_access_key"',
-        f'site:{domain} "-----BEGIN RSA PRIVATE KEY-----"',
-        f'site:{domain} "Authorization: Bearer" OR "token:" filetype:log',
-        f'site:{domain} inurl:config filetype:yml OR filetype:yaml',
-        f'site:{domain} "mysql_connect" OR "mysqli_connect" filetype:php',
-        # ── Git / Exposição de código ───────────────────────────────
-        f"site:{domain} inurl:.git OR inurl:.svn OR inurl:.env",
-        f'site:{domain} inurl:.git/config OR inurl:.git/HEAD',
-        f'site:{domain} inurl:.DS_Store OR inurl:Thumbs.db',
-        f'site:{domain} inurl:composer.json OR inurl:package.json OR inurl:Gemfile',
-        f'site:{domain} inurl:.htaccess OR inurl:.htpasswd OR inurl:web.config',
-        # ── Erros / Information Disclosure ──────────────────────────
-        f'site:{domain} "Internal Server Error" OR "stack trace" OR "exception"',
-        f'site:{domain} "Warning: mysql_" OR "Fatal error:" OR "Parse error:"',
-        f'site:{domain} "ORA-" OR "MySQL server version" OR "SQLSTATE"',
-        f'site:{domain} "Traceback (most recent call last)" OR "Django" intitle:"Debug"',
-        f'site:{domain} intitle:"Index of" OR intitle:"Index of /"',
-        f'site:{domain} intitle:"Index of" "parent directory"',
-        f'site:{domain} intitle:"Apache Status" OR intitle:"Apache Server Status"',
-        f'site:{domain} "Directory Listing For" OR "[To Parent Directory]"',
-        # ── Backup / Upload ─────────────────────────────────────────
-        f'site:{domain} inurl:backup OR inurl:bkp OR inurl:bak OR inurl:old',
-        f'site:{domain} inurl:upload OR inurl:uploads OR inurl:uploaded',
-        f'site:{domain} inurl:backup filetype:zip OR filetype:tar OR filetype:gz',
-        # ── CMS específico ──────────────────────────────────────────
-        f'site:{domain} inurl:wp-json/wp/v2/users',
-        f'site:{domain} inurl:xmlrpc.php',
-        f'site:{domain} inurl:joomla OR inurl:com_content OR inurl:com_users',
-        f'site:{domain} inurl:drupal OR inurl:sites/default/files',
-        f'site:{domain} inurl:magento OR inurl:downloader OR inurl:mage',
-        # ── Redirects / SSRF ────────────────────────────────────────
-        f"site:{domain} inurl:redirect OR inurl:url= OR inurl:next= OR inurl:return=",
-        f'site:{domain} inurl:proxy OR inurl:forward OR inurl:wpad',
-        # ── Cloud / S3 ──────────────────────────────────────────────
-        f'site:{domain} "s3.amazonaws.com" OR "storage.googleapis.com" OR "blob.core.windows.net"',
-        f'site:{domain} inurl:s3 OR inurl:storage OR inurl:cdn filetype:txt',
-        # ── OAuth / JWT / Auth ──────────────────────────────────────
-        f'site:{domain} inurl:oauth OR inurl:oauth2 OR inurl:authorize',
-        f'site:{domain} inurl:saml OR inurl:sso OR inurl:oidc OR inurl:openid',
-        f'site:{domain} "eyJ" inurl:token OR inurl:jwt',
-        # ── Mobile / App ────────────────────────────────────────────
-        f'site:{domain} inurl:app OR inurl:mobile OR inurl:android OR inurl:ios',
-        f'site:{domain} filetype:apk OR filetype:ipa',
-        # ── WordPress específico ────────────────────────────────────
-        f'site:{domain} inurl:wp-config.php OR inurl:wp-settings.php',
-        f'site:{domain} inurl:wp-json/oembed OR inurl:wp-json/wp/v2',
-        # ── Câmeras / IoT ───────────────────────────────────────────
-        f'site:{domain} inurl:ViewerFrame?Mode= OR inurl:MultiCameraFrame',
-        f'site:{domain} intitle:"Webcam" OR intitle:"Network Camera" OR intitle:"Live View"',
-        # ── Senhas default ──────────────────────────────────────────
-        f'site:{domain} "admin" "password" filetype:log',
-        f'site:{domain} intitle:"router" OR intitle:"modem" inurl:login',
-        # ── Exposição de dados ──────────────────────────────────────
-        f'site:{domain} "email" OR "senha" OR "cpf" filetype:csv',
-        f'site:{domain} "username" "password" filetype:xls OR filetype:xlsx',
-        f'site:{domain} ext:sql "CREATE TABLE users" OR "INSERT INTO users"',
-        # ── Bug Bounty relevante ────────────────────────────────────
-        f'site:{domain} inurl:callback OR inurl:webhook OR inurl:hook',
-        f'site:{domain} inurl:cgi-bin OR inurl:cgi OR inurl:cmd.exe',
-        f'site:{domain} inurl:shell OR inurl:cmd OR inurl:exec OR inurl:system',
-        f'site:{domain} inurl:include OR inurl:require OR inurl:file= OR inurl:path=',
-        f'site:{domain} "X-Forwarded-For" OR "X-Real-IP" filetype:log',
-    ]
+    return custom
 
 
 _DORK_SECRET_PATTERNS = (
@@ -577,45 +470,6 @@ def _contains_dork_payload(value: object, dorks: list[str]) -> bool:
     )
 
 
-def _classify_interesting_dork_result(item: dict) -> dict:
-    """Score search evidence without treating a search result as a confirmed issue.
-
-    All in-scope rows are retained to favor recall. Only direct, specific evidence
-    receives a high confidence label; broad words such as "admin" alone do not.
-    """
-    title = str(item.get("title", ""))
-    link = str(item.get("link", ""))
-    snippet = str(item.get("snippet", ""))
-    path = urlsplit(link).path.lower()
-    title_l, snippet_l = title.lower(), snippet.lower()
-    signals: list[tuple[int, str, str]] = []
-
-    if re.search(r"(?:^|/)(?:\.env|\.git(?:/|$)|\.svn(?:/|$)|[^/]+\.(?:sql|bak|backup|old|dump|pem|key|p12|pfx|log|conf|ini|yml|yaml|cfg))(?:$|/)", path):
-        signals.append((5, "arquivo potencialmente sensível", "extensão ou caminho sensível na URL"))
-    if any(pattern.search(f"{title} {snippet}") for pattern in _DORK_SECRET_PATTERNS):
-        signals.append((6, "possível segredo exposto", "padrão de credencial ou chave privada no resultado"))
-    if re.search(r"(?:^|/)(?:index\.of|directory|listing)(?:/|$)", path) or re.search(r"index of|directory listing|parent directory", title_l):
-        signals.append((5, "listagem de diretório", "URL ou título indica listagem de diretório"))
-    if re.search(r"(?:^|/)(?:swagger(?:-ui)?|api-docs|openapi(?:\.json)?|graphql|graphiql)(?:/|$)", path):
-        signals.append((3, "documentação ou endpoint de API", "caminho de API reconhecível"))
-    if re.search(r"(?:^|/)(?:phpinfo(?:\.php)?|server-status|server-info|debug|\.git)(?:/|$)", path):
-        signals.append((4, "superfície de diagnóstico", "caminho de diagnóstico reconhecível"))
-    if re.search(r"stack trace|traceback|internal server error|fatal error|exception", title_l + " " + snippet_l):
-        signals.append((3, "possível divulgação de erro", "título ou trecho contém marcador de erro"))
-    if re.search(r"(?:^|/)(?:admin|administrator|dashboard|login|signin|auth|sso)(?:/|$)", path):
-        signals.append((2, "superfície administrativa", "caminho de autenticação ou administração"))
-
-    score = min(10, sum(weight for weight, _, _ in signals))
-    confidence = "alta" if score >= 6 else "média" if score >= 3 else "baixa"
-    return {
-        "motivo": signals[0][1] if signals else "resultado em escopo para revisão",
-        "confidence": confidence,
-        "score": score,
-        "evidencias": list(dict.fromkeys(evidence for _, _, evidence in signals)) or ["sem marcador específico; mantido para reduzir falsos negativos"],
-        "confirmed": False,
-    }
-
-
 def _prepare_dork_result(raw: dict, domain: str, *, provider: str,
                          dorks_to_omit: list[str] | None = None) -> dict | None:
     link = _result_url_in_scope(str(raw.get("link", raw.get("url", ""))), domain)
@@ -632,7 +486,6 @@ def _prepare_dork_result(raw: dict, domain: str, *, provider: str,
         "snippet": _omit_dork_payloads(raw.get("snippet", raw.get("content", "")), dorks_to_omit, 500),
         "provider": provider,
     }
-    item.update(_classify_interesting_dork_result({"title": item["titulo"], "link": link, "snippet": item["snippet"]}))
     return item
 
 
@@ -787,30 +640,7 @@ def run_searxng_dorks_search(dorks: list[str], domain: str, base_url: str = "htt
                     break
 
     result["total_interessantes"] = len(result["interessantes"])
-    result["confidence_counts"] = {
-        level: sum(1 for item in result["interessantes"] if item.get("confidence") == level)
-        for level in ("alta", "média", "baixa")
-    }
     return result
-
-
-def path_guessing(domain: str, limit: int = 50) -> list[str]:
-    """Gera URLs de paths comuns para crawl."""
-    paths = [
-        "admin", "login", "signin", "administrator", "dashboard", "wp-admin",
-        "cpanel", "webmail", "phpmyadmin", "mysql", "backup", "config", "settings",
-        "api", "swagger", "docs", "database", "sql", "dump", "log", "logs",
-        "error_log", "debug", "test", "beta", "dev", "staging", "backoffice",
-        ".env", ".git", ".git/config", "phpinfo.php", "info.php",
-        "server-status", "server-info", "sitemap.xml", "robots.txt",
-        "api/v1", "api/v2", "graphql", "api-docs", "openapi.json",
-        "swagger.json", "swagger-ui", "redoc", "xmlrpc.php", "wp-login.php",
-        "upload", "uploads", "files", "images", "static", "assets",
-        "console", "shell", "terminal", "exec", "cmd",
-        "composer.json", "package.json", "Dockerfile", ".dockerenv",
-    ]
-    base = domain if domain.startswith(("http://", "https://")) else f"https://{domain}"
-    return [f"{base.rstrip('/')}/{p}" for p in paths][:limit]
 
 
 # ==================================================================

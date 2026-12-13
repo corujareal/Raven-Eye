@@ -160,7 +160,7 @@ def test_asset_api_statuses_and_compact_data_appear_in_text_report(tmp_path):
     save_report_markdown(report, str(markdown_path))
 
     output = path.read_text(encoding="utf-8")
-    assert "INTELIGENCIA DE ATIVOS" in output
+    assert "INTELIGÊNCIA DE ATIVOS" in output
     assert "Censys: organization_id_required" in output
     assert "Netlas: ok<script> | HTTP 200" in output
     assert "ports: 443, 8443" in output

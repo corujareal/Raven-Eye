@@ -111,7 +111,7 @@ def menu_google_hacking() -> None:
     ascii_books_stack()
     while True:
         print(Fore.CYAN + "\n[ GOOGLE HACKING INTERATIVO ]" + Style.RESET_ALL)
-        print("  1. Gerar consultas locais (RavenEye + personalizadas)")
+        print("  1. Exibir consultas personalizadas")
         print("  2. Buscar automaticamente via SearXNG local em Docker")
         print("  3. Buscar automaticamente via Google Custom Search API")
         print("  99. Manual")
@@ -153,8 +153,11 @@ def menu_google_hacking() -> None:
         for domain in targets:
             domain_safe = _safe_domain_filename(domain)
             try:
+                dorks = google_dork_search(domain)
+                if not dorks:
+                    print(_t("No custom queries found."))
+                    break
                 if sub == "1":
-                    dorks = google_dork_search(domain)
                     print(Fore.GREEN + f"\n{len(dorks)} dorks gerados para: {domain}" + Style.RESET_ALL)
                     for i, d in enumerate(dorks, 1):
                         print(f"  {i:2}. {d}")
@@ -164,7 +167,6 @@ def menu_google_hacking() -> None:
                         Path(fname).write_text("\n".join(dorks), encoding="utf-8")
                         print(Fore.GREEN + f"[+] Dorks salvos em: {Path(fname).resolve()}" + Style.RESET_ALL)
                 else:
-                    dorks = google_dork_search(domain)
                     if sub == "2":
                         searx_url = state.config.get("searxng_url", "http://127.0.0.1:8080")
                         print(Fore.CYAN + f"\n[*] {domain}: consultando SearXNG local ({searx_url}); os payloads das consultas não serão gravados..." + Style.RESET_ALL)
@@ -174,7 +176,7 @@ def menu_google_hacking() -> None:
                         resultado = run_google_dorks_search(dorks, domain, cse_key, cse_id)
                     print(Fore.GREEN + f"[+] {resultado['total_interessantes']} resultados interessantes de {resultado['total_bruto']} brutos" + Style.RESET_ALL)
                     for item in resultado["interessantes"][:30]:
-                        print(Fore.YELLOW + f"\n  [{item['confidence']} / {item['motivo']}] {item['titulo']}" + Style.RESET_ALL)
+                        print(Fore.YELLOW + f"\n  {item['titulo']}" + Style.RESET_ALL)
                         print(f"  {item['link']}")
                         if item.get("snippet"):
                             print(f"  {item['snippet']}")
@@ -185,7 +187,7 @@ def menu_google_hacking() -> None:
                         fname = f"RavenEye_dorks_resultados_{domain_safe}_{int(time.time())}.txt"
                         lines_out = [f"# RavenEye — resultados automatizados — {domain}", f"# Fonte: {resultado.get('provider', 'desconhecida')}", ""]
                         for item in resultado["interessantes"]:
-                            lines_out += [f"[{item['confidence']} / {item['motivo']}] {item['titulo']}", f"  {item['link']}", f"  {item.get('snippet', '')}", ""]
+                            lines_out += [item["titulo"], f"  {item['link']}", f"  {item.get('snippet', '')}", ""]
                         Path(fname).write_text("\n".join(lines_out), encoding="utf-8")
                         print(Fore.GREEN + f"[+] Resultados salvos em: {Path(fname).resolve()}" + Style.RESET_ALL)
             except Exception as exc:
@@ -205,7 +207,7 @@ def show_manual(context: str) -> None:
             "00 volta ao menu principal.\n"
         ),
         "google_hacking": (
-            "1 gera consultas locais; 2 consulta o SearXNG em Docker; 3 usa Google CSE.\n"
+            "1 exibe consultas personalizadas; 2 consulta o SearXNG em Docker; 3 usa Google CSE.\n"
             "As buscas automatizadas exibem resultados do provedor selecionado.\n"
             "99 abre este manual; 00 volta.\n"
         ),
@@ -290,10 +292,6 @@ def show_manual(context: str) -> None:
             "5":  "Crawler + Shodan — consulta IP no Shodan (requer chave API).",
             "6":  "Crawler + Nmap (leve) — varredura de portas sem privilégios administrativos, -D RND:5.",
             "7":  "Crawler + Wayback priorizado — prioriza URLs históricas do Wayback.",
-            "8":  "Crawler + Probing de parâmetros — testa nomes de parâmetro comuns "
-                  "(id, page, search, redirect...) e só registra os que realmente mudam "
-                  "a resposta do servidor, comparada a uma linha de base.",
-            "9":  "Crawler + descoberta de caminhos — adiciona caminhos sensíveis comuns à fila.",
             "10": "Crawler + Shodan + IP — combina Shodan e resolução de IP.",
             "11": "Crawler Completo — ativa todas as fontes de URL e APIs.",
             "*":  "Múltiplos alvos: após digitar cada URL, a ferramenta pergunta "
@@ -1141,7 +1139,7 @@ def _load_scope() -> list[str]:
 
 
 def _load_scanner_scope() -> set[str] | None:
-    """Load the explicit scope for DNS queries, failing closed on errors."""
+    """Load an explicitly configured scanner scope, failing closed on errors."""
     scope_file = str(state.config.get("scope_file", "") or "").strip()
     if not scope_file:
         return None
@@ -1152,9 +1150,9 @@ def _load_scanner_scope() -> set[str] | None:
             if line.strip() and not line.lstrip().startswith("#")
         }
     except (OSError, UnicodeError) as exc:
-        raise ValueError(f"Arquivo de escopo indisponível: {exc}") from None
+        raise ValueError(f"Arquivo de escopo do scanner indisponível: {exc}") from None
     if not rules:
-        raise ValueError("Arquivo de escopo está vazio; operação bloqueada.")
+        raise ValueError("Arquivo de escopo do scanner está vazio; operação bloqueada.")
     return rules
 
 
@@ -1198,8 +1196,6 @@ def _run_crawler(opts: dict, target: str, mp: int, md: int, root_mode: bool = Fa
     """Instancia e executa o crawler, salva relatórios em reports/<dominio>_<ts>/."""
     crawler = RavenCrawler(
         start_url=target, max_pages=mp, max_depth=md, delay=state.config["delay"],
-        use_payload=opts.get("payload", False),
-        use_google=opts.get("google", False),
         use_wayback=opts.get("wayback", False),
         include_shodan=opts.get("shodan", False),
         include_whois=opts.get("whois", False),
@@ -1239,8 +1235,6 @@ def menu_crawler() -> None:
   5  - Crawler + Shodan
   6  - Crawler + Nmap (leve, -D RND:5)
   7  - Crawler + Wayback priorizado
-  8  - Crawler + sondagem de parâmetros
-  9  - Crawler + descoberta de caminhos
   10 - Crawler + Shodan + IP
   11 - Crawler Completo (todas as fontes)
 
@@ -1254,7 +1248,7 @@ def menu_crawler() -> None:
         if choice == "99":
             show_manual("crawler")
             continue
-        if choice not in [str(i) for i in range(1, 12)]:
+        if choice not in {"1", "2", "3", "4", "5", "6", "7", "10", "11"}:
             print("Opção inválida")
             continue
 
@@ -1267,17 +1261,14 @@ def menu_crawler() -> None:
             "archive":  choice in ("4", "11"),
             "nmap":     choice in ("6", "11"),
             "wayback":  choice in ("7", "11"),
-            "payload":  choice in ("8", "11"),
-            "google":   choice in ("9", "11"),
             "virustotal": choice == "11" and bool(state.VIRUSTOTAL_API_KEY),
         }
         if choice == "11":
             opts = {k: True for k in opts}
             opts["virustotal"] = bool(state.VIRUSTOTAL_API_KEY)
 
-        if gh_mode == "interativo" and opts.get("google"):
+        if gh_mode == "interativo" and choice == "11":
             menu_google_hacking()
-            opts["google"] = False
 
         for idx, target in enumerate(targets, 1):
             if len(targets) > 1:
@@ -1355,7 +1346,6 @@ def menu_ofensivo() -> None:
         mp, md = _get_crawl_params()
         opts = {
             "shodan": True, "whois": True, "archive": True,
-            "payload": True, "google": True,
             "wayback": True,
             "nmap": choice in ("1", "3"),
         }
@@ -1769,7 +1759,6 @@ def menu_nuke() -> None:
         opts = {
             "shodan": True, "whois": True, "archive": True,
             "nmap": True, "wayback": True,
-            "payload": True, "google": True,
         }
         enum_results = {
             "paths": enumerate_paths(target, limit=int(state.config.get("enum_paths_limit", 200))),
@@ -1800,7 +1789,6 @@ def menu_principal() -> None:
         if first_run:
             print(Fore.GREEN + "  " + _t("RavenEye v{version} started.").format(version=TOOL_VERSION) + Style.RESET_ALL)
             print(Fore.WHITE + "  " + _t("Embedded wordlist: {count} passwords").format(count=len(EXTRA_PASSWORDS)) + Style.RESET_ALL)
-            print(Fore.WHITE + "  " + _t("Google queries: {count} built in").format(count=len(google_dork_search('example.com'))) + Style.RESET_ALL)
             print()
             first_run = False
         print(Fore.CYAN + "  1. " + _t("START") + Style.RESET_ALL)

@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 from raveneye_pkg.i18n import translate
 from raveneye.core.logger import redact_data, redact_text
+from raveneye.reports.local import read_saved_report, redact_event
 
 
 def _safe_log_line(line: str, *, language: str = "pt") -> str:
@@ -54,9 +55,7 @@ def _safe_log_line(line: str, *, language: str = "pt") -> str:
             )
             message = f"{t('SEARCH')} {compact(data.get('provider'), 80)} | {summary}"
         elif event == "search.response":
-            raw = compact(data.get("confidence", "baixa"), 60)
-            confidence = {"baixa": t("low"), "média": t("medium"), "alta": t("high")}.get(raw, raw)
-            message = (f"{t('RESPONSE')} {compact(data.get('provider'), 80)} [{confidence}] "
+            message = (f"{t('RESPONSE')} {compact(data.get('provider'), 80)} "
                        f"{compact(data.get('titulo'), 180)} | {compact(data.get('link'), 220)} | "
                        f"{compact(data.get('snippet'), 320)}")
         elif event == "crawl.summary":
@@ -249,7 +248,7 @@ def export_category(path: str, category: str, output: str, fmt: str | None = Non
             except json.JSONDecodeError:
                 continue
             if isinstance(obj, dict) and _matches_category(obj, category):
-                rows.append(redact_data(obj))
+                rows.append(redact_event(obj))
 
     requested = (fmt or pathlib.Path(output).suffix.lstrip(".")).lower()
     aliases = {"md": "markdown", "json": "jsonl", "jsonlines": "jsonl"}
@@ -319,14 +318,10 @@ def export_report_file(path: str, output: str, fmt: str):
             parsed_report = json.loads(raw)
         except json.JSONDecodeError:
             parsed_report = None
-        if isinstance(parsed_report, dict) and isinstance(parsed_report.get("meta"), dict) and isinstance(parsed_report.get("data"), dict):
-            parsed_report = parsed_report["data"]
-        report_markers = {"crawler", "google_dorks_results", "asset_intelligence", "subdomains", "target"}
-        if isinstance(parsed_report, dict) and "event" not in parsed_report and report_markers.intersection(parsed_report):
+        payload = read_saved_report(parsed_report)
+        if payload is not None:
             from raveneye_pkg.reports import _safe_report_for_export
-            saved_report = _safe_report_for_export(parsed_report)
-            for key in ("images", "screenshots", "screenshot_paths"):
-                saved_report.pop(key, None)
+            saved_report = _safe_report_for_export(payload)
     if saved_report is not None:
         rows = [saved_report]
     elif src.suffix.lower() in {".json", ".jsonl"}:
@@ -334,7 +329,7 @@ def export_report_file(path: str, output: str, fmt: str):
             try:
                 obj = json.loads(line)
                 if isinstance(obj, dict):
-                    rows.append(redact_data(obj))
+                    rows.append(redact_event(obj))
                 else:
                     rows.append({"value": redact_data(obj)})
             except json.JSONDecodeError:

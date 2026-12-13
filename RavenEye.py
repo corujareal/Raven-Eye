@@ -196,7 +196,7 @@ def _run_command(args) -> bool:
             raise SystemExit("crawler --headless exige --engine async")
         if args.proxy: state.config["proxy"] = args.proxy
         if args.threads: state.config["max_workers"] = max(1, min(20, args.threads))
-        opts={"google":True,"wayback":False,"payload":False,"nmap":args.nmap,"shodan":args.shodan}
+        opts={"wayback":False,"nmap":args.nmap,"shodan":args.shodan}
         cli_scope = sorted(set(_load_scope()) | set(args.scope or []))
         _run_crawler(
             opts, args.url, args.pages or state.config["max_pages"],
@@ -315,7 +315,7 @@ def _run_noninteractive(args: argparse.Namespace) -> None:
     if not target.startswith(("http://", "https://")): target = "https://" + target
     mp=args.legacy_pages or state.config["max_pages"]; md=args.legacy_depth or state.config["max_depth"]
     mode=args.mode or "crawler"
-    opts={"google":True,"wayback":mode in {"offensive","nuke"},"payload":mode in {"offensive","nuke"},"shodan":args.legacy_shodan or mode in {"offensive","nuke"},"nmap":args.legacy_nmap or mode in {"offensive","nuke"}}
+    opts={"wayback":mode in {"offensive","nuke"},"shodan":args.legacy_shodan or mode in {"offensive","nuke"},"nmap":args.legacy_nmap or mode in {"offensive","nuke"}}
     _run_crawler(opts,target,mp,md,root_mode=bool(args.legacy_root),base_prefix=args.legacy_output or f"RavenEye_{mode}")
 
 

@@ -185,9 +185,7 @@ def request_url(url: str, timeout: int = 15, max_retries: int = 3,
     redirects — com IP pinning para mitigar DNS rebinding entre a checagem
     e a conexao real (ver _pin_dns_to).
 
-    timeout/max_retries sao configuraveis para permitir chamadas mais rapidas
-    e tolerantes a falha (ex: probing de parametros, onde um candidato lento
-    ou travado nao deve segurar a fila inteira por ~50s no pior caso)."""
+    Os limites de tempo e de tentativas são configuráveis."""
     def in_scope(candidate: str) -> bool:
         try:
             parsed_candidate = urlparse(candidate)

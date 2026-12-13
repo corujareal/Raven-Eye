@@ -35,48 +35,6 @@ USER_AGENTS: list[str] = [
 
 
 # ==================================================================
-# CONSTANTES — Wordlist de nomes de parametros HTTP (descoberta de parametros)
-# Usada pelo teste de payload/parametros do crawler. Diferente da wordlist
-# de senhas (EXTRA_PASSWORDS) — aqui sao nomes de PARAMETRO reais, no estilo
-# do que ferramentas como Arjun/ParamSpider usam.
-# ==================================================================
-COMMON_PARAM_NAMES: list[str] = [
-    # Identificacao / navegacao
-    "id", "uid", "user_id", "userid", "user", "username", "account", "acct",
-    "page", "p", "pg", "offset", "limit", "size", "count", "num", "index",
-    "next", "prev", "cursor", "token", "session", "sid", "sessionid",
-    # Busca / filtro
-    "q", "query", "search", "s", "keyword", "keywords", "term", "filter",
-    "category", "cat", "type", "sort", "order", "orderby", "dir", "view",
-    # Redirect / navegacao (ja cobertos em REDIRECT_PARAMS mas uteis aqui tambem)
-    "url", "redirect", "redirect_url", "return", "return_url", "next_url",
-    "goto", "dest", "destination", "continue", "callback", "ref", "referer",
-    "source", "src", "target",
-    # Arquivos / caminhos
-    "file", "filename", "path", "dir", "folder", "load", "include",
-    "template", "page_id", "doc", "document", "download", "upload",
-    # Acao / controle
-    "action", "cmd", "command", "exec", "func", "function", "method",
-    "module", "controller", "route", "endpoint", "op", "do",
-    # Debug / config
-    "debug", "test", "mode", "env", "config", "admin", "preview_mode",
-    "format", "output", "lang", "locale", "language", "timezone",
-    # Autenticacao / API
-    "api_key", "apikey", "key", "auth", "access_token", "jwt", "secret",
-    "client_id", "client_secret", "code", "state", "nonce",
-    # Dados / conteudo
-    "data", "json", "xml", "content", "body", "payload", "value", "input",
-    "name", "title", "email", "phone", "message", "comment", "text",
-    # E-commerce
-    "product", "product_id", "item", "item_id", "order", "order_id", "cart",
-    "price", "qty", "quantity", "coupon", "promo", "sku",
-    # Diversos frequentes em bug bounty
-    "utm_source", "utm_campaign", "ref_id", "tracking_id", "affiliate",
-    "version", "v", "api_version", "csrf", "csrf_token", "xss", "sql",
-]
-
-
-# ==================================================================
 # CONSTANTES — Ranges de IP publicos do Cloudflare
 # Publicados oficialmente pela propria Cloudflare em cloudflare.com/ips
 # (transparencia proposital, para quem precisa allowlist-ar o proxy deles).
@@ -268,7 +226,6 @@ DEFAULT_CONFIG: dict = {
     "subdomain_wordlist_id": "builtin_subdomains",
     "wordlist_hashes": {},
     "dns_rate_limit": 30,
-    "param_probe_limit": 80,
     "max_runtime_seconds": 900,
     "log_file": "raveneye.log",
     "log_level": "WARNING",
@@ -293,22 +250,4 @@ DEFAULT_CONFIG: dict = {
 _SSRF_BLOCKED_HOSTS: set[str] = {
     "169.254.169.254", "metadata.google.internal", "169.254.170.2",
     "instance-data", "metadata", "localhost",
-}
-
-
-# ==================================================================
-# FUNÇÕES — Google Dorks automatizado (Google Custom Search API)
-# ==================================================================
-_DORK_INTERESTING_KEYWORDS: dict[str, list[str]] = {
-    "Arquivo sensivel": [".env", ".sql", ".bak", ".old", ".log", ".config", ".yml",
-                          ".yaml", ".pem", ".key", ".sqlite", "backup", "dump"],
-    "Admin/Login": ["admin", "login", "signin", "cpanel", "phpmyadmin", "wp-admin",
-                     "dashboard", "painel"],
-    "API/Docs exposta": ["swagger", "graphql", "api-docs", "openapi", "api/v1", "api/v2"],
-    "Diretorio listado": ["index of", "parent directory", "directory listing"],
-    "Config/Debug exposto": ["phpinfo", "debug", "stack trace", "server-status",
-                              "wp-config", "web.config"],
-    "Codigo/versionamento exposto": [".git", "composer.json", "package.json"],
-    "Credenciais/Secrets": ["password", "senha", "api_key", "secret", "token",
-                             "access_key"],
 }

@@ -24,7 +24,6 @@ from raveneye_pkg.network import (
     classify_link, ping_host, get_random_headers, get_proxies,
     extract_links_from_js_content,
 )
-from raveneye_pkg.constants import COMMON_PARAM_NAMES
 from raveneye.network.domains import host_matches_rule
 from raveneye.core.browser import launch_chromium_sync
 from raveneye.network.browser_proxy import SafeSocksProxy
@@ -33,7 +32,7 @@ from raveneye_pkg.scanners import (
     get_tech, get_subdomains_crtsh, get_whois, get_archive_snapshot,
     get_shodan_info, get_nmap,
     google_dork_search, run_google_dorks_search, run_searxng_dorks_search,
-    check_virustotal, path_guessing, fetch_robots_and_sitemap, get_wayback_urls,
+    check_virustotal, fetch_robots_and_sitemap, get_wayback_urls,
     find_real_ip,
 )
 
@@ -52,7 +51,7 @@ class RavenCrawler:
 
     def __init__(
         self, start_url: str, max_pages: int, max_depth: int, delay: float,
-        use_payload: bool = False, use_google: bool = False, use_wayback: bool = False,
+        *, use_wayback: bool = False,
         include_shodan: bool = False, include_whois: bool = False,
         include_archive: bool = False,
         include_nmap: bool = False, include_bruteforce: bool = False,
@@ -66,8 +65,6 @@ class RavenCrawler:
         self.max_pages = max_pages
         self.max_depth = max_depth
         self.delay = delay
-        self.use_payload = use_payload
-        self.use_google = use_google
         self.use_wayback = use_wayback
         self.include_shodan = include_shodan
         self.include_whois = include_whois
@@ -112,7 +109,6 @@ class RavenCrawler:
         self.content_hashes: dict[str, str] = {}  # hash -> primeira URL que teve esse conteudo
         self.duplicate_urls: list[dict] = []       # URLs cujo conteudo bate com outra ja vista
         self.soft_fail_filtered: int = 0            # candidatos descartados por baterem no baseline
-        self.interesting_params: list[dict] = []    # parametros que realmente mudam a resposta
 
     def cancel(self) -> None:
         """Solicita cancelamento cooperativo do crawl."""
@@ -163,7 +159,7 @@ class RavenCrawler:
 
     def _add_priority(self, urls: list[str], source: str, guessed: bool = True) -> None:
         """Adiciona URLs com prioridade (na frente da fila). 'guessed=True' marca
-        a URL como advinhada (path guessing, wayback) — sera filtrada contra o
+        a URL como estimada — sera filtrada contra o
         baseline de soft-404 antes de contar como achado real. 'guessed=False'
         e para fontes que o proprio site declarou (sitemap.xml, robots.txt),
         que sao mais confiaveis que um chute puro."""
@@ -216,76 +212,6 @@ class RavenCrawler:
         if base_len > 0 and abs(len(html) - base_len) / base_len <= 0.03:
             return True
         return False
-
-    def _probe_parameters(self) -> None:
-        """Testa nomes de parametro comuns (COMMON_PARAM_NAMES) contra o alvo
-        EM PARALELO (threads), comparando a resposta com o baseline. So
-        registra como 'parametro interessante' quando a resposta realmente
-        muda (marcador refletido no corpo, tamanho/status diferente do
-        baseline) — em vez de jogar centenas de URLs ?param=PAYLOAD na fila
-        de crawl (que antes usava a wordlist de SENHAS como se fossem nomes
-        de parametro, gerando so ruido).
-
-        Usa timeout curto e poucas tentativas por candidato (nao e um
-        recurso critico — se um candidato falhar, so seguimos para o
-        proximo) para nao travar o scan inteiro num alvo lento/instavel.
-        """
-        if not self.baseline_404:
-            self._establish_baseline()
-        if not self._is_in_scope(self.start_url):
-            vprint(1, "  [SCOPE] Probe de parâmetros ignorado: alvo fora do escopo")
-            return
-        marker = f"rvn{random.randint(100000, 999999)}"
-        # limite proprio, independente do bf_attempts (que e do bruteforce de
-        # login) — testar todos os ~147 nomes raramente vale o tempo extra
-        limit = min(state.config.get("param_probe_limit", 80), len(COMMON_PARAM_NAMES))
-        params_to_test = COMMON_PARAM_NAMES[:limit]
-        tested = 0
-        found = 0
-        vprint(1, f"  [*] Testando {limit} nomes de parametro contra {self.start_url} (paralelo)...")
-
-        def _probe_one(param: str) -> dict | None:
-            test_url = f"{self.start_url}?{param}={marker}"
-            if not self._is_in_scope(test_url):
-                return None
-            html, err = request_url(
-                test_url, timeout=8, max_retries=1,
-                allowed_domains=set(self.scope_domains),
-                exclude_patterns=self.scope_excludes,
-                exact_hosts=self.scope_exact_hosts,
-            )
-            if not html:
-                return None
-            reflected = marker in html
-            soft = self._is_soft_fail(html)
-            if reflected or not soft:
-                if reflected or (self.baseline_404 and abs(
-                        len(html) - self.baseline_404["length"]
-                ) / max(self.baseline_404["length"], 1) > 0.03):
-                    return {"param": param, "url": test_url, "refletido": reflected}
-            return None
-
-        probe_workers = min(self.max_workers * 2, 20)
-        with concurrent.futures.ThreadPoolExecutor(max_workers=probe_workers) as executor:
-            futures = {executor.submit(_probe_one, p): p for p in params_to_test}
-            for fut in concurrent.futures.as_completed(futures):
-                tested += 1
-                if not state.QUIET_MODE:
-                    print(f"\r  [*] Probing de parametros: {tested}/{limit} testados, "
-                          f"{found} interessantes", end="", flush=True)
-                try:
-                    result = fut.result()
-                except Exception as e:
-                    vprint(2, f"[WARN] _probe_parameters {futures[fut]}: {e}")
-                    continue
-                if result:
-                    with self._lock:
-                        self.interesting_params.append(result)
-                        self.all_urls.add(result["url"])
-                    found += 1
-        if not state.QUIET_MODE:
-            print()
-        vprint(1, f"  [*] Probing de parametros concluido: {found}/{tested} interessantes")
 
     def _is_file_url(self, url: str) -> bool:
         exts = (
@@ -446,7 +372,7 @@ class RavenCrawler:
             _sleep(self.delay + random.uniform(0, self.delay * 0.5))
             return
 
-        # Filtro de soft-404: URLs advinhadas (path guessing/wayback) cuja
+        # Filtro de soft-404: URLs estimadas cuja
         # resposta bate com o baseline de "nao existe" sao descartadas aqui
         # em vez de contadas como pagina/achado real — e a causa principal de
         # "o site manda tudo pra aba inicial" aparecer como dezenas de falsos
@@ -589,7 +515,6 @@ class RavenCrawler:
             "robots": robots,
             "duplicate_urls": self.duplicate_urls,
             "soft_fail_filtered": self.soft_fail_filtered,
-            "interesting_params": self.interesting_params,
             "metrics": {
                 "requests": self.request_count,
                 "errors": self.error_count,
@@ -629,11 +554,6 @@ class RavenCrawler:
             sitemap_page_urls = [u for u in robots["sitemap_urls"] if u.startswith(("http://", "https://"))]
             self._add_priority(sitemap_page_urls, "Sitemap.xml", guessed=False)
 
-        if self.use_payload:
-            self._probe_parameters()
-        if self.use_google:
-            paths = path_guessing(self.target_domain, limit=50)
-            self._add_priority(paths, "Path Guessing", guessed=True)
         if self.use_wayback:
             from_year = state.config.get("wayback_from_year", 2020)
             wb_urls = get_wayback_urls(self.target_domain, limit=self.max_pages, from_year=from_year)
@@ -780,7 +700,7 @@ class RavenCrawler:
         result["parameters"] = extract_parameters(all_urls_list)
         result["google_dorks"] = google_dork_search(domain)
 
-        provider = state.config.get("dork_search_provider", "none")
+        provider = state.config.get("dork_search_provider", "none") if result["google_dorks"] else "none"
         if provider == "searxng":
             vprint(1, "[*] Consultando resultados de dorks no SearXNG local...")
             result["google_dorks_results"] = run_searxng_dorks_search(

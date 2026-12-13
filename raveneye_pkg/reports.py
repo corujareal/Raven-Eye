@@ -4,6 +4,7 @@ from __future__ import annotations
 
 
 import csv
+from functools import partial
 from html import escape
 import datetime
 import json
@@ -15,8 +16,12 @@ import tempfile
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
+from raveneye.reports.local import (
+    finite_number as _finite_number, read_saved_report, report_time as _report_time, search_fields,
+)
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
+from raveneye_pkg.i18n import saved_language, translate
 from raveneye_pkg.state import vprint
 from raveneye_pkg.constants import TOOL_NAME, TOOL_VERSION
 
@@ -38,6 +43,13 @@ def _safe_dork_report(report: dict) -> dict:
         "endpoints", "urls", "screenshots", "images", "screenshot_paths",
     }
     safe = {key: value for key, value in report.items() if key in allowed}
+    # Legacy JSON may contain retired analyses nested under the crawler.
+    if isinstance(safe.get("crawler"), dict):
+        fields = {
+            "pages", "unique", "list", "endpoints", "all_urls", "file_urls", "js_urls",
+            "js_route_templates", "robots", "duplicate_urls", "soft_fail_filtered", "metrics",
+        }
+        safe["crawler"] = {k: v for k, v in safe["crawler"].items() if k in fields}
     for provider, fields in (
         ("nmap", ("portas", "os", "status", "erro")),
         ("shodan", ("ip", "org", "os", "portas", "erro")),
@@ -92,12 +104,9 @@ def _event_target(report: dict) -> str:
     return "[target omitted]"
 
 
-def _finite_number(value: object, default: float = 0.0) -> float:
-    try:
-        number = float(value or 0)
-    except (TypeError, ValueError, OverflowError):
-        return default
-    return round(number, 3) if 0 <= number < float("inf") else default
+def _duration(report: dict) -> str:
+    minutes, seconds = divmod(int(_finite_number(report.get("elapsed"))), 60)
+    return f"{minutes}m{seconds:02d}s"
 
 
 def _bounded_int(value: object, default: int = 0, maximum: int = 10_000_000) -> int:
@@ -186,20 +195,9 @@ def _scan_event_records(report: dict) -> list[dict]:
         })
 
     if dork_results:
-        append("search.summary", {
-            key: dork_results.get(key)
-            for key in (
-                "provider", "dorks_executados", "total_bruto", "total_em_escopo",
-                "total_fora_de_escopo", "total_duplicados", "total_payload_echoes_omitidos",
-                "total_interessantes", "confidence_counts", "erros",
-            )
-        })
+        append("search.summary", search_fields("search.summary", dork_results))
         for item in dork_results.get("interessantes", []):
-            append("search.response", {
-                key: item.get(key)
-                for key in ("titulo", "link", "snippet", "provider", "engines", "motivo", "confidence", "score", "evidencias")
-                if item.get(key) not in (None, "", [], {})
-            })
+            append("search.response", search_fields("search.response", item))
 
     for provider, result in api_results.items():
         if not isinstance(result, dict):
@@ -283,33 +281,33 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
     report = _safe_report_for_export(report)
     t = report.get("target", {})
     crawl = report.get("crawler", {})
-    elapsed = report.get("elapsed", 0)
-    now = datetime.datetime.now().isoformat()
+    language = saved_language()
+    tr = partial(translate, language)
+    now = _report_time(report)
 
     subdomains = report.get("subdomains", [])
 
     try:
         with open(filename, "w", encoding="utf-8") as f:
             f.write("=" * 90 + "\n")
-            f.write(f"              RAVEN EYE v{TOOL_VERSION} - RELATORIO FINAL\n")
+            f.write(f"              RAVEN EYE v{TOOL_VERSION} - {tr('Final report').upper()}\n")
             f.write("=" * 90 + "\n")
-            f.write(f"Data/Hora: {now}\n")
-            f.write(f"Duracao:   {int(elapsed // 60)}m{int(elapsed % 60)}s\n")
+            f.write(f"{tr('Date')}: {now}\n")
+            f.write(f"{tr('Duration')}: {_duration(report)}\n")
             f.write("=" * 90 + "\n\n")
 
-            f.write("[ RESUMO EXECUTIVO ]\n")
-            f.write(f"Paginas crawladas: {len(crawl.get('list', []))} | ")
-            f.write(f"Endpoints unicos: {len(crawl.get('endpoints', []))} | ")
-            f.write(f"Arquivos: {len(crawl.get('file_urls', []))}\n")
-            f.write(f"Subdominios: {len(subdomains)}\n")
+            f.write(f"[ {tr('Executive summary').upper()} ]\n")
+            f.write(f"{tr('Pages')}: {len(crawl.get('list', []))} | ")
+            f.write(f"{tr('Endpoints')}: {len(crawl.get('endpoints', []))} | ")
+            f.write(f"{tr('Files')}: {len(crawl.get('file_urls', []))}\n")
+            f.write(f"{tr('Subdomains')}: {len(subdomains)}\n")
             f.write(
-                f"Paginas duplicadas (mesmo conteudo): {len(crawl.get('duplicate_urls', []))} | "
-                f"Soft-404 filtrados: {crawl.get('soft_fail_filtered', 0)} | "
-                f"Parametros interessantes: {len(crawl.get('interesting_params', []))}\n\n"
+                f"{tr('Duplicate pages')}: {len(crawl.get('duplicate_urls', []))} | "
+                f"{tr('Filtered soft 404s')}: {crawl.get('soft_fail_filtered', 0)}\n\n"
             )
 
-            f.write("[ ALVO ]\n")
-            f.write(f"Dominio: {t.get('domain', 'N/A')}\n")
+            f.write(f"[ {tr('Target').upper()} ]\n")
+            f.write(f"{tr('Domain')}: {t.get('domain', 'N/A')}\n")
             f.write(f"IP: {t.get('ip', 'N/A')}\n")
             f.write(f"Ping: {report.get('ping', 'N/A')}\n\n")
 
@@ -337,13 +335,13 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
                 f.write("\n")
 
             tech = report.get("tech", {})
-            f.write("[ TECNOLOGIA ]\n")
-            f.write(f"Servidor: {tech.get('servidor', 'Desconhecido')}\n")
-            f.write(f"Linguagens: {', '.join(tech.get('linguagens', []))}\n")
-            f.write(f"CMS: {tech.get('cms') or 'Nao detectado'}\n")
-            f.write(f"Frameworks: {', '.join(tech.get('frameworks', [])) or 'Nao detectado'}\n")
-            f.write(f"WAF: {tech.get('waf') or 'Nao detectado'}\n")
-            f.write(f"CDN: {tech.get('cdn') or 'Nao detectado'}\n\n")
+            f.write(f"[ {tr('Detected technologies').upper()} ]\n")
+            f.write(f"{tr('Server')}: {tech.get('servidor', tr('Unknown'))}\n")
+            f.write(f"{tr('Languages')}: {', '.join(tech.get('linguagens', []))}\n")
+            f.write(f"CMS: {tech.get('cms') or tr('Not detected')}\n")
+            f.write(f"Frameworks: {', '.join(tech.get('frameworks', [])) or tr('Not detected')}\n")
+            f.write(f"WAF: {tech.get('waf') or tr('Not detected')}\n")
+            f.write(f"CDN: {tech.get('cdn') or tr('Not detected')}\n\n")
 
             if "whois" in report and isinstance(report["whois"], dict):
                 w = report["whois"]
@@ -398,7 +396,7 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
 
             asset_intelligence = report.get("asset_intelligence", {})
             if isinstance(asset_intelligence, dict) and asset_intelligence:
-                f.write("[ INTELIGENCIA DE ATIVOS — APIs ]\n")
+                f.write(f"[ {tr('API data').upper()} ]\n")
                 provider_labels = {
                     "censys": "Censys",
                     "netlas": "Netlas",
@@ -414,7 +412,7 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
                     f.write(f"  {label}: {status}{suffix}\n")
                     message = str(item.get("message", "") or "").replace("\n", " ")[:240]
                     if message:
-                        f.write(f"    Detalhe: {message}\n")
+                        f.write(f"    {tr('Details')}: {message}\n")
                     data = item.get("data")
                     if not isinstance(data, dict):
                         continue
@@ -434,22 +432,26 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
 
             # Persist results only. Search queries may contain sensitive payloads.
             dorks_count = report.get("google_dorks_count", 0)
-            f.write(f"[ BUSCA AUTOMATIZADA ({dorks_count} consultas possíveis; consultas omitidas) ]\n")
+            f.write(f"[ {tr('Search results').upper()} | {tr('Queries')}: {dorks_count} | {tr('Query text omitted')} ]\n")
             gdr = _dork_results_for_export(report)
             if gdr:
-                f.write(f"Fonte: {gdr.get('provider', 'N/A')} | {gdr.get('total_interessantes', 0)} resultados em escopo de {gdr.get('total_bruto', 0)} respostas brutas\n")
+                summary = tr("{queries} queries | {raw} raw responses | {unique} unique results").format(
+                    queries=gdr.get("dorks_executados", 0), raw=gdr.get("total_bruto", 0),
+                    unique=gdr.get("total_interessantes", 0),
+                )
+                f.write(f"{tr('Source')}: {gdr.get('provider', 'N/A')} | {summary}\n")
                 for item in gdr.get("interessantes", []):
-                    f.write(f"  [{item.get('confidence', 'baixa')} / {item.get('motivo', 'N/A')}] {item.get('titulo', '')}\n")
+                    f.write(f"  {item.get('titulo', '')}\n")
                     f.write(f"    {item.get('link', '')}\n")
                     if item.get("snippet"):
                         f.write(f"    {item['snippet'][:300]}\n")
                     f.write("\n")
                 if gdr.get("erros"):
-                    f.write(f"  Avisos: {'; '.join(gdr['erros'][:3])}\n")
+                    f.write(f"  {tr('Warnings')}: {'; '.join(gdr['erros'][:3])}\n")
                 f.write("\n")
 
             if subdomains:
-                f.write(f"[ SUBDOMINIOS (crt.sh) ] ({len(subdomains)} encontrados)\n")
+                f.write(f"[ {tr('Subdomains').upper()} (crt.sh) ] ({len(subdomains)})\n")
                 for sub in subdomains[:100]:
                     f.write(f"  {sub}\n")
                 f.write("\n")
@@ -469,62 +471,51 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
 
             params = report.get("parameters", {})
             if params:
-                f.write("[ PARAMETROS ENCONTRADOS ]\n")
+                f.write(f"[ {tr('URL parameters').upper()} ]\n")
                 for param, urls_list in list(params.items())[:50]:
                     f.write(f"  {param} ({len(urls_list)} URLs)\n")
                     for pu in urls_list[:3]:
                         f.write(f"    {pu}\n")
                 f.write("\n")
 
-            interesting_params = crawl.get("interesting_params", [])
-            if interesting_params:
-                f.write(f"[ PARAMETROS INTERESSANTES (probing baseline-aware) ] ({len(interesting_params)})\n")
-                f.write("  Parametros cuja resposta realmente mudou (refletiu o marcador ou\n")
-                f.write("  divergiu do baseline) — diferente de so testar wordlist as cegas.\n")
-                for ip in interesting_params[:50]:
-                    marca = "REFLETIDO" if ip.get("refletido") else "resposta diferente"
-                    f.write(f"  [{marca}] {ip['param']}: {ip['url']}\n")
-                f.write("\n")
-
             duplicate_urls = crawl.get("duplicate_urls", [])
             if duplicate_urls:
-                f.write(f"[ PAGINAS DUPLICADAS (mesmo conteudo) ] ({len(duplicate_urls)})\n")
-                f.write("  Paginas que retornaram exatamente o mesmo conteudo de outra URL ja\n")
-                f.write("  vista — util para identificar redirects genericos/catch-all.\n")
+                f.write(f"[ {tr('Duplicate pages').upper()} ] ({len(duplicate_urls)})\n")
+                f.write("  " + tr("The following pages have identical content.") + "\n")
                 for d in duplicate_urls[:30]:
                     f.write(f"  {d['url']}\n    (= {d['duplicado_de']})\n")
                 f.write("\n")
 
             endpoints = crawl.get("endpoints", [])
-            f.write(f"[ ENDPOINTS ENCONTRADOS ] ({len(endpoints)} caminhos)\n")
+            f.write(f"[ {tr('Endpoints').upper()} ] ({len(endpoints)})\n")
             for ep in sorted(endpoints)[:link_limit]:
                 f.write(f"  {ep}\n")
             f.write("\n")
 
             file_urls = crawl.get("file_urls", [])
             if file_urls:
-                f.write("[ ARQUIVOS ENCONTRADOS ]\n")
+                f.write(f"[ {tr('Files').upper()} ]\n")
                 for fu in file_urls:
                     f.write(f"  {fu}\n")
                 f.write("\n")
 
             pages = crawl.get("list", [])
-            f.write(f"[ LINKS CRAWLADOS ] ({len(pages)} paginas)\n")
+            f.write(f"[ {tr('Links').upper()} ] ({len(pages)})\n")
             if pages:
                 groups: dict = {}
                 for p in pages:
-                    groups.setdefault(p.get("class", "Sem classificacao"), []).append(p)
+                    groups.setdefault(p.get("class", tr("Unclassified")), []).append(p)
                 for cat, lst in groups.items():
                     f.write(f"\n  > {cat} ({len(lst)}):\n")
                     for idx, p in enumerate(lst[:link_limit], 1):
-                        dup_tag = " [DUPLICADO]" if p.get("duplicado") else ""
+                        dup_tag = f" [{tr('Duplicate').upper()}]" if p.get("duplicado") else ""
                         f.write(f"     {idx}. {p['url']}{dup_tag}\n")
                         if p.get("title"):
-                            f.write(f"        Titulo: {p['title'][:80]}\n")
+                            f.write(f"        {tr('Title')}: {p['title'][:80]}\n")
                     if len(lst) > link_limit:
-                        f.write(f"        ... e mais {len(lst) - link_limit} links\n")
+                        f.write(f"        {tr('Additional links')}: {len(lst) - link_limit}\n")
             else:
-                f.write("  NENHUMA PAGINA CRAWLADA!\n")
+                f.write("  " + tr("No pages recorded.") + "\n")
 
             f.write("\n" + "=" * 90 + "\n")
     except (IOError, PermissionError) as e:
@@ -577,7 +568,7 @@ def save_dorks_file(report: dict, filename: str) -> None:
     ]
     if gdr:
         for item in gdr.get("interessantes", []):
-            lines.append(f"[{item.get('confidence', 'baixa')} / {item.get('motivo', 'N/A')}] {item.get('titulo', '')}")
+            lines.append(f"{item.get('titulo', '')}")
             lines.append(f"  {item.get('link', '')}")
             if item.get("snippet"):
                 lines.append(f"  {item['snippet'][:300]}")
@@ -649,10 +640,11 @@ def save_report_json(report: dict, filename: str) -> None:
         "meta": {
             "tool": TOOL_NAME,
             "version": TOOL_VERSION,
-            "timestamp": datetime.datetime.now().isoformat(),
+            "timestamp": _report_time(report),
             "target": report.get("target", {}),
         },
         "summary": {
+            "duration_seconds": _finite_number(report.get("elapsed")),
             "pages_crawled": len(crawl.get("list", [])),
             "endpoints": len(crawl.get("endpoints", [])),
             "subdomains": len(report.get("subdomains", [])),
@@ -682,8 +674,9 @@ def save_report_html(report: dict, filename: str) -> None:
     report = _safe_report_for_export(report)
     t = report.get("target", {})
     crawl = report.get("crawler", {})
-    elapsed = report.get("elapsed", 0)
-    now = datetime.datetime.now().isoformat()
+    language = saved_language()
+    tr = partial(translate, language)
+    now = _report_time(report)
 
     def section(title: str, content: str, color: str = "#388bfd") -> str:
         return f"""
@@ -695,11 +688,11 @@ def save_report_html(report: dict, filename: str) -> None:
 """
 
     html_parts = [f"""<!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="{'pt-BR' if language == 'pt' else language}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RavenEye Report — {escape(str(t.get('domain', 'N/A')))}</title>
+<title>RavenEye {tr('Security report')} — {escape(str(t.get('domain', 'N/A')))}</title>
 <style>
   body {{ background:#0d1117; color:#e6edf3; font-family:'Courier New',monospace; margin:0; padding:20px; }}
   a {{ color:#58a6ff; }}
@@ -717,8 +710,8 @@ def save_report_html(report: dict, filename: str) -> None:
 </style>
 </head>
 <body>
-<h1>RavenEye v{TOOL_VERSION} — Relatorio de Seguranca</h1>
-<h2>Alvo: {escape(str(t.get('domain','N/A')))} | IP: {escape(str(t.get('ip','N/A')))} | {now} | Duracao: {int(elapsed//60)}m{int(elapsed%60)}s</h2>
+<h1>RavenEye v{TOOL_VERSION} — {tr('Security report')}</h1>
+<h2>{tr('Target')}: {escape(str(t.get('domain','N/A')))} | IP: {escape(str(t.get('ip','N/A')))} | {now} | {tr('Duration')}: {_duration(report)}</h2>
 """]
 
     subdomains = report.get("subdomains", [])
@@ -726,13 +719,13 @@ def save_report_html(report: dict, filename: str) -> None:
 
     summary_html = f"""
 <table>
-<tr><th>Metrica</th><th>Valor</th></tr>
-<tr><td>Paginas crawladas</td><td>{len(crawl.get('list',[]))}</td></tr>
-<tr><td>Endpoints unicos</td><td>{len(crawl.get('endpoints',[]))}</td></tr>
-<tr><td>Subdominios</td><td>{len(subdomains)}</td></tr>
-<tr><td>Google Dorks gerados</td><td>{dorks_count}</td></tr>
+<tr><th>{tr('Metric')}</th><th>{tr('Value')}</th></tr>
+<tr><td>{tr('Pages')}</td><td>{len(crawl.get('list',[]))}</td></tr>
+<tr><td>{tr('Endpoints')}</td><td>{len(crawl.get('endpoints',[]))}</td></tr>
+<tr><td>{tr('Subdomains')}</td><td>{len(subdomains)}</td></tr>
+<tr><td>{tr('Queries')}</td><td>{dorks_count}</td></tr>
 </table>"""
-    html_parts.append(section("Resumo Executivo", summary_html, "#58a6ff"))
+    html_parts.append(section(tr("Executive summary"), summary_html, "#58a6ff"))
 
     real_ip = report.get("real_ip", {})
     if real_ip.get("dominio_atras_de_cdn"):
@@ -804,36 +797,35 @@ def save_report_html(report: dict, filename: str) -> None:
             )
         if rows:
             intelligence_html = (
-                "<table><tr><th>Provedor</th><th>Status</th><th>Resumo</th></tr>"
+                f"<table><tr><th>{tr('Provider')}</th><th>{tr('Status')}</th><th>{tr('Details')}</th></tr>"
                 + "".join(rows) + "</table>"
             )
-            html_parts.append(section("Inteligência de ativos — APIs", intelligence_html, "#58a6ff"))
+            html_parts.append(section(tr("API data"), intelligence_html, "#58a6ff"))
 
     # Query payloads are intentionally excluded; only sanitized responses remain.
     gdr = _dork_results_for_export(report)
     if gdr:
-        gd_html = (f"<p>Fonte: {escape(str(gdr.get('provider', 'N/A')))}; "
-                   f"{gdr.get('total_interessantes', 0)} respostas em escopo de {gdr.get('total_bruto', 0)} brutas "
-                   f"({gdr.get('dorks_executados', 0)} consultas; payloads omitidos)</p>")
-        gd_html += "<table><tr><th>Confiança</th><th>Tipo</th><th>Título e resposta</th></tr>"
+        summary = tr("{queries} queries | {raw} raw responses | {unique} unique results").format(
+            queries=gdr.get("dorks_executados", 0), raw=gdr.get("total_bruto", 0),
+            unique=gdr.get("total_interessantes", 0),
+        )
+        gd_html = (f"<p>{tr('Source')}: {escape(str(gdr.get('provider', 'N/A')))} | {escape(summary)}</p>"
+                   f"<table><tr><th>{tr('Response')}</th></tr>")
         for item in gdr.get("interessantes", [])[:50]:
             title = escape(str(item.get("titulo", "")))
             link = escape(_report_link(item.get("link")), quote=True)
             snippet = escape(str(item.get("snippet", "")))
-            reason = escape(str(item.get("motivo", "N/A")))
-            confidence = escape(str(item.get("confidence", "baixa")))
-            gd_html += (f"<tr><td>{confidence}</td><td><code>{reason}</code></td>"
-                        f"<td>{title}<br><a href='{link}' rel='noreferrer noopener'>{link}</a><br>{snippet}</td></tr>")
+            gd_html += (f"<tr><td>{title}<br><a href='{link}' rel='noreferrer noopener'>{link}</a><br>{snippet}</td></tr>")
         gd_html += "</table>"
-        html_parts.append(section("Busca automatizada — respostas", gd_html, "#d29922"))
+        html_parts.append(section(tr("Search results"), gd_html, "#d29922"))
 
     endpoints = crawl.get("endpoints", [])
-    ep_html = f"<p>{len(endpoints)} endpoints encontrados</p><pre>" + "\n".join(escape(str(v)) for v in sorted(endpoints)[:200]) + "</pre>"
-    html_parts.append(section("Endpoints", ep_html))
+    ep_html = f"<p>{tr('Endpoints')}: {len(endpoints)}</p><pre>" + "\n".join(escape(str(v)) for v in sorted(endpoints)[:200]) + "</pre>"
+    html_parts.append(section(tr("Endpoints"), ep_html))
 
     if subdomains:
         sub_html = "<pre>" + "\n".join(escape(str(v)) for v in subdomains[:200]) + "</pre>"
-        html_parts.append(section(f"Subdominios ({len(subdomains)})", sub_html))
+        html_parts.append(section(f"{tr('Subdomains')} ({len(subdomains)})", sub_html))
 
     html_parts.append("</body></html>")
     try:
@@ -852,30 +844,30 @@ def save_report_markdown(report: dict, filename: str) -> None:
     report = _safe_report_for_export(report)
     t = report.get("target", {})
     crawl = report.get("crawler", {})
-    now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    tr = partial(translate, saved_language())
+    now = _report_time(report)
     lines = [
-        f"# RavenEye v{TOOL_VERSION} — Relatório de Segurança",
+        f"# RavenEye v{TOOL_VERSION} — {tr('Security report')}",
         "",
-        f"**Alvo:** {_markdown_escape(t.get('domain', 'N/A'))} ({_markdown_escape(t.get('ip', 'N/A'))})  ",
-        f"**Data:** {now}",
+        f"**{tr('Target')}:** {_markdown_escape(t.get('domain', 'N/A'))} ({_markdown_escape(t.get('ip', 'N/A'))})  ",
+        f"**{tr('Date')}:** {now}  ",
+        f"**{tr('Duration')}:** {_duration(report)}",
         "",
-        "## 📊 Resumo",
+        "## " + tr("Executive summary"),
         "",
-        f"- Páginas crawladas: {len(crawl.get('list', []))}",
-        f"- Endpoints únicos: {len(crawl.get('endpoints', []))}",
-        f"- Subdomínios: {len(report.get('subdomains', []))}",
-        f"- Google Dorks gerados: {report.get('google_dorks_count', 0)}",
+        f"- {tr('Pages')}: {len(crawl.get('list', []))}",
+        f"- {tr('Endpoints')}: {len(crawl.get('endpoints', []))}",
+        f"- {tr('Subdomains')}: {len(report.get('subdomains', []))}",
+        f"- {tr('Queries')}: {report.get('google_dorks_count', 0)}",
         "",
     ]
 
     dork_results = _dork_results_for_export(report)
     if dork_results:
-        lines.extend(["## Respostas da busca automatizada", "", f"Fonte: {_markdown_dork_text(dork_results.get('provider', 'N/A'), 160)} (payloads das consultas omitidos)", ""])
+        lines.extend(["## " + tr("Search results"), "", f"{tr('Source')}: {_markdown_dork_text(dork_results.get('provider', 'N/A'), 160)} ({tr('Query text omitted')})", ""])
         for item in dork_results.get("interessantes", [])[:50]:
-            confidence = _markdown_dork_text(item.get("confidence", "baixa"), 32)
-            reason = _markdown_dork_text(item.get("motivo", "N/A"), 160)
             title = _markdown_dork_text(item.get("titulo", ""), 240)
-            lines.append(f"- {confidence} / {reason}: {title}")
+            lines.append(f"- {title}")
             safe_link = _report_link(item.get("link"))
             if safe_link:
                 lines.append(f"  - <{safe_link}>")
@@ -886,7 +878,7 @@ def save_report_markdown(report: dict, filename: str) -> None:
     asset_intelligence = report.get("asset_intelligence", {})
     if isinstance(asset_intelligence, dict) and asset_intelligence:
         provider_labels = {"censys": "Censys", "netlas": "Netlas", "leakix": "LeakIX"}
-        lines.extend(["## Inteligência de ativos — APIs", ""])
+        lines.extend(["## " + tr("API data"), ""])
         for provider, item in asset_intelligence.items():
             if not isinstance(item, dict):
                 continue
@@ -913,14 +905,14 @@ def save_report_markdown(report: dict, filename: str) -> None:
                     lines.append(f"  - `{_markdown_escape(key)}`: {_markdown_escape(str(value)[:500])}")
         lines.append("")
 
-    lines.append("## 🕵️ Subdomínios (crt.sh)")
+    lines.append("## " + tr("Subdomains") + " (crt.sh)")
     lines.append("")
     subs = report.get("subdomains", [])
     if subs:
         for s in subs[:100]:
             lines.append(f"- {_markdown_escape(s)}")
     else:
-        lines.append("_Nenhum subdomínio encontrado._")
+        lines.append("_" + tr("No subdomains recorded.") + "_")
 
     try:
         Path(filename).write_text("\n".join(lines), encoding="utf-8")
@@ -1027,14 +1019,9 @@ def convert_report(source: str, destination: str, fmt: str) -> Path:
         output = output.with_suffix(suffix)
     if output.exists() or output.is_symlink():
         raise FileExistsError(output)
-    data = json.loads(source_path.read_text(encoding="utf-8"))
-    if isinstance(data, dict) and "meta" in data:
-        data = data.get("data")
-    if not isinstance(data, dict) or not isinstance(data.get("target"), dict):
+    data = read_saved_report(json.loads(source_path.read_text(encoding="utf-8")))
+    if data is None or not isinstance(data.get("target"), dict):
         raise ValueError("Expected a RavenEye report")
-    # Imported documents cannot request local attachments.
-    for key in ("images", "screenshots", "screenshot_paths"):
-        data.pop(key, None)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as folder:
         staged = Path(folder) / ("report" + suffix)

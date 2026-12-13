@@ -23,7 +23,7 @@ Abre **2 → 33**. Elige **1** para inglés, **2** para portugués, **3** para e
 
 En **1 → 6**, escribe `export` para elegir el origen, el formato y el destino. Para convertir un informe JSON de Raven Eye a HTML, usa `raven report resultado.json -f html -o resumen.html`. Elige un archivo de destino nuevo. La conversión funciona sin conexión. El lector admite `grep`, `head`, `tail`, `watch` y `delete`. La confirmación literal `SIM` mueve el archivo a `.raveneye_trash/`.
 
-Los títulos del PDF usan el idioma guardado. Para el ruso se necesita una fuente local con caracteres cirílicos, como DejaVu Sans o Noto Sans, en estilos normal y negrita. El PDF se genera sin conexión.
+Los títulos principales de los informes TXT, HTML, Markdown y PDF usan el idioma guardado. Las columnas de CSV y las claves de JSON se mantienen estables. Para el ruso se necesita una fuente local con caracteres cirílicos, como DejaVu Sans o Noto Sans, en estilos normal y negrita. El PDF se genera sin conexión.
 
 ## Datos locales
 

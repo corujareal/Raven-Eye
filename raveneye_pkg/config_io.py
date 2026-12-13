@@ -141,7 +141,7 @@ def load_config() -> dict:
                 raise ValueError("Expected a JSON object")
             locale = normalize_language(loaded.get("language"))
             for key, value in loaded.items():
-                if key.startswith("_") or key.startswith("scanner_") or key in {"scan_cache_ttl", "cve_records_path"}:
+                if key.startswith("_") or key.startswith("scanner_") or key in {"scan_cache_ttl", "cve_records_path", "param_probe_limit"}:
                     continue
                 if key in DEFAULT_CONFIG and not isinstance(value, type(DEFAULT_CONFIG[key])):
                     # BUG FIX: config editada a mao com tipo errado (ex: max_pages="cem")

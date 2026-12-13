@@ -26,7 +26,7 @@ def test_dork_response_export_omits_query_echo_and_unscoped_results():
     assert "Engine echoed" in text
     assert "Out of scope" not in text
     assert exported["total_interessantes"] == 1
-    assert exported["interessantes"][0]["confirmed"] is False
+    assert {"confirmed", "confidence", "score"}.isdisjoint(exported["interessantes"][0])
 
 
 def test_legacy_report_formats_keep_search_responses_and_redact_query_values(tmp_path):

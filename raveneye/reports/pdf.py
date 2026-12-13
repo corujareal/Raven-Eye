@@ -374,7 +374,6 @@ def render_pdf(report: dict, filename: str, *, language: str | None = None) -> s
             styles["body"],
         ))
         dork_rows = [[
-            Paragraph(t("Classification"), styles["small"]),
             Paragraph(t("Response"), styles["small"]),
         ]]
         for item in dork_results.get("interessantes", [])[:40]:
@@ -383,13 +382,9 @@ def render_pdf(report: dict, filename: str, *, language: str | None = None) -> s
                 detail_text += f"<br/>{_safe_text(item.get('snippet'), 500)}"
             if item.get("engines"):
                 detail_text += f"<br/><font size='7'>{t('Engines')}: {_safe_text(item.get('engines'), 160)}</font>"
-            classification = (
-                f"{_safe_text(item.get('confidence', 'baixa'))}<br/>"
-                f"{_safe_text(item.get('motivo', 'resultado em escopo para revisão'), 160)}"
-            )
-            dork_rows.append([Paragraph(classification, styles["body_dark"]), Paragraph(detail_text, styles["body_dark"])])
+            dork_rows.append([Paragraph(detail_text, styles["body_dark"])])
         if len(dork_rows) > 1:
-            dork_table = Table(dork_rows, colWidths=[42 * mm, 118 * mm], repeatRows=1, hAlign="LEFT")
+            dork_table = Table(dork_rows, colWidths=[160 * mm], repeatRows=1, hAlign="LEFT")
             dork_table.setStyle(TableStyle([
                 ("BACKGROUND", (0, 0), (-1, 0), PURPLE_DARK), ("BACKGROUND", (0, 1), (-1, -1), GREY_DARK),
                 ("TEXTCOLOR", (0, 0), (-1, 0), WHITE), ("GRID", (0, 0), (-1, -1), 0.35, BORDER),
