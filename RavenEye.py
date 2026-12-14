@@ -202,6 +202,29 @@ def _apply_cli_runtime(args) -> None:
         state.QUIET_MODE = True
 
 
+def _check_local_database() -> None:
+    """Keep the success marker stable and never initialize a missing database."""
+    import sqlite3
+    from raveneye_pkg.database import check_existing_database
+    from raveneye_pkg.local_settings import diagnostic_database_path
+
+    try:
+        path = diagnostic_database_path()
+    except (OSError, ValueError, RuntimeError):
+        message = _t("Cannot determine the database path. Check the settings file.")
+    else:
+        try:
+            if check_existing_database(path):
+                print("integrity=OK")
+                return
+            message = _t("The SQLite integrity check failed.")
+        except FileNotFoundError:
+            message = _t("Database not found. No file was created.")
+        except (OSError, ValueError, sqlite3.Error):
+            message = _t("Could not verify the SQLite database.")
+    raise SystemExit("integrity=FAILED\n" + message)
+
+
 def _run_command(args) -> bool:
     """Executa a CLI nova. Retorna False quando não há subcomando."""
     command = getattr(args, "command", None)
@@ -230,12 +253,6 @@ def _run_command(args) -> bool:
         # A CLI explícita evita executar um fluxo privilegiado sem a confirmação já existente.
         print("Este comando usa o fluxo interativo governado do RavenEye. Execute sem subcomando para abrir o menu principal.")
         menu_principal()
-        return True
-    if command == "database":
-        initialize_database(state.config)
-        if not database_integrity_check():
-            raise SystemExit("integrity=FAILED")
-        print("integrity=OK")
         return True
     if command == "report":
         if not args.source:
@@ -363,8 +380,12 @@ def main(args=None) -> None:
         print(_t("Available formats:"), "TXT, JSON, HTML, CSV, Markdown, PDF")
         return
 
+    if args.command == "database":
+        _check_local_database()
+        return
+
     state.config = load_config()
-    if args.command in {"report", "database", "logs"}:
+    if args.command in {"report", "logs"}:
         import sqlite3
         try:
             _run_command(args)
