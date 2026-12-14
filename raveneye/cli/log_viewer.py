@@ -1,24 +1,33 @@
 from __future__ import annotations
-import asyncio, pathlib, shutil, time, json, csv
+import asyncio
+import csv
+import json
+import os
+import pathlib
+import shutil
 import signal
 import threading
 import unicodedata
 from datetime import datetime, timezone
 from uuid import uuid4
-from raveneye_pkg.i18n import translate
+from raveneye_pkg.i18n import LocalDisplayError, saved_language, translate
 from raveneye.core.logger import redact_data, redact_text
-from raveneye.reports.local import read_saved_report, redact_event
+from raveneye.reports.local import new_export, read_saved_report, redact_event
 
 
 def _safe_log_line(line: str, *, language: str = "pt") -> str:
-    def t(key):
-        return translate(language, key)
-
     try:
         value = json.loads(line)
     except json.JSONDecodeError:
         return "".join(" " if unicodedata.category(char) == "Cc" else char for char in redact_text(line.rstrip("\r\n"))) + "\n"
-    value = redact_data(value)
+    return _display_record(value, language=language)
+
+
+def _display_record(value, *, language: str, indent: int | None = None) -> str:
+    def t(key):
+        return translate(language, key)
+
+    value = redact_event(value) if isinstance(value, dict) else redact_data(value)
 
     def terminal_safe(raw):
         if isinstance(raw, str):
@@ -49,7 +58,7 @@ def _safe_log_line(line: str, *, language: str = "pt") -> str:
             summary = t("{pages} pages | {endpoints} endpoints").format(pages=pages, endpoints=endpoints)
             responses = t("{count} responses").format(count=dorks.get("unique_results", 0))
             provider = dorks.get("provider") or t("off")
-            message = f"SCAN {compact(target, 260)} | {summary} | dorks {provider}: {responses}"
+            message = f"{t('SCAN')} {compact(target, 260)} | {summary} | {t('Queries')} {compact(provider, 80)}: {responses}"
         elif event == "search.summary":
             summary = t("{queries} queries | {raw} raw responses | {unique} unique results").format(
                 queries=data.get("dorks_executados", 0), raw=data.get("total_bruto", 0),
@@ -68,7 +77,7 @@ def _safe_log_line(line: str, *, language: str = "pt") -> str:
             endpoint_count = len(endpoint_urls) if isinstance(endpoint_urls, list) else 0
             route_template_examples = len(route_templates) if isinstance(route_templates, list) else 0
             message = " | ".join((
-                "CRAWL",
+                t("CRAWL"),
                 t("{pages} pages | {endpoints} endpoints").format(
                     pages=data.get("pages", 0), endpoints=data.get("endpoints", 0)),
                 t("{files} JS files | {routes} dynamic JS routes").format(
@@ -84,7 +93,33 @@ def _safe_log_line(line: str, *, language: str = "pt") -> str:
         else:
             message = json.dumps(value, ensure_ascii=False)
         return f"{timestamp} | {message}\n"
-    return json.dumps(value, ensure_ascii=False) + "\n"
+    return json.dumps(value, ensure_ascii=False, indent=indent) + "\n"
+
+
+def _read_document(raw: str, language: str | None):
+    """Recognize complete JSON, including older line-delimited .json files."""
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        if not raw.lstrip().startswith(("{", "[")):
+            return None  # Some older .json files are plain text.
+    try:
+        return [json.loads(line) for line in raw.split("\n") if line.strip()]
+    except json.JSONDecodeError:
+        raise LocalDisplayError(translate(
+            language or saved_language(), "The JSON file is incomplete or invalid."
+        )) from None
+
+
+def read_log_lines(path: pathlib.Path, *, language: str) -> list[str]:
+    """Redact complete JSON documents before splitting them for the pager."""
+    with path.open(encoding="utf-8-sig", errors="replace") as stream:
+        if path.suffix.lower() == ".json":
+            document = _read_document(stream.read(), language)
+            if document is not None:
+                return _display_record(document, language=language, indent=2).splitlines()
+            stream.seek(0)
+        return [_safe_log_line(line, language=language).rstrip("\n") for line in stream]
 
 
 def _matches_category(row: dict, category: str) -> bool:
@@ -109,7 +144,7 @@ def _pdf_report_from_events(rows: list[dict], fallback_target: str) -> dict:
     summary_row = next((row for row in rows if row.get("event") == "scan.summary"), {})
     summary = summary_row.get("data", {}) if isinstance(summary_row.get("data"), dict) else {}
     target = str(summary_row.get("target") or next((row.get("target") for row in rows if row.get("target")), fallback_target))
-    search_summary = next((row.get("data", {}) for row in rows if row.get("event") == "search.summary"), {})
+    search_summary = next((row.get("data", {}) for row in rows if row.get("event") == "search.summary" and isinstance(row.get("data"), dict)), {})
     search_responses = [row.get("data", {}) for row in rows if row.get("event") == "search.response" and isinstance(row.get("data"), dict)]
     report = {
         "target": {"domain": target},
@@ -176,24 +211,42 @@ async def watch(path: str, interval: float = .5, *, language: str = "pt"):
         raise ValueError("interval must be > 0")
     p = pathlib.Path(path)
     pos = 0
-    inode = None
+    previous = None
+    suffix = p.suffix.lower()
     while True:
         try:
-            stat = p.stat()
+            with p.open("rb") as stream:
+                stat = os.fstat(stream.fileno())
+                current = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns)
+                if current != previous:
+                    if suffix == ".json":
+                        # Rewritten snapshots may keep their size. Never print a
+                        # partially written document as unstructured text.
+                        try:
+                            document = json.load(stream)
+                        except (json.JSONDecodeError, UnicodeDecodeError):
+                            pass
+                        else:
+                            print(_display_record(document, language=language, indent=2), end="")
+                    else:
+                        if previous and (current[:2] != previous[:2] or stat.st_size <= previous[2]):
+                            pos = 0
+                        stream.seek(pos)
+                        for raw in stream:
+                            line = raw.decode("utf-8-sig", errors="replace")
+                            if not raw.endswith(b"\n") and (suffix == ".jsonl" or line.lstrip().startswith(("{", "["))):
+                                try:
+                                    json.loads(line)
+                                except json.JSONDecodeError:
+                                    break  # Re-read the unfinished record on the next append.
+                            print(_safe_log_line(line, language=language), end="")
+                            pos = stream.tell()
+                    previous = current
         except FileNotFoundError:
-            await asyncio.sleep(interval)
-            continue
-        current_inode = getattr(stat, "st_ino", None)
-        if inode is not None and (current_inode != inode or stat.st_size < pos):
+            previous = None
             pos = 0
-        inode = current_inode
-        with p.open("r", encoding="utf-8", errors="replace") as f:
-            f.seek(pos)
-            data = f.read()
-            pos = f.tell()
-        if data:
-            print("".join(_safe_log_line(line, language=language) for line in data.splitlines(keepends=True)), end="")
         await asyncio.sleep(interval)
+
 
 def safe_delete(path: str, trash: str = '.raveneye_trash', confirmation: str = ''):
     """Move a confirmed regular file into a private, non-symlink trash folder."""
@@ -242,20 +295,74 @@ def _write_csv(out: pathlib.Path, rows: list[dict]) -> None:
             writer.writerow([_csv_safe_cell(row.get(key, "")) for key in keys])
 
 
-def export_category(path: str, category: str, output: str, fmt: str | None = None):
+class _ExportInputError(LocalDisplayError, ValueError):
+    """Keep ValueError compatibility with callers validating local files."""
+
+    def __init__(self, language: str | None, key: str):
+        super().__init__(translate(language or saved_language(), key))
+
+
+def _export_destination(src: pathlib.Path, output, requested: str, language: str | None):
+    if requested not in {"csv", "jsonl", "pdf"}:
+        raise _ExportInputError(language, "Choose CSV, JSONL or PDF.")
+    suffix = "." + requested
+    out = pathlib.Path(output).expanduser()
+    if out.suffix.lower() != suffix:
+        out = out.with_suffix(suffix)
+    if out.is_symlink() or (out.exists() and out.samefile(src)):
+        raise _ExportInputError(language, "Choose a new output file distinct from the source.")
+    if out.exists():
+        raise FileExistsError(out)
+    return out
+
+
+def _write_export(out, requested, rows, source_name, *, report=None, language=None):
+    """Share the same publication and privacy rules across both log interfaces."""
+    with new_export(out) as staged:
+        if requested == "csv":
+            _write_csv(staged, rows)
+        elif requested == "jsonl":
+            with staged.open("w", encoding="utf-8") as stream:
+                for row in rows:
+                    stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+        else:
+            from raveneye.reports.pdf import render_pdf
+            if report is None:
+                report = _pdf_report_from_events(rows, source_name)
+            report.setdefault("timestamp", datetime.now(timezone.utc).isoformat())
+            render_pdf(report, str(staged), language=language)
+            with staged.open("rb") as stream:
+                if stream.read(4) != b"%PDF":
+                    raise _ExportInputError(language, "The PDF signature is missing.")
+    if requested == "pdf":
+        from raveneye_pkg.reports import _publish_pdf_for_easy_access
+        try:
+            _publish_pdf_for_easy_access(str(out))
+        except OSError as exc:
+            message = translate(language or saved_language(),
+                                "The PDF was saved to {path}, but the extra copy could not be updated.")
+            raise LocalDisplayError(message.format(path=out)) from exc
+    return out
+
+
+def export_category(path: str, category: str, output: str, fmt: str | None = None, *, language=None):
     """Export matching JSONL events to an explicitly selected format.
 
     The format is never guessed as a fallback. If *fmt* is omitted, the output
     extension is accepted only when it is one of the supported formats. When
-    a supported extension is missing, ``.pdf`` is appended only if fmt=pdf.
+    suffix is missing, the selected format determines it.
     This prevents accidentally creating an extensionless text file when the
     user intended a PDF.
     """
     src = pathlib.Path(path)
     if not src.is_file():
         raise FileNotFoundError(src)
+    requested = (fmt or pathlib.Path(output).suffix.lstrip(".")).lower()
+    aliases = {"md": "markdown", "json": "jsonl", "jsonlines": "jsonl"}
+    requested = aliases.get(requested, requested)
+    out = _export_destination(src, output, requested, language)
     rows = []
-    with src.open(encoding="utf-8", errors="replace") as f:
+    with src.open(encoding="utf-8-sig", errors="replace") as f:
         for line in f:
             try:
                 obj = json.loads(line)
@@ -264,38 +371,10 @@ def export_category(path: str, category: str, output: str, fmt: str | None = Non
             if isinstance(obj, dict) and _matches_category(obj, category):
                 rows.append(redact_event(obj))
 
-    requested = (fmt or pathlib.Path(output).suffix.lstrip(".")).lower()
-    aliases = {"md": "markdown", "json": "jsonl", "jsonlines": "jsonl"}
-    requested = aliases.get(requested, requested)
-    if requested not in {"csv", "jsonl", "pdf"}:
-        raise ValueError("Formato invalido. Use CSV, JSONL ou PDF.")
-
-    out = pathlib.Path(output)
-    if not out.suffix:
-        out = out.with_suffix("." + requested)
-    elif out.suffix.lower() != "." + requested:
-        # Never silently write PDF bytes into a .txt/.log file.
-        out = out.with_suffix("." + requested)
-    if out.is_symlink() or (out.exists() and out.samefile(src)):
-        raise ValueError("Invalid output path")
-    out.parent.mkdir(parents=True, exist_ok=True)
-
-    if requested == "csv":
-        _write_csv(out, rows)
-    elif requested == "pdf":
-        from raveneye.reports.pdf import render_pdf
-        report = _pdf_report_from_events(rows, src.name)
-        report.setdefault("timestamp", datetime.now(timezone.utc).isoformat())
-        render_pdf(report, str(out))
-        from raveneye_pkg.reports import _publish_pdf_for_easy_access
-        _publish_pdf_for_easy_access(str(out))
-    else:
-        out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
-    return out
+    return _write_export(out, requested, rows, src.name, language=language)
 
 
-
-def export_report_file(path: str, output: str, fmt: str):
+def export_report_file(path: str, output: str, fmt: str, *, language=None):
     """Exporta um arquivo de relatorio existente para CSV, JSONL ou PDF.
 
     Diferente de ``export_category``, esta funcao trabalha sobre o arquivo
@@ -305,64 +384,47 @@ def export_report_file(path: str, output: str, fmt: str):
     if not src.is_file():
         raise FileNotFoundError(src)
     requested = str(fmt).lower()
-    if requested not in {"csv", "jsonl", "pdf"}:
-        raise ValueError("Formato invalido. Use CSV, JSONL ou PDF.")
-    suffix = "." + requested
-    out = pathlib.Path(output)
-    if out.suffix.lower() != suffix:
-        out = out.with_suffix(suffix) if out.suffix else out.with_name(out.name + suffix)
-    if out.is_symlink() or (out.exists() and out.samefile(src)):
-        raise ValueError("Invalid output path")
-    out.parent.mkdir(parents=True, exist_ok=True)
-
+    out = _export_destination(src, output, requested, language)
     if src.suffix.lower() == ".pdf":
         if requested == "pdf":
             with src.open("rb") as stream:
                 if stream.read(4) != b"%PDF":
-                    raise ValueError("Invalid PDF")
-            shutil.copy2(src, out)
+                    raise _ExportInputError(language, "The PDF signature is missing.")
+            with new_export(out) as staged:
+                shutil.copyfile(src, staged)
             return out
-        raise ValueError("Conversao direta de PDF para CSV/JSONL nao e suportada; use o PDF como origem apenas para exportacao PDF.")
+        raise _ExportInputError(language, "A PDF can only be copied to another PDF.")
 
-    raw = src.read_text(encoding="utf-8", errors="replace")
+    raw = src.read_text(encoding="utf-8-sig", errors="replace")
     rows = []
     saved_report = None
     if src.suffix.lower() == ".json":
-        try:
-            parsed_report = json.loads(raw)
-        except json.JSONDecodeError:
-            parsed_report = None
-        payload = read_saved_report(parsed_report)
-        if payload is not None:
-            from raveneye_pkg.reports import _safe_report_for_export
-            saved_report = _safe_report_for_export(payload)
-    if saved_report is not None:
-        rows = [saved_report]
-    elif src.suffix.lower() in {".json", ".jsonl"}:
-        for line in raw.splitlines():
+        document = _read_document(raw, language)
+        if document is not None:
+            payload = read_saved_report(document)
+            if payload is not None and isinstance(payload.get("target"), dict):
+                from raveneye_pkg.reports import _safe_report_for_export
+                saved_report = _safe_report_for_export(payload)
+                rows = [saved_report]
+            else:
+                records = document if isinstance(document, list) else [document]
+                rows = [_export_row(obj) for obj in records]
+                if not rows:
+                    rows = [{"value": []}]
+    if not rows and src.suffix.lower() == ".jsonl":
+        for line in raw.split("\n"):
             try:
-                obj = json.loads(line)
-                if isinstance(obj, dict):
-                    rows.append(redact_event(obj))
-                else:
-                    rows.append({"value": redact_data(obj)})
+                rows.append(_export_row(json.loads(line)))
             except json.JSONDecodeError:
                 continue
+    if not rows and src.suffix.lower() == ".jsonl" and raw.lstrip().startswith(("{", "[")):
+        raise LocalDisplayError(translate(
+            language or saved_language(), "The JSON file is incomplete or invalid."
+        ))
     if not rows:
         rows = [{"line": i, "content": redact_text(line)} for i, line in enumerate(raw.splitlines(), 1)]
+    return _write_export(out, requested, rows, src.name, report=saved_report, language=language)
 
-    if requested == "csv":
-        _write_csv(out, rows)
-    elif requested == "jsonl":
-        out.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
-    else:
-        from raveneye.reports.pdf import render_pdf
-        if saved_report is not None:
-            report = saved_report
-        else:
-            report = _pdf_report_from_events(rows[:1000], src.name)
-        report.setdefault("timestamp", datetime.now(timezone.utc).isoformat())
-        render_pdf(report, str(out))
-        from raveneye_pkg.reports import _publish_pdf_for_easy_access
-        _publish_pdf_for_easy_access(str(out))
-    return out
+
+def _export_row(obj) -> dict:
+    return redact_event(obj) if isinstance(obj, dict) else {"value": redact_data(obj)}

@@ -28,17 +28,22 @@ def _redact_url(match: re.Match[str]) -> str:
         raw = raw[:-1]
     try:
         parsed = urlsplit(raw)
+        # User information and fragments may contain credentials even on
+        # URLs without a query. Keep the original host spelling and IPv6 port.
+        authority = parsed.netloc.rsplit("@", 1)[-1]
+        if not parsed.hostname:
+            return "[URL OMITTED]" + suffix
         if not parsed.query:
-            return match.group(0)
+            return urlunsplit((parsed.scheme, authority, parsed.path, "", "")) + suffix
         if "=" not in parsed.query:
-            return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "query=%5BREDACTED%5D", "")) + suffix
+            return urlunsplit((parsed.scheme, authority, parsed.path, "query=%5BREDACTED%5D", "")) + suffix
         fields = parse_qsl(parsed.query, keep_blank_values=True)
         query_fields = []
         for key, _value in fields:
             safe_key = key if re.fullmatch(r"[A-Za-z0-9_.~-]{1,64}", key) else "query"
             query_fields.append((safe_key, "[REDACTED]"))
         query = urlencode(query_fields, doseq=True)
-        return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, query, "")) + suffix
+        return urlunsplit((parsed.scheme, authority, parsed.path, query, "")) + suffix
     except ValueError:
         return "[URL OMITTED]" + suffix
 

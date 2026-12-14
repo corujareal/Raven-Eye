@@ -1,9 +1,26 @@
 """Shared decoding rules for imported local reports and event logs."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 import datetime
+import os
+from pathlib import Path
+import tempfile
 
 from raveneye.core.logger import redact_data
+
+
+@contextmanager
+def new_export(output: Path):
+    """Publish only a complete, private file, without replacing another writer."""
+    if output.exists() or output.is_symlink():
+        raise FileExistsError(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as folder:
+        staged = Path(folder) / ("report" + output.suffix)
+        yield staged
+        staged.chmod(0o600)
+        os.link(staged, output)
 
 
 def finite_number(value: object, default: float = 0.0) -> float:

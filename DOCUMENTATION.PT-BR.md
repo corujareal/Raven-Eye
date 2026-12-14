@@ -23,6 +23,8 @@ Abra **2 → 33**. Escolha **1** para inglês, **2** para português, **3** para
 
 Em **1 → 6**, use `export` para escolher um arquivo, o formato e o destino. Para converter um JSON do Raven Eye em HTML, use `raven report resultado.json -f html -o resumo.html`. Escolha um arquivo de saída novo. A conversão não faz requisições de rede. O leitor reconhece `grep`, `head`, `tail`, `watch` e `delete`. A confirmação literal `SIM` move o arquivo para `.raveneye_trash/`.
 
+Escolha um nome novo ao exportar logs em CSV, JSONL ou PDF. O Raven Eye preserva arquivos existentes e cria a saída com acesso restrito ao usuário. O PDF gerado pelo menu usa o idioma da sessão, mesmo antes de salvar as preferências. Ao copiar um PDF existente, o conteúdo permanece igual.
+
 Os títulos principais dos relatórios TXT, HTML, Markdown e PDF usam o idioma salvo. As colunas do CSV e as chaves do JSON permanecem estáveis. Para russo, é necessária uma fonte local com caracteres cirílicos, como DejaVu Sans ou Noto Sans, nas versões normal e negrito. A geração do PDF funciona offline.
 
 ## Dados locais
@@ -33,4 +35,4 @@ Para conferir o que a desinstalação removeria, use `sh installer/uninstall.sh 
 
 O desinstalador lê o idioma salvo quando o Python 3 está disponível. Para escolher outro idioma, use `RAVENEYE_LANG=pt sh installer/uninstall.sh --dry-run` com `pt`, `en`, `es` ou `ru`. Ele preserva cópias Git e pastas sem um marcador de instalação válido.
 
-[Eventos JSONL](docs/scan-event-log-v1.md) · [Estrutura e atualização](MIGRATION.md)
+[Eventos JSONL](docs/scan-event-log-v1.md#português) · [Estrutura e atualização](MIGRATION.md#português)

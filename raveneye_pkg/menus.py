@@ -62,7 +62,14 @@ from raveneye.core.targets import normalize_targets
 
 
 from raveneye_pkg.state import PLAYWRIGHT_AVAILABLE
-from raveneye.cli.log_viewer import run_watch as _watch_log, safe_delete as _safe_delete_log, export_category as _export_log_category, export_report_file as _export_report_file, format_menu as _log_format_menu, _safe_log_line
+from raveneye.cli.log_viewer import (
+    export_category as _export_log_category,
+    export_report_file as _export_report_file,
+    format_menu as _log_format_menu,
+    read_log_lines,
+    run_watch as _watch_log,
+    safe_delete as _safe_delete_log,
+)
 
 
 def _confirm_aggressive(target: str) -> bool:
@@ -197,15 +204,20 @@ def menu_google_hacking() -> None:
 # ==================================================================
 # MENUS — Manual
 # ==================================================================
+def _hall_labels() -> str:
+    labels = (
+        _t("WEB CRAWLER MAPPING"), _t("OFFENSIVE WEB CRAWLER"), _t("BRUTE FORCE"),
+        "NMAP", "NUKE", _t("LOG READER"), "VIRUSTOTAL", "GOOGLE HACKING",
+    )
+    entries = "\n".join(f"  {number}. {label}" for number, label in enumerate(labels, 1))
+    return entries + "\n\n  00. " + _t("BACK")
+
+
 def show_manual(context: str) -> None:
     """Exibe manual contextual interativo."""
     extra_manuals = {
         "principal": _t("1 opens the modules; 2 opens Settings; 3 shows Credits.\n00 attempts to save settings and exits.\nCheck the final message to confirm whether settings were saved.\n"),
-        "hall": (
-            "1 Crawler; 2 Crawler ofensivo; 3 Bruteforce; 4 Nmap; 5 NUKE/C4;\n"
-            "6 Logs; 7 VirusTotal; 8 Google Hacking.\n"
-            "00 volta ao menu principal.\n"
-        ),
+        "hall": _hall_labels(),
         "google_hacking": (
             "1 exibe consultas personalizadas; 2 consulta o SearXNG em Docker; 3 usa Google CSE.\n"
             "As buscas automatizadas exibem resultados do provedor selecionado.\n"
@@ -270,17 +282,15 @@ def show_manual(context: str) -> None:
     }
     if context in extra_manuals:
         manual_titles = {
-            "principal": _t("MAIN MENU"), "hall": "SALÃO PRINCIPAL",
+            "principal": _t("MAIN MENU"), "hall": _t("MAIN HALL"),
             "google_hacking": "GOOGLE HACKING", "virustotal": "VIRUSTOTAL",
             "nmap": "NMAP", "exports": _t("EXPORT"), "wordlists": "WORDLISTS",
             "config": _t("SETTINGS"), "api_keys": _t("API KEYS"),
             "logs": _t("LOG VIEWER"),
         }
-        localized = context in {"principal", "exports", "logs", "api_keys", "config"}
-        heading = _t("Manual").upper() if localized else "MANUAL"
-        print(Fore.CYAN + f"\n[ {heading} - {manual_titles[context]} ]" + Style.RESET_ALL)
+        print(Fore.CYAN + f"\n[ {_t('Manual').upper()} - {manual_titles[context]} ]" + Style.RESET_ALL)
         print(extra_manuals[context])
-        input("\n" + (_t("Press Enter to continue...") if localized else "Pressione Enter para continuar..."))
+        input("\n" + _t("Press Enter to continue..."))
         return
 
     manuals: dict[str, dict | str] = {
@@ -320,19 +330,18 @@ def show_manual(context: str) -> None:
         },
     }
 
-    ctx_map = {
-        "crawler": ("\n[ MANUAL - WEB CRAWLER MAPEAMENTO ]", manuals["crawler"]),
-        "ofensivo": ("\n[ MANUAL - WEB CRAWLER OFENSIVO ]", manuals["ofensivo"]),
-        "bruteforce": ("\n[ MANUAL - FORÇA BRUTA ]", manuals["bruteforce"]),
-        "nuke": ("\n[ MANUAL - NUKE/C4 ]", manuals["nuke"]),
+    titles = {
+        "crawler": _t("WEB CRAWLER MAPPING"),
+        "ofensivo": _t("OFFENSIVE WEB CRAWLER"),
+        "bruteforce": _t("BRUTE FORCE"),
+        "nuke": "NUKE/C4",
     }
-
-    if context not in ctx_map:
-        print(Fore.CYAN + "\nManual não disponível para este contexto." + Style.RESET_ALL)
+    if context not in manuals:
+        print(Fore.CYAN + "\n" + _t("No manual is available for this screen.") + Style.RESET_ALL)
         return
 
-    title, content = ctx_map[context]
-    print(Fore.CYAN + title + Style.RESET_ALL)
+    content = manuals[context]
+    print(Fore.CYAN + f"\n[ {_t('Manual').upper()} - {titles[context]} ]" + Style.RESET_ALL)
 
     if isinstance(content, dict):
         for k, v in content.items():
@@ -340,7 +349,7 @@ def show_manual(context: str) -> None:
     else:
         print(content)
 
-    input("\nPressione Enter para continuar...")
+    input("\n" + _t("Press Enter to continue..."))
 
 
 # ==================================================================
@@ -482,10 +491,12 @@ def _export_report_submenu(source: str | None = None) -> None:
     try:
         # O exportador aceita logs JSONL. Para relatorios nao-JSONL, PDF/CSV/JSONL
         # sao derivados do conteudo textual sem executar comandos externos.
-        dest = _export_report_file(str(selected), str(output), fmt)
+        dest = _export_report_file(str(selected), str(output), fmt, language=state.config.get("language"))
         print(Fore.GREEN + "\n[+] " + _t("Exported successfully: {path}").format(path=dest) + Style.RESET_ALL)
         if fmt == "pdf":
             print(Fore.WHITE + "    " + _t("PDF validation: %PDF signature confirmed.") + Style.RESET_ALL)
+    except FileExistsError:
+        print(Fore.RED + _t("The output file already exists. Choose another name.") + Style.RESET_ALL)
     except LocalDisplayError as exc:
         print(Fore.RED + str(exc) + Style.RESET_ALL)
     except Exception as exc:
@@ -651,18 +662,20 @@ def _parse_log_path_argument(raw: str) -> str:
 
 def _log_file_viewer(filename: str) -> None:
     """Exibe arquivo de log com comandos interativos."""
-    print(Fore.GREEN + f"\n[ LOG: {filename} ]" + Style.RESET_ALL)
+    print(Fore.GREEN + f"\n[ {_t('Log').upper()}: {filename} ]" + Style.RESET_ALL)
     try:
         language = state.config.get("language", "pt")
-        with Path(filename).open(encoding="utf-8", errors="replace") as stream:
-            lines = [_safe_log_line(line, language=language).rstrip("\n") for line in stream]
-        print("  " + _t("{count} lines | Enter a command or 'sair'").format(count=len(lines)) + "\n")
+        lines = read_log_lines(Path(filename), language=language)
+        print("  " + _t("{count} lines | Enter a command or 00 to exit").format(count=len(lines)) + "\n")
+    except LocalDisplayError as exc:
+        print(Fore.RED + str(exc) + Style.RESET_ALL)
+        return
     except OSError as e:
         print(Fore.RED + _t("Error opening file ({error}).").format(error=type(e).__name__) + Style.RESET_ALL)
         return
 
     while True:
-        print(Fore.WHITE + "  grep <" + _t("pattern") + "> | head <n> | tail <n> | less | clear | delete | watch | export | sair" + Style.RESET_ALL)
+        print(Fore.WHITE + "  grep <" + _t("pattern") + "> | head <n> | tail <n> | less | clear | delete | watch | export | 00" + Style.RESET_ALL)
         print(Fore.MAGENTA + "  " + _t("Export formats: CSV | JSONL | PDF") + Style.RESET_ALL)
         print(Fore.WHITE + "  99 - " + _t("Manual") + "  |  00 - " + _t("Back") + Style.RESET_ALL)
         cmd = input(f"({Path(filename).name}) > ").strip()
@@ -714,7 +727,7 @@ def _log_file_viewer(filename: str) -> None:
 
         elif command == "clear":
             _clear_screen()
-            print(Fore.GREEN + f"\n[ LOG: {filename} ]" + Style.RESET_ALL)
+            print(Fore.GREEN + f"\n[ {_t('Log').upper()}: {filename} ]" + Style.RESET_ALL)
 
         elif command == "delete":
             confirm = input(_t("Type 'SIM' to move this file to .raveneye_trash/: ")).strip()
@@ -738,8 +751,10 @@ def _log_file_viewer(filename: str) -> None:
             args = cmd.split(maxsplit=2)
             if len(args) == 3:
                 try:
-                    dest = _export_log_category(filename, args[1], args[2])
+                    dest = _export_log_category(filename, args[1], args[2], language=language)
                     print(Fore.GREEN + "[+] " + _t("Exported to: {path}").format(path=dest) + Style.RESET_ALL)
+                except FileExistsError:
+                    print(Fore.RED + _t("The output file already exists. Choose another name.") + Style.RESET_ALL)
                 except LocalDisplayError as exc:
                     print(Fore.RED + str(exc) + Style.RESET_ALL)
                 except Exception as exc:
@@ -1823,11 +1838,7 @@ def _menu_sala_principal() -> None:
         print(Fore.MAGENTA + "       " + _t("MAIN HALL") + Style.RESET_ALL)
         print(Fore.MAGENTA + "  ============================" + Style.RESET_ALL)
 
-        print(Fore.CYAN + ("\n  1. " + _t("WEB CRAWLER MAPPING")
-              + "\n  2. " + _t("OFFENSIVE WEB CRAWLER")
-              + "\n  3. " + _t("BRUTE FORCE")
-              + "\n  4. NMAP\n  5. NUKE\n  6. " + _t("LOG READER")
-              + "\n  7. VIRUSTOTAL\n  8. GOOGLE HACKING\n\n  00. " + _t("BACK") + "\n") + Style.RESET_ALL)
+        print(Fore.CYAN + "\n" + _hall_labels() + "\n" + Style.RESET_ALL)
 
         sub = input(_t("Choose: ")).strip()
 

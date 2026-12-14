@@ -29,7 +29,7 @@ O Raven Eye reúne dados de avaliações autorizadas e permite revisar os result
 
 **Idioma** · Abra **2 → 33**, escolha o idioma e use **32** para salvar. O padrão é português. Algumas telas, mensagens do instalador e textos de relatórios continuam em português.
 
-[Exemplo de relatório](examples/sample_report.txt) · [Notas de atualização](MIGRATION.md)
+[Exemplo de relatório](examples/sample_report.txt) · [JSON de exemplo](examples/sample_report.json) · [Notas de atualização](MIGRATION.md#português)
 
 <div align="center">
 

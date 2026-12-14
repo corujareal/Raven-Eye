@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 from raveneye.reports.local import (
-    finite_number as _finite_number, read_saved_report, report_time as _report_time, search_fields,
+    finite_number as _finite_number, new_export, read_saved_report, report_time as _report_time, search_fields,
 )
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
@@ -326,7 +326,8 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
             f.write(f"[ {tr('Target').upper()} ]\n")
             f.write(f"{tr('Domain')}: {t.get('domain', 'N/A')}\n")
             f.write(f"IP: {t.get('ip', 'N/A')}\n")
-            f.write(f"Ping: {report.get('ping', 'N/A')}\n\n")
+            ping = report.get("ping")
+            f.write(f"{tr('Ping')}: {tr('No data') if ping in (None, '') else ping}\n\n")
 
             real_ip = report.get("real_ip", {})
             if real_ip.get("dominio_atras_de_cdn"):
@@ -354,9 +355,9 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
             tech = report.get("tech", {})
             f.write(f"[ {tr('Detected technologies').upper()} ]\n")
             f.write(f"{tr('Server')}: {tech.get('servidor', tr('Unknown'))}\n")
-            f.write(f"{tr('Languages')}: {', '.join(tech.get('linguagens', []))}\n")
+            f.write(f"{tr('Languages')}: {', '.join(tech.get('linguagens') or []) or tr('No data')}\n")
             f.write(f"CMS: {tech.get('cms') or tr('Not detected')}\n")
-            f.write(f"Frameworks: {', '.join(tech.get('frameworks', [])) or tr('Not detected')}\n")
+            f.write(f"{tr('Frameworks')}: {', '.join(tech.get('frameworks') or []) or tr('Not detected')}\n")
             f.write(f"WAF: {tech.get('waf') or tr('Not detected')}\n")
             f.write(f"CDN: {tech.get('cdn') or tr('Not detected')}\n\n")
 
@@ -1043,9 +1044,7 @@ def convert_report(source: str, destination: str, fmt: str) -> Path:
     data = read_saved_report(json.loads(source_path.read_text(encoding="utf-8")))
     if data is None or not isinstance(data.get("target"), dict):
         raise ValueError("Expected a RavenEye report")
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=output.parent) as folder:
-        staged = Path(folder) / ("report" + suffix)
+    with new_export(output) as staged:
         try:
             if fmt == "txt":
                 save_report(data, str(staged), state.config.get("report_link_limit", 200))
@@ -1060,8 +1059,6 @@ def convert_report(source: str, destination: str, fmt: str) -> Path:
             raise ValueError("Invalid report data") from exc
         if not staged.is_file() or not staged.stat().st_size:
             raise OSError("Empty output")
-        staged.chmod(0o600)
-        os.link(staged, output)
     return output
 
 

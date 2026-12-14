@@ -23,6 +23,8 @@ Open **2 → 33**. Choose **1** for English, **2** for Portuguese, **3** for Spa
 
 In **1 → 6**, type `export` to select the source, format and destination. To convert a saved Raven Eye JSON report to HTML, run `raven report result.json -f html -o summary.html`. Choose a new output file. Conversion runs offline. The reader accepts `grep`, `head`, `tail`, `watch` and `delete`. Entering the exact confirmation `SIM` moves a file to `.raveneye_trash/`.
 
+Choose a new filename when exporting logs to CSV, JSONL or PDF. Raven Eye preserves existing files and restricts access to the new file to its owner. PDFs generated from the menu use the current language, even before you save your settings. Copying an existing PDF preserves its contents.
+
 The main headings in TXT, HTML, Markdown and PDF reports use the saved language. CSV columns and JSON keys stay consistent across languages. Russian requires a local font with Cyrillic glyphs, such as DejaVu Sans or Noto Sans, in regular and bold. The renderer works offline.
 
 ## Local data
@@ -33,4 +35,4 @@ Preview removal with `sh installer/uninstall.sh --dry-run`. Remove the user inst
 
 The uninstaller reads the saved language when Python 3 is available. To override it, use `RAVENEYE_LANG=en sh installer/uninstall.sh --dry-run`. It preserves Git checkouts and directories without a valid installation marker.
 
-[JSONL events](docs/scan-event-log-v1.md) · [Upgrade notes in Portuguese](MIGRATION.md)
+[JSONL events](docs/scan-event-log-v1.md#english) · [Upgrade notes](MIGRATION.md#english)

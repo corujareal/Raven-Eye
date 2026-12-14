@@ -29,7 +29,7 @@ Raven Eye brings authorized assessment data together for local review. Read logs
 
 **Language** · Open **2 → 33**, select a language and press **32** to save. Portuguese is the default. Some screens, installer messages and report text remain in Portuguese.
 
-[Sample report](examples/sample_report.txt) · [Upgrade notes in Portuguese](MIGRATION.md)
+[Sample report](examples/sample_report.EN.txt) · [Sample JSON](examples/sample_report.json) · [Upgrade notes](MIGRATION.md#english)
 
 <div align="center">
 
