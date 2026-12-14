@@ -326,7 +326,8 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
             f.write(f"[ {tr('Target').upper()} ]\n")
             f.write(f"{tr('Domain')}: {t.get('domain', 'N/A')}\n")
             f.write(f"IP: {t.get('ip', 'N/A')}\n")
-            f.write(f"Ping: {report.get('ping', 'N/A')}\n\n")
+            ping = report.get("ping")
+            f.write(f"{tr('Ping')}: {tr('No data') if ping in (None, '') else ping}\n\n")
 
             real_ip = report.get("real_ip", {})
             if real_ip.get("dominio_atras_de_cdn"):
@@ -354,9 +355,9 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
             tech = report.get("tech", {})
             f.write(f"[ {tr('Detected technologies').upper()} ]\n")
             f.write(f"{tr('Server')}: {tech.get('servidor', tr('Unknown'))}\n")
-            f.write(f"{tr('Languages')}: {', '.join(tech.get('linguagens', []))}\n")
+            f.write(f"{tr('Languages')}: {', '.join(tech.get('linguagens') or []) or tr('No data')}\n")
             f.write(f"CMS: {tech.get('cms') or tr('Not detected')}\n")
-            f.write(f"Frameworks: {', '.join(tech.get('frameworks', [])) or tr('Not detected')}\n")
+            f.write(f"{tr('Frameworks')}: {', '.join(tech.get('frameworks') or []) or tr('Not detected')}\n")
             f.write(f"WAF: {tech.get('waf') or tr('Not detected')}\n")
             f.write(f"CDN: {tech.get('cdn') or tr('Not detected')}\n\n")
 

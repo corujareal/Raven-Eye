@@ -35,4 +35,4 @@ Preview removal with `sh installer/uninstall.sh --dry-run`. Remove the user inst
 
 The uninstaller reads the saved language when Python 3 is available. To override it, use `RAVENEYE_LANG=en sh installer/uninstall.sh --dry-run`. It preserves Git checkouts and directories without a valid installation marker.
 
-[JSONL events](docs/scan-event-log-v1.md) · [Upgrade notes in Portuguese](MIGRATION.md)
+[JSONL events](docs/scan-event-log-v1.md#english) · [Upgrade notes](MIGRATION.md#english)

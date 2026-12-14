@@ -59,3 +59,30 @@ def test_menu_and_cli_preserve_report_metadata(tmp_path):
     assert "screenshots" not in out
     assert out["timestamp"] == "2025-01-02T03:04:05+00:00"
     assert out["elapsed"] == 125
+
+
+@pytest.mark.parametrize("code,anchor,summary,no_data", [
+    ("PT-BR", "português", "RESUMO EXECUTIVO", "Sem dados"),
+    ("EN", "english", "EXECUTIVE SUMMARY", "No data"),
+    ("ES", "español", "RESUMEN EJECUTIVO", "Sin datos"),
+    ("RU", "русский", "СВОДКА", "Нет данных"),
+])
+def test_localized_readme_examples_match_converter(tmp_path, monkeypatch, code, anchor, summary, no_data):
+    from raveneye_pkg import state
+
+    root = Path(__file__).resolve().parents[2]
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(state, "config", {"language": code[:2].lower()})
+    readme = (root / f"README.{code}.md").read_text(encoding="utf-8")
+    guide = (root / f"DOCUMENTATION.{code}.md").read_text(encoding="utf-8")
+    sample = "examples/sample_report" + ("" if code == "PT-BR" else "." + code) + ".txt"
+    assert f"]({sample})" in readme and "](examples/sample_report.json)" in readme
+    assert f"](MIGRATION.md#{anchor})" in readme
+    for doc in ("MIGRATION.md", "docs/scan-event-log-v1.md"):
+        assert f"]({doc}#{anchor})" in guide
+        assert f"## {anchor}" in (root / doc).read_text(encoding="utf-8").lower().splitlines()
+    result = convert_report(root / "examples/sample_report.json", tmp_path / "out", "txt")
+    text = result.read_text(encoding="utf-8")
+    assert text == (root / sample).read_text(encoding="utf-8")
+    assert summary in text and no_data in text and "example.test" in text
+    assert not any(line.endswith(": ") for line in text.splitlines())

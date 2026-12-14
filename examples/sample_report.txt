@@ -1,18 +1,36 @@
-RAVEN EYE v6.6.6
-Relatório de exemplo com dados fictícios
+==========================================================================================
+              RAVEN EYE v6.6.6 - RELATÓRIO FINAL
+==========================================================================================
+Data: 2026-01-15T12:00:00+00:00
+Duração: 0m02s
+==========================================================================================
 
 [ RESUMO EXECUTIVO ]
-Páginas registradas: 2
-Endpoints únicos: 1
+Páginas: 2 | Endpoints: 1 | Arquivos: 0
 Subdomínios: 0
+Páginas duplicadas: 0 | Erros 404 indiretos filtrados: 0
 
 [ ALVO ]
 Domínio: example.test
 IP: 192.0.2.10
+Ping: Sem dados
 
-[ LINKS ]
-https://example.test/
-https://example.test/about
+[ TECNOLOGIAS DETECTADAS ]
+Servidor: Desconhecido
+Linguagens: Sem dados
+CMS: Não detectado
+Frameworks: Não detectado
+WAF: Não detectado
+CDN: Não detectado
 
-[ ENDPOINTS ]
-https://example.test/api/status
+[ RESULTADOS DE BUSCA | Consultas: 0 | Texto das consultas omitido ]
+[ ENDPOINTS ] (1)
+  https://example.test/api/status
+
+[ LINKS ] (2)
+
+  > Sem classificação (2):
+     1. https://example.test/
+     2. https://example.test/about
+
+==========================================================================================

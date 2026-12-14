@@ -9,6 +9,9 @@ LANGUAGE_NAMES = {"en": "English", "pt": "Português", "es": "Español", "ru": "
 
 # English source keys; translations in Portuguese, Spanish and Russian order.
 CATALOG = {
+    "Frameworks": ("Frameworks", "Frameworks", "Фреймворки"),
+    "Ping": ("Ping", "Ping", "Пинг"),
+    "No data": ("Sem dados", "Sin datos", "Нет данных"),
     "No manual is available for this screen.": ("Não há manual para esta tela.", "No hay un manual para esta pantalla.", "Для этого экрана нет справки."),
     "Choose CSV, JSONL or PDF.": ("Escolha CSV, JSONL ou PDF.", "Elige CSV, JSONL o PDF.", "Выберите CSV, JSONL или PDF."),
     "Choose a new output file distinct from the source.": ("Escolha um novo arquivo de saída diferente da origem.", "Elige un archivo de destino nuevo y distinto del original.", "Выберите новый выходной файл, отличный от исходного."),

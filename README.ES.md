@@ -29,7 +29,7 @@ Raven Eye reúne datos de evaluaciones autorizadas para su revisión local. Perm
 
 **Idioma** · Abre **2 → 33**, elige el idioma y pulsa **32** para guardar. El idioma predeterminado es el portugués. Algunas pantallas, mensajes del instalador y textos de informes siguen en portugués.
 
-[Informe de ejemplo](examples/sample_report.txt) · [Notas de actualización en portugués](MIGRATION.md)
+[Informe de ejemplo](examples/sample_report.ES.txt) · [JSON de ejemplo](examples/sample_report.json) · [Notas de actualización](MIGRATION.md#español)
 
 <div align="center">
 

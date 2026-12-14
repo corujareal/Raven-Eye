@@ -35,4 +35,4 @@ Para conferir o que a desinstalação removeria, use `sh installer/uninstall.sh 
 
 O desinstalador lê o idioma salvo quando o Python 3 está disponível. Para escolher outro idioma, use `RAVENEYE_LANG=pt sh installer/uninstall.sh --dry-run` com `pt`, `en`, `es` ou `ru`. Ele preserva cópias Git e pastas sem um marcador de instalação válido.
 
-[Eventos JSONL](docs/scan-event-log-v1.md) · [Estrutura e atualização](MIGRATION.md)
+[Eventos JSONL](docs/scan-event-log-v1.md#português) · [Estrutura e atualização](MIGRATION.md#português)
