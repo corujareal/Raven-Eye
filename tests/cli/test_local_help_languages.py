@@ -37,3 +37,42 @@ def test_local_help_uses_saved_language(tmp_path, monkeypatch, code, usage, opti
         if code != "en":
             assert "show this help" not in run.stdout and "positional arguments:" not in run.stdout
     assert set(tmp_path.iterdir()) == {tmp_path / CONFIG_FILE}
+
+
+@pytest.mark.parametrize("lang,usage,options,slogan,module,manual", [
+    ("pt", "Uso", "Opções", "Eu vejo você", "FORÇA BRUTA", "MANUAL"),
+    ("en", "Usage", "Options", "I see you", "BRUTE FORCE", "MANUAL"),
+    ("es", "Uso", "Opciones", "Te veo", "FUERZA BRUTA", "MANUAL"),
+    ("ru", "Использование", "Параметры", "Я тебя вижу", "ПЕРЕБОР", "РУКОВОДСТВО"),
+])
+def test_general_labels_and_banner(tmp_path, monkeypatch, capsys, lang, usage, options, slogan, module, manual):
+    from raveneye_pkg import ascii_art, menus, state
+    from raveneye_pkg.constants import TOOL_VERSION
+
+    monkeypatch.chdir(tmp_path)
+    Path(CONFIG_FILE).write_text(json.dumps({"language": lang}))
+    monkeypatch.setattr(state, "config", {"language": lang})
+    launcher = Path(__file__).resolve().parents[2] / "RavenEye.py"
+
+    def run(arg):
+        return subprocess.check_output([sys.executable, "-S", str(launcher), arg], text=True, timeout=10)
+
+    help_text = run("--help")
+    assert help_text.startswith(usage + ":") and options + ":" in help_text
+    assert module in help_text and slogan in help_text
+    assert "show program's version number" not in help_text
+    version = run("--version").strip()
+    assert version == CliRunner().invoke(main, ["version"]).output.strip()
+    assert TOOL_VERSION in version and slogan in version
+    ascii_art.ascii_raven_eye_logo()
+    ascii_art.ascii_main_hall()
+    banner = capsys.readouterr().out
+    assert slogan in banner and slogan.upper() in banner
+    rows = [line for line in banner.splitlines() if line.startswith(("╔", "║", "╚"))]
+    assert len(rows) == 14 and {len(line) for line in rows} == {72}
+    assert len({len(line[1:-1].strip()) for line in rows[2:8]}) == 1
+    monkeypatch.setattr("builtins.input", lambda *_: "")
+    menus.show_manual("hall")
+    output = capsys.readouterr().out
+    assert module in output and manual in output
+    assert list(tmp_path.iterdir()) == [Path(CONFIG_FILE).resolve()]

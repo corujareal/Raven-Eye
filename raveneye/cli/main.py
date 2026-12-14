@@ -5,6 +5,7 @@ from copy import copy
 import click
 from rich.console import Console
 
+from raveneye_pkg.constants import TOOL_VERSION
 from raveneye_pkg.i18n import LocalDisplayError, saved_language, translate
 from ..core.config import load_config
 from ..crawler.engine import Crawler
@@ -158,7 +159,7 @@ def log_export(path, category, output):
 @main.command("version", cls=_LogCommand)
 def version():
     """Display the installed version."""
-    click.echo("RavenEye 6.6.6 — " + _t("I see you"))
+    click.echo(f"RavenEye {TOOL_VERSION} — " + _t("I see you"))
 
 
 if __name__ == "__main__":

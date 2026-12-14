@@ -10,6 +10,7 @@ files.
 
 from pathlib import Path
 from functools import lru_cache, partial
+from raveneye_pkg.constants import TOOL_VERSION
 from raveneye_pkg.i18n import LocalDisplayError, saved_language, translate
 from datetime import datetime, timezone
 from xml.sax.saxutils import escape
@@ -258,12 +259,12 @@ def render_pdf(report: dict, filename: str, *, language: str | None = None) -> s
 
     out = Path(filename); out.parent.mkdir(parents=True, exist_ok=True)
     frame = Frame(15 * mm, 15 * mm, A4[0] - 30 * mm, A4[1] - 40 * mm, id="normal", leftPadding=0, rightPadding=0, topPadding=4 * mm, bottomPadding=4 * mm)
-    doc = BaseDocTemplate(str(out), pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=22 * mm, bottomMargin=15 * mm, title=f"RavenEye 6.6.6 — {target_name}", author="Thiago · Tandai Sec")
+    doc = BaseDocTemplate(str(out), pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=22 * mm, bottomMargin=15 * mm, title=f"RavenEye {TOOL_VERSION} — {target_name}", author="Thiago · Tandai Sec")
     doc.addPageTemplates([PageTemplate(id="raven", frames=frame, onPage=partial(_draw_header, t=t, normal=normal, bold=bold))])
 
     story = []
     # Cover
-    cover = Table([[Paragraph("RAVENEYE 6.6.6", styles["cover"])], [Paragraph("I see you", styles["cover_sub"])],
+    cover = Table([[Paragraph(f"RAVENEYE {TOOL_VERSION}", styles["cover"])], [Paragraph(t("I see you"), styles["cover_sub"])],
                    [Paragraph(f"<b>{t('Target')}:</b> {_safe_text(target_name)}<br/><b>IP:</b> {_safe_text(ip)}<br/><b>{t('Date')}:</b> {_safe_text(scan_time)}", styles["cover_sub"])],
                   ], colWidths=[160 * mm], rowHeights=[42 * mm, 22 * mm, 40 * mm])
     cover.setStyle(TableStyle([

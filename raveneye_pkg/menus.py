@@ -204,15 +204,20 @@ def menu_google_hacking() -> None:
 # ==================================================================
 # MENUS — Manual
 # ==================================================================
+def _hall_labels() -> str:
+    labels = (
+        _t("WEB CRAWLER MAPPING"), _t("OFFENSIVE WEB CRAWLER"), _t("BRUTE FORCE"),
+        "NMAP", "NUKE", _t("LOG READER"), "VIRUSTOTAL", "GOOGLE HACKING",
+    )
+    entries = "\n".join(f"  {number}. {label}" for number, label in enumerate(labels, 1))
+    return entries + "\n\n  00. " + _t("BACK")
+
+
 def show_manual(context: str) -> None:
     """Exibe manual contextual interativo."""
     extra_manuals = {
         "principal": _t("1 opens the modules; 2 opens Settings; 3 shows Credits.\n00 attempts to save settings and exits.\nCheck the final message to confirm whether settings were saved.\n"),
-        "hall": (
-            "1 Crawler; 2 Crawler ofensivo; 3 Bruteforce; 4 Nmap; 5 NUKE/C4;\n"
-            "6 Logs; 7 VirusTotal; 8 Google Hacking.\n"
-            "00 volta ao menu principal.\n"
-        ),
+        "hall": _hall_labels(),
         "google_hacking": (
             "1 exibe consultas personalizadas; 2 consulta o SearXNG em Docker; 3 usa Google CSE.\n"
             "As buscas automatizadas exibem resultados do provedor selecionado.\n"
@@ -277,17 +282,15 @@ def show_manual(context: str) -> None:
     }
     if context in extra_manuals:
         manual_titles = {
-            "principal": _t("MAIN MENU"), "hall": "SALÃO PRINCIPAL",
+            "principal": _t("MAIN MENU"), "hall": _t("MAIN HALL"),
             "google_hacking": "GOOGLE HACKING", "virustotal": "VIRUSTOTAL",
             "nmap": "NMAP", "exports": _t("EXPORT"), "wordlists": "WORDLISTS",
             "config": _t("SETTINGS"), "api_keys": _t("API KEYS"),
             "logs": _t("LOG VIEWER"),
         }
-        localized = context in {"principal", "exports", "logs", "api_keys", "config"}
-        heading = _t("Manual").upper() if localized else "MANUAL"
-        print(Fore.CYAN + f"\n[ {heading} - {manual_titles[context]} ]" + Style.RESET_ALL)
+        print(Fore.CYAN + f"\n[ {_t('Manual').upper()} - {manual_titles[context]} ]" + Style.RESET_ALL)
         print(extra_manuals[context])
-        input("\n" + (_t("Press Enter to continue...") if localized else "Pressione Enter para continuar..."))
+        input("\n" + _t("Press Enter to continue..."))
         return
 
     manuals: dict[str, dict | str] = {
@@ -327,19 +330,18 @@ def show_manual(context: str) -> None:
         },
     }
 
-    ctx_map = {
-        "crawler": ("\n[ MANUAL - WEB CRAWLER MAPEAMENTO ]", manuals["crawler"]),
-        "ofensivo": ("\n[ MANUAL - WEB CRAWLER OFENSIVO ]", manuals["ofensivo"]),
-        "bruteforce": ("\n[ MANUAL - FORÇA BRUTA ]", manuals["bruteforce"]),
-        "nuke": ("\n[ MANUAL - NUKE/C4 ]", manuals["nuke"]),
+    titles = {
+        "crawler": _t("WEB CRAWLER MAPPING"),
+        "ofensivo": _t("OFFENSIVE WEB CRAWLER"),
+        "bruteforce": _t("BRUTE FORCE"),
+        "nuke": "NUKE/C4",
     }
-
-    if context not in ctx_map:
-        print(Fore.CYAN + "\nManual não disponível para este contexto." + Style.RESET_ALL)
+    if context not in manuals:
+        print(Fore.CYAN + "\n" + _t("No manual is available for this screen.") + Style.RESET_ALL)
         return
 
-    title, content = ctx_map[context]
-    print(Fore.CYAN + title + Style.RESET_ALL)
+    content = manuals[context]
+    print(Fore.CYAN + f"\n[ {_t('Manual').upper()} - {titles[context]} ]" + Style.RESET_ALL)
 
     if isinstance(content, dict):
         for k, v in content.items():
@@ -347,7 +349,7 @@ def show_manual(context: str) -> None:
     else:
         print(content)
 
-    input("\nPressione Enter para continuar...")
+    input("\n" + _t("Press Enter to continue..."))
 
 
 # ==================================================================
@@ -1836,11 +1838,7 @@ def _menu_sala_principal() -> None:
         print(Fore.MAGENTA + "       " + _t("MAIN HALL") + Style.RESET_ALL)
         print(Fore.MAGENTA + "  ============================" + Style.RESET_ALL)
 
-        print(Fore.CYAN + ("\n  1. " + _t("WEB CRAWLER MAPPING")
-              + "\n  2. " + _t("OFFENSIVE WEB CRAWLER")
-              + "\n  3. " + _t("BRUTE FORCE")
-              + "\n  4. NMAP\n  5. NUKE\n  6. " + _t("LOG READER")
-              + "\n  7. VIRUSTOTAL\n  8. GOOGLE HACKING\n\n  00. " + _t("BACK") + "\n") + Style.RESET_ALL)
+        print(Fore.CYAN + "\n" + _hall_labels() + "\n" + Style.RESET_ALL)
 
         sub = input(_t("Choose: ")).strip()
 

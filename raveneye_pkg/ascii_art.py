@@ -6,6 +6,7 @@ from __future__ import annotations
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
 from raveneye_pkg.constants import TOOL_VERSION
+from raveneye_pkg.i18n import translate
 
 
 # ==================================================================
@@ -32,7 +33,8 @@ def ascii_raven_eye_logo() -> None:
                         --- :::
                          ---:::
     """ + Style.RESET_ALL)
-    print(Fore.WHITE + "          I see you v" + TOOL_VERSION + Style.RESET_ALL)
+    slogan = translate(state.config.get("language"), "I see you")
+    print(Fore.WHITE + f"          {slogan} v{TOOL_VERSION}" + Style.RESET_ALL)
     print()
 
 
@@ -193,19 +195,22 @@ def ascii_books_stack() -> None:
 
 def ascii_main_hall() -> None:
     """Salão Principal: banner de alta visibilidade e leitura rápida."""
-    print(Fore.MAGENTA + r"""
-╔══════════════════════════════════════════════════════════════════════╗
-║                                                                      ║
-║              ██████╗  █████╗ ██╗   ██╗███████╗███╗   ██╗            ║
-║              ██╔══██╗██╔══██╗██║   ██║██╔════╝████╗  ██║            ║
-║              ██████╔╝███████║██║   ██║█████╗  ██╔██╗ ██║            ║
-║              ██╔══██╗██╔══██║╚██╗ ██╔╝██╔══╝  ██║╚██╗██║            ║
-║              ██║  ██║██║  ██║ ╚████╔╝ ███████╗██║ ╚████║            ║
-║              ╚═╝  ╚═╝╚═╝  ╚═╝  ╚═══╝  ╚══════╝╚═╝  ╚═══╝            ║
-║                                                                      ║
-║                         R A V E N E Y E                              ║
-║                           v6.6.6                                     ║
-║                         I  SEE  YOU                                  ║
-║                                                                      ║
-╚══════════════════════════════════════════════════════════════════════╝
-    """ + Style.RESET_ALL)
+    slogan = translate(state.config.get("language"), "I see you")
+    lines = (
+        "",
+        "██████╗  █████╗ ██╗   ██╗███████╗███╗   ██╗",
+        "██╔══██╗██╔══██╗██║   ██║██╔════╝████╗  ██║",
+        "██████╔╝███████║██║   ██║█████╗  ██╔██╗ ██║",
+        "██╔══██╗██╔══██║╚██╗ ██╔╝██╔══╝  ██║╚██╗██║",
+        "██║  ██║██║  ██║ ╚████╔╝ ███████╗██║ ╚████║",
+        "╚═╝  ╚═╝╚═╝  ╚═╝  ╚═══╝  ╚══════╝╚═╝  ╚═══╝",
+        "",
+        "R A V E N E Y E",
+        f"v{TOOL_VERSION}",
+        slogan.upper(),
+        "",
+    )
+    width = 70
+    body = "\n".join(f"║{line:^{width}}║" for line in lines)
+    border = "═" * width
+    print(Fore.MAGENTA + f"\n╔{border}╗\n{body}\n╚{border}╝\n" + Style.RESET_ALL)

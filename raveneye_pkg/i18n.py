@@ -9,6 +9,7 @@ LANGUAGE_NAMES = {"en": "English", "pt": "Português", "es": "Español", "ru": "
 
 # English source keys; translations in Portuguese, Spanish and Russian order.
 CATALOG = {
+    "No manual is available for this screen.": ("Não há manual para esta tela.", "No hay un manual para esta pantalla.", "Для этого экрана нет справки."),
     "Choose CSV, JSONL or PDF.": ("Escolha CSV, JSONL ou PDF.", "Elige CSV, JSONL o PDF.", "Выберите CSV, JSONL или PDF."),
     "Choose a new output file distinct from the source.": ("Escolha um novo arquivo de saída diferente da origem.", "Elige un archivo de destino nuevo y distinto del original.", "Выберите новый выходной файл, отличный от исходного."),
     "A PDF can only be copied to another PDF.": ("Um PDF só pode ser copiado para outro PDF.", "Un PDF solo se puede copiar a otro PDF.", "PDF можно скопировать только в другой файл PDF."),
@@ -100,7 +101,7 @@ CATALOG = {
     "Export records from a JSONL category to CSV, JSONL or PDF.": ("Exporta registros de uma categoria JSONL para CSV, JSONL ou PDF.", "Exporta registros de una categoría JSONL a CSV, JSONL o PDF.", "Экспорт записей категории JSONL в CSV, JSONL или PDF."),
     "Display the installed version.": ("Mostra a versão instalada.", "Muestra la versión instalada.", "Показать установленную версию."),
     "RavenEye 6.6.6 — authorized assessments and local logs.": ("RavenEye 6.6.6 — avaliações autorizadas e logs locais.", "RavenEye 6.6.6 — evaluaciones autorizadas y registros locales.", "RavenEye 6.6.6 — разрешённые проверки и локальные журналы."),
-    "I see you": ("eu vejo você", "te veo", "я тебя вижу"),
+    "I see you": ("Eu vejo você", "Te veo", "Я тебя вижу"),
     "Invalid line count.": ("Quantidade de linhas inválida.", "Número de líneas no válido.", "Неверное количество строк."),
     "RESPONSE": ("RESPOSTA", "RESPUESTA", "ОТВЕТ"),
     "SEARCH": ("BUSCA", "BÚSQUEDA", "ПОИСК"),

@@ -73,7 +73,7 @@ def _add_common_target_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("-q", "--quiet", action="store_true", help="Suprime ASCII art e mensagens decorativas")
 
 
-class _LocalFormatter(argparse.HelpFormatter):
+class _LocalFormatter(argparse.RawDescriptionHelpFormatter):
     """Keep diagnostic help translated even without third-party dependencies."""
 
     def add_usage(self, usage, actions, groups, prefix=None):
@@ -94,14 +94,17 @@ def _local_parser(sub, name: str, description: str) -> argparse.ArgumentParser:
 def _build_argparser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="raven",
-        description=f"RavenEye v{TOOL_VERSION} — I see you\n\n" + _t("Open the interactive menu without arguments."),
-        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description=f"RavenEye v{TOOL_VERSION} — {_t('I see you')}\n\n" + _t("Open the interactive menu without arguments."),
+        formatter_class=_LocalFormatter,
+        add_help=False,
     )
-    parser.add_argument("--version", action="version", version=f"RavenEye {TOOL_VERSION} — I see you")
+    parser.add_argument("-h", "--help", action="help", help=_t("Show this message and exit."))
+    parser.add_argument("--version", action="version", help=_t("Display the installed version."),
+                        version=f"RavenEye {TOOL_VERSION} — {_t('I see you')}")
     sub = parser.add_subparsers(dest="command", metavar=_t("COMMAND"))
 
     # Crawler
-    p = sub.add_parser("crawler", aliases=["crawl"], help="Executa somente descoberta/crawling")
+    p = sub.add_parser("crawler", aliases=["crawl"], help=_t("WEB CRAWLER MAPPING"))
     _add_common_target_options(p)
     p.add_argument("-d", "--depth", type=int)
     p.add_argument("-p", "--pages", type=int)
@@ -119,11 +122,11 @@ def _build_argparser() -> argparse.ArgumentParser:
     _add_common_target_options(p)
     p.add_argument("-r", "--root", action="store_true", help="Solicita modo privilegiado autorizado")
 
-    p = sub.add_parser("offensive", help="Reconhecimento ofensivo governado")
+    p = sub.add_parser("offensive", help=_t("OFFENSIVE WEB CRAWLER"))
     _add_common_target_options(p)
     p.add_argument("-r", "--root", action="store_true", help="Solicita modo privilegiado autorizado")
 
-    p = sub.add_parser("bruteforce", help="Auditoria de autenticação/enumeração governada")
+    p = sub.add_parser("bruteforce", help=_t("BRUTE FORCE"))
     _add_common_target_options(p)
     p.add_argument("-r", "--root", action="store_true", help="Solicita modo privilegiado autorizado")
 
