@@ -15,6 +15,8 @@ Use Python 3.11 through 3.14. From the source directory, run `sh installer/insta
 | `raven database --integrity` | Check the local database |
 | `raven report --version` | List output formats |
 
+In `raven doctor --json`, `filesystem.database_path_ready` indicates whether the configured path appears usable. The diagnostic creates no directories. To check an existing database, use `raven database --integrity`. It opens SQLite in read-only mode and returns `integrity=OK` on success. A missing, empty or unreadable file returns `integrity=FAILED` without creating or reinitializing the database. The database check only requires the Python standard library with SQLite support.
+
 ## Language and preferences
 
 Open **2 → 33**. Choose **1** for English, **2** for Portuguese, **3** for Spanish or **4** for Russian. **00** cancels. Press **32** to save. A normal exit also attempts to save and reports the result. Translated menus change immediately. Commands and structured file keys remain stable.

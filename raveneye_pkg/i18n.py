@@ -1,14 +1,16 @@
 """Local UI translations. Portuguese is the default; no external translation service."""
 
-import json
-from pathlib import Path
-
-from .constants import CONFIG_FILE
+from .local_settings import read_settings
 
 LANGUAGE_NAMES = {"en": "English", "pt": "Português", "es": "Español", "ru": "Русский"}
 
 # English source keys; translations in Portuguese, Spanish and Russian order.
 CATALOG = {
+    "This Python installation lacks SQLite support.": ("Este Python não inclui suporte a SQLite.", "Esta instalación de Python no incluye soporte para SQLite.", "В этой установке Python нет поддержки SQLite."),
+    "Database not found. No file was created.": ("Banco de dados não encontrado. Nenhum arquivo foi criado.", "No se encontró la base de datos. No se creó ningún archivo.", "База данных не найдена. Файл не создан."),
+    "Cannot determine the database path. Check the settings file.": ("Não foi possível determinar o caminho do banco. Confira o arquivo de configuração.", "No se pudo determinar la ruta de la base de datos. Revisa el archivo de configuración.", "Не удалось определить путь к базе данных. Проверьте файл настроек."),
+    "Could not verify the SQLite database.": ("Não foi possível verificar o banco SQLite.", "No se pudo verificar la base de datos SQLite.", "Не удалось проверить базу данных SQLite."),
+    "The SQLite integrity check failed.": ("A verificação de integridade do SQLite falhou.", "Falló la comprobación de integridad de SQLite.", "Проверка целостности SQLite выявила ошибки."),
     "Frameworks": ("Frameworks", "Frameworks", "Фреймворки"),
     "Ping": ("Ping", "Ping", "Пинг"),
     "No data": ("Sem dados", "Sin datos", "Нет данных"),
@@ -358,11 +360,7 @@ class LocalDisplayError(RuntimeError):
 def saved_language() -> str:
     """Read only the locale for commands that must work before dependencies load."""
     try:
-        path = Path(CONFIG_FILE)
-        if path.is_file() and not path.is_symlink():
-            data = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                return normalize_language(data.get("language"))
+        return normalize_language(read_settings().get("language"))
     except (OSError, ValueError, RecursionError):
         pass
     return "pt"

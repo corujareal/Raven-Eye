@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .local_settings import diagnostic_database_path
 from raveneye.core.browser import chromium_runtime_smoke, system_chromium_executable
 
 
@@ -116,9 +117,32 @@ def _browser_inventory() -> dict[str, bool]:
     return inventory
 
 
+def _database_status(config: dict | None) -> tuple[bool, bool]:
+    """Estimate directory and file access without creating either of them."""
+    try:
+        path = diagnostic_database_path(config)
+        parent = path.parent
+        while True:
+            try:
+                parent.stat()
+                break
+            except FileNotFoundError:
+                if parent.is_symlink() or parent == parent.parent:
+                    return False, False
+                parent = parent.parent
+        writable = parent.is_dir() and os.access(parent, os.W_OK | os.X_OK)
+        if path.exists():
+            ready = path.is_file() and os.access(path, os.R_OK | os.W_OK)
+        else:
+            ready = not path.is_symlink()
+        return writable, writable and ready
+    except (OSError, ValueError, RuntimeError):
+        return False, False
+
+
 def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
     cfg = config or {}
-    db = Path(str(cfg.get("database_path", "data/raveneye.db"))).expanduser()
+    parent_writable, database_ready = _database_status(config)
     dependencies = {name: _available(name) for name in REQUIRED_DEPENDENCIES}
     if sys.platform == "linux":
         dependencies["uvloop"] = _available("uvloop")
@@ -151,7 +175,8 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         "system_chromium": system_chromium_executable(),
         "filesystem": {
             "cwd_writable": os.access(Path.cwd(), os.W_OK),
-            "database_parent_writable": os.access(db.parent if db.parent.exists() else db.parent.parent, os.W_OK),
+            "database_parent_writable": parent_writable,
+            "database_path_ready": database_ready,
             "browser_locations": [str(path) for path in _browser_locations()],
         },
         "tools": {"python3": shutil.which("python3"), "git": shutil.which("git"), "nmap": shutil.which("nmap")},
@@ -162,6 +187,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         and all(browsers.get(engine, False) for engine in REQUIRED_PLAYWRIGHT_BROWSERS)
         and (headless_available or not headless_configured)
         and checks["filesystem"]["cwd_writable"]
+        and database_ready
     )
     return checks
 
@@ -200,5 +226,7 @@ def render_doctor(result: dict[str, Any], language: str = "pt") -> str:
     fs = result["filesystem"]
     lines.append(t("Current directory writable: {status}", status="OK" if fs["cwd_writable"] else t("NO")))
     lines.append(t("Database parent writable: {status}", status="OK" if fs["database_parent_writable"] else t("NO")))
+    if "database_path_ready" in fs:
+        lines.append(t("Database path ready: {status}", status="OK" if fs["database_path_ready"] else t("NO")))
     lines.append(t("Browser cache: {paths}", paths=", ".join(fs["browser_locations"])))
     return "\n".join(lines)

@@ -2,7 +2,9 @@ from __future__ import annotations
 
 """Metadados de inicialização e integridade do SQLite local."""
 
+from contextlib import closing
 import sqlite3
+import stat
 import threading
 import time
 from pathlib import Path
@@ -64,6 +66,19 @@ def initialize(config: dict[str, Any] | None = None) -> Path:
             _CONN.close()
         _CONN, _OPEN_PATH = candidate, path
     return path
+
+
+def check_existing_database(path: Path) -> bool:
+    """Inspect an existing SQLite file without running startup migrations."""
+    info = path.stat()
+    if not stat.S_ISREG(info.st_mode) or info.st_size == 0:
+        return False
+    # Escape spaces, ?, # and % before adding SQLite URI options. A read-only
+    # connection observes committed WAL data, including an active writer's WAL.
+    uri = path.as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True, timeout=5)) as connection:
+        connection.execute("PRAGMA trusted_schema=OFF")
+        return connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
 
 
 def integrity_check() -> bool:

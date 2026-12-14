@@ -14,6 +14,7 @@ from pathlib import Path
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
 from raveneye_pkg.i18n import normalize_language, translate
+from raveneye_pkg.local_settings import read_settings
 from raveneye_pkg.constants import CONFIG_FILE, DEFAULT_CONFIG
 
 
@@ -130,29 +131,22 @@ def _sanitize_domain_input(raw: str) -> str:
 def load_config() -> dict:
     """Carrega configuração do JSON com validação de schema e tipos."""
     base = DEFAULT_CONFIG.copy()
-    config_path = Path(CONFIG_FILE)
-    if config_path.exists() or config_path.is_symlink():
-        try:
-            if config_path.is_symlink() or not config_path.is_file():
-                raise OSError("Expected a regular file")
-            with open(config_path, "r", encoding="utf-8") as f:
-                loaded = json.load(f)
-            if not isinstance(loaded, dict):
-                raise ValueError("Expected a JSON object")
-            locale = normalize_language(loaded.get("language"))
-            for key, value in loaded.items():
-                if key.startswith("_") or key.startswith("scanner_") or key in {"scan_cache_ttl", "cve_records_path", "param_probe_limit"}:
-                    continue
-                if key in DEFAULT_CONFIG and not isinstance(value, type(DEFAULT_CONFIG[key])):
-                    # BUG FIX: config editada a mao com tipo errado (ex: max_pages="cem")
-                    # nao deve quebrar o programa no meio de um scan — cai no default
-                    warning = translate(locale, "Invalid type for {key}. Using the default.")
-                    print(Fore.YELLOW + warning.format(key=key) + Style.RESET_ALL, file=sys.stderr)
-                    continue
-                base[key] = value
-        except (ValueError, OSError, RecursionError):
-            base["_config_unreadable"] = True
-            print(translate(base["language"], "Cannot read {path}. The original file will be preserved.").format(path=CONFIG_FILE), file=sys.stderr)
+    try:
+        loaded = read_settings(Path(CONFIG_FILE))
+        locale = normalize_language(loaded.get("language"))
+        for key, value in loaded.items():
+            if key.startswith("_") or key.startswith("scanner_") or key in {"scan_cache_ttl", "cve_records_path", "param_probe_limit"}:
+                continue
+            if key in DEFAULT_CONFIG and not isinstance(value, type(DEFAULT_CONFIG[key])):
+                # BUG FIX: config editada a mao com tipo errado (ex: max_pages="cem")
+                # nao deve quebrar o programa no meio de um scan — cai no default
+                warning = translate(locale, "Invalid type for {key}. Using the default.")
+                print(Fore.YELLOW + warning.format(key=key) + Style.RESET_ALL, file=sys.stderr)
+                continue
+            base[key] = value
+    except (ValueError, OSError, RecursionError):
+        base["_config_unreadable"] = True
+        print(translate(base["language"], "Cannot read {path}. The original file will be preserved.").format(path=CONFIG_FILE), file=sys.stderr)
     base["language"] = normalize_language(base.get("language"))
     raw = base.get("shodan_api_key", "")
     # Authentication audit guardrails were added in v6.6.6. Clamp old config
@@ -215,7 +209,8 @@ def save_config(cfg: dict) -> bool:
         os.replace(temporary, destination)
         return True
     except (OSError, ValueError, TypeError) as exc:
-        print(f"[WARN] {CONFIG_FILE}: {type(exc).__name__}", file=sys.stderr)
+        warning = translate(cfg.get("language"), "Could not save the configuration.")
+        print(f"{warning} ({type(exc).__name__})", file=sys.stderr)
         return False
     finally:
         if temporary is not None:

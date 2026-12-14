@@ -15,6 +15,8 @@ Utiliza Python de la versión 3.11 a la 3.14. Desde el directorio del proyecto, 
 | `raven database --integrity` | Comprueba la base de datos local |
 | `raven report --version` | Enumera los formatos de salida |
 
+El campo `filesystem.database_path_ready` de `raven doctor --json` indica si la ruta configurada parece utilizable. El diagnóstico no crea directorios. Para comprobar una base de datos existente, usa `raven database --integrity`. La comprobación abre SQLite en modo de solo lectura y devuelve `integrity=OK` si se completa correctamente. Si el archivo falta, está vacío o no se puede leer, devuelve `integrity=FAILED` sin crear ni reinicializar la base de datos. La comprobación de la base de datos solo requiere la biblioteca estándar de Python con soporte para SQLite.
+
 ## Idioma y preferencias
 
 Abre **2 → 33**. Elige **1** para inglés, **2** para portugués, **3** para español o **4** para ruso. **00** cancela la selección. Pulsa **32** para guardar. Al salir, el programa también intenta guardar e indica el resultado. El cambio se aplica de inmediato a los menús traducidos. Los comandos y las claves de los archivos estructurados se conservan.

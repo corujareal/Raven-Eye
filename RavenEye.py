@@ -49,6 +49,7 @@ for _sp in _venv_site_packages():
 
 
 from raveneye_pkg.constants import TOOL_VERSION
+from raveneye_pkg.credits import verify_integrity
 from raveneye_pkg.i18n import LocalDisplayError, saved_language, translate
 
 _LANGUAGE = saved_language()
@@ -168,10 +169,40 @@ def _build_argparser() -> argparse.ArgumentParser:
     return parser
 
 
+def _check_local_database() -> None:
+    """Keep the success marker stable and never initialize a missing database."""
+    try:
+        import sqlite3
+    except ImportError:
+        raise SystemExit("integrity=FAILED\n" + _t("This Python installation lacks SQLite support.")) from None
+    from raveneye_pkg.database import check_existing_database
+    from raveneye_pkg.local_settings import diagnostic_database_path
+
+    try:
+        path = diagnostic_database_path()
+    except (OSError, ValueError, RuntimeError):
+        message = _t("Cannot determine the database path. Check the settings file.")
+    else:
+        try:
+            if check_existing_database(path):
+                print("integrity=OK")
+                return
+            message = _t("The SQLite integrity check failed.")
+        except FileNotFoundError:
+            message = _t("Database not found. No file was created.")
+        except (OSError, ValueError, sqlite3.Error):
+            message = _t("Could not verify the SQLite database.")
+    raise SystemExit("integrity=FAILED\n" + message)
+
+
 # Parse once before importing optional UI packages. Help, version and local
 # diagnostics stay usable even when the installation is incomplete.
 if __name__ == "__main__":
     _args = _build_argparser().parse_args()
+    if _args.command == "database":
+        verify_integrity()
+        _check_local_database()
+        raise SystemExit(0)
     if _args.command == "doctor":
         import json
         from raveneye_pkg.doctor import run_doctor, render_doctor
@@ -187,7 +218,6 @@ from raveneye_pkg import state
 from raveneye_pkg.state import set_verbose, _setup_logger, logger, check_dependencies
 from raveneye_pkg.config_io import load_config, get_api_key
 from raveneye_pkg.database import initialize as initialize_database, integrity_check as database_integrity_check
-from raveneye_pkg.credits import verify_integrity
 
 
 from raveneye_pkg.menus import menu_principal, _run_crawler, _load_scope
@@ -230,12 +260,6 @@ def _run_command(args) -> bool:
         # A CLI explícita evita executar um fluxo privilegiado sem a confirmação já existente.
         print("Este comando usa o fluxo interativo governado do RavenEye. Execute sem subcomando para abrir o menu principal.")
         menu_principal()
-        return True
-    if command == "database":
-        initialize_database(state.config)
-        if not database_integrity_check():
-            raise SystemExit("integrity=FAILED")
-        print("integrity=OK")
         return True
     if command == "report":
         if not args.source:
@@ -363,8 +387,12 @@ def main(args=None) -> None:
         print(_t("Available formats:"), "TXT, JSON, HTML, CSV, Markdown, PDF")
         return
 
+    if args.command == "database":
+        _check_local_database()
+        return
+
     state.config = load_config()
-    if args.command in {"report", "database", "logs"}:
+    if args.command in {"report", "logs"}:
         import sqlite3
         try:
             _run_command(args)
