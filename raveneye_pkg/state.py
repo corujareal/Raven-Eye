@@ -112,7 +112,12 @@ def _setup_logger(log_file: str, level_name: str = "WARNING") -> bool:
         try:
             handler = RotatingFileHandler(log_file, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8")
         except (OSError, ValueError) as exc:
-            print(f"[WARN] {exc}", file=sys.stderr)
+            language = config.get("language")
+            if isinstance(exc, PermissionError):
+                message = translate(language, "Permission denied when opening the log file.")
+            else:
+                message = translate(language, "Could not open the log file ({error}).").format(error=type(exc).__name__)
+            print(message, file=sys.stderr)
             return False
         handler.setFormatter(logging.Formatter(
             "%(asctime)s %(levelname)s %(message)s", datefmt="%Y-%m-%d %H:%M:%S"

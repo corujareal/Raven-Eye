@@ -3,9 +3,8 @@
 #   1) instala o pacote COMPLETO e tenta preparar Chromium headless,
 #      nativo da distro quando disponível ou fornecido pelo Playwright;
 #   2) cria o comando 'raven';
-#   3) configura automaticamente o wrapper global em /usr/local/bin/raven,
-#      para que 'sudo raven' já funcione ao final da mesma execução (pode
-#      pedir sua senha de sudo uma vez). Termux instala o runtime estático;
+#   3) tenta copiar o launcher global para /usr/local/bin/raven.
+#      O teste de versão não valida privilégios. Termux instala o runtime estático;
 #      Termux mantém o runtime sem headless, que não é suportado pelo Playwright.
 #
 # Todas as dependências ficam embutidas neste script: não há
@@ -70,8 +69,8 @@ usage() {
 Uso: sh installer/install.sh [--dry-run] [-h]
 
 Sem opções: instala o pacote COMPLETO (core + full + protocolos) em modo
-usuário (~/.local) e, na mesma execução, configura automaticamente
-'sudo raven' (pode pedir sua senha de sudo uma vez). O headless é opcional:
+usuário (~/.local) e tenta copiar o comando global. Essa cópia pode pedir
+autorização e não valida privilégios de execução. O headless é opcional:
 em Termux e outros Unix, o runtime estático pode ser instalado quando o
 driver/browser Playwright não for compatível. Em Linux, tenta Chromium nativo
 com o gerenciador detectado e valida renderização local quando disponível.
@@ -80,13 +79,15 @@ Variáveis de ambiente:
   RAVENEYE_BIN_DIR, RAVENEYE_LIB_DIR, RAVENEYE_SYSTEM_BIN_DIR
                                         Sobrescrevem os diretórios de destino.
   PYTHON                                Interpretador a usar (padrão: python3).
+  RAVENEYE_LANG                         Idioma dos avisos sobre o comando global
+                                        e de erros do launcher (pt, en, es, ru).
 
 Opções:
   --dry-run                              Mostra ambiente e ações sem alterar arquivos,
                                         instalar pacotes ou chamar sudo.
   -h, --help                             Mostra esta ajuda.
 
-Depois de instalado: raven --help  /  sudo raven --help
+Depois de instalado: raven --help
 Para desinstalar:     sh installer/uninstall.sh
 EOF
 }
@@ -962,13 +963,16 @@ else
   echo "Renderização headless não disponível neste sistema; crawler estático e os demais módulos continuam instalados."
 fi
 
-# 'sudo' normalmente usa um PATH restrito (secure_path) que não inclui
-# ~/.local/bin, então sem um wrapper em /usr/local/bin 'sudo raven' falha
-# com "comando não encontrado". Isto é configurado agora mesmo, sempre,
-# na mesma execução — pode pedir sua senha de sudo uma vez. As dependências
-# já foram instaladas acima como o usuário atual, então este passo só
-# precisa copiar o wrapper para um caminho de sistema: nenhum comando
-# privilegiado roda pip.
+# A cópia do comando global e a identidade de uma sessão são independentes.
+global_notice() {
+  case "${RAVENEYE_LANG:-pt}" in
+    en) printf '%s\n' "$2" ;;
+    es) printf '%s\n' "$3" ;;
+    ru) printf '%s\n' "$4" ;;
+    *)  printf '%s\n' "$1" ;;
+  esac
+}
+
 configure_sudo_wrapper() {
   [ ! -L "$SYSTEM_BIN_DIR" ] || { echo "Diretório global de comandos é link simbólico: $SYSTEM_BIN_DIR" >&2; return 1; }
   if [ -e "$SYSTEM_BIN_DIR/raven" ] && ! launcher_is_raveneye "$SYSTEM_BIN_DIR/raven"; then
@@ -989,18 +993,30 @@ configure_sudo_wrapper() {
 
 if [ "$IS_TERMUX" != "1" ]; then
   if command -v sudo >/dev/null 2>&1; then
-    echo "Configurando 'sudo raven' automaticamente (pode pedir sua senha)..."
+    global_notice 'A cópia do comando global pode pedir autorização.' \
+      'Copying the system command may require approval.' \
+      'La copia del comando global puede requerir autorización.' \
+      'Для копирования системной команды может потребоваться разрешение.'
     if configure_sudo_wrapper && "$SYSTEM_BIN_DIR/raven" --version >/dev/null 2>&1; then
-      echo "Pronto: 'raven' e 'sudo raven' já funcionam."
+      global_notice 'O comando global respondeu a --version. Os privilégios administrativos não foram testados.' \
+        'The system command responded to --version. Administrative privileges were not tested.' \
+        'El comando global respondió a --version. No se comprobaron los permisos de administrador.' \
+        'Системная команда ответила на --version. Права администратора не проверялись.'
     else
-      echo "Não foi possível configurar 'sudo raven' agora. Rode o instalador novamente para tentar de novo, ou configure manualmente:" >&2
-      echo "  Verifique permissões em $SYSTEM_BIN_DIR e rode o instalador novamente." >&2
+      global_notice 'Não foi possível confirmar a instalação do comando global.' \
+        'Could not verify the system command installation.' \
+        'No se pudo verificar la instalación del comando global.' \
+        'Не удалось проверить установку системной команды.' >&2
     fi
   else
-    echo "'sudo' não encontrado neste sistema; pulando o wrapper global. 'raven' (sem sudo) já funciona normalmente."
+    global_notice 'Comando global ignorado. O sistema não tem sudo.' \
+      'System command skipped. sudo is unavailable.' \
+      'Se omitió el comando global. sudo no está disponible.' \
+      'Установка системной команды пропущена. sudo недоступен.'
   fi
 else
-  echo "Termux não usa sudo; 'raven' já funciona diretamente."
+  global_notice 'Termux usa o comando local.' 'Termux uses the local command.' \
+    'Termux usa el comando local.' 'Termux использует локальную команду.'
 fi
 echo "Para desinstalar:"
 echo "  sh $LIB_DIR/installer/uninstall.sh"

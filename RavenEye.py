@@ -225,6 +225,8 @@ def _check_local_database() -> None:
             message = _t("The SQLite integrity check failed.")
         except FileNotFoundError:
             message = _t("Database not found. No file was created.")
+        except PermissionError:
+            message = _t("Permission denied when opening the local database.")
         except (OSError, ValueError, sqlite3.Error):
             message = _t("Could not verify the SQLite database.")
     raise SystemExit("integrity=FAILED\n" + message)
@@ -440,11 +442,13 @@ def main(args=None) -> None:
         return
 
     try:
-        db_path = initialize_database(state.config)
+        initialize_database(state.config)
         if database_integrity_check():
-            state.logger.info(f"Banco local inicializado: {db_path}")
+            state.logger.info(_t("Local database initialized."))
+    except PermissionError:
+        state.logger.warning(_t("Permission denied when opening the local database."))
     except Exception as exc:
-        state.logger.warning(f"Banco local indisponível: {exc}")
+        state.logger.warning(_t("Local database unavailable ({error}).").format(error=type(exc).__name__))
     state.SHODAN_API_KEY = get_api_key("shodan")
     state.VIRUSTOTAL_API_KEY = get_api_key("virustotal")
     state.GOOGLE_CSE_API_KEY = get_api_key("google_cse")
@@ -456,7 +460,7 @@ def main(args=None) -> None:
 
     log_file = getattr(args, "legacy_log_file", None) or state.config.get("log_file", "raveneye.log")
     _setup_logger(log_file, state.config.get("log_level", "WARNING"))
-    state.logger.info(f"RavenEye v{TOOL_VERSION} iniciado (pid={os.getpid()})")
+    state.logger.info(_t("RavenEye v{version} started (PID {pid}).").format(version=TOOL_VERSION, pid=os.getpid()))
 
     if getattr(args, "legacy_quiet", False):
         state.QUIET_MODE = True

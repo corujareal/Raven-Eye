@@ -1,0 +1,177 @@
+"""Local file permissions and process identity, without privilege changes."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+from raveneye_pkg import doctor, menus, state
+from raveneye_pkg.constants import CONFIG_FILE
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture
+def local_only(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(doctor, "_available", lambda _name: True)
+    monkeypatch.setattr(doctor, "_browser_inventory", lambda: {})
+    monkeypatch.setattr(doctor, "system_chromium_executable", lambda: None)
+    monkeypatch.setattr(doctor, "chromium_runtime_smoke", lambda: (True, ""))
+    return tmp_path
+
+
+def test_inaccessible_log_is_reported_before_startup(local_only):
+    private = Path("PRIVATE.log")
+    private.write_text("content")
+    private.chmod(0o400)
+    if os.access(private, os.W_OK):
+        pytest.skip("This filesystem allows the process to write read-only files")
+    Path(CONFIG_FILE).write_text(json.dumps({"log_file": str(private), "language": "es"}))
+    result = doctor.run_doctor()
+    assert result["ok"] is False
+    assert result["filesystem"]["log_path_ready"] is False
+    assert result["filesystem"]["database_path_ready"] is True
+    assert "PRIVATE" not in json.dumps(result)
+    assert private.read_text() == "content"
+    assert len(list(local_only.iterdir())) == 2
+
+
+def test_cwd_needs_write_and_search_permission(local_only, monkeypatch):
+    directory = local_only / "folder"
+    directory.mkdir()
+    monkeypatch.chdir(directory)
+    directory.chmod(0o600)
+    try:
+        if os.access(directory, os.X_OK):
+            pytest.skip("Directory search restriction is ineffective on this platform")
+        result = doctor.run_doctor({})
+        assert not result["filesystem"]["cwd_writable"]
+        assert not result["ok"]
+    finally:
+        directory.chmod(0o700)
+
+
+@pytest.mark.parametrize("value,ready", [
+    ("", None), ("new.log", True), ("absent/log", False), (".", False), ("dangling", False),
+])
+def test_log_path_readiness_is_read_only(local_only, value, ready):
+    Path("dangling").symlink_to("absent")
+    result = doctor.run_doctor({"log_file": value})
+    assert result["filesystem"]["log_path_ready"] is ready
+    assert result["ok"] is (ready is not False)
+    assert list(local_only.iterdir()) == [local_only / "dangling"]
+
+
+def test_identity_is_informational_and_never_inferred_from_environment(local_only, monkeypatch):
+    monkeypatch.setenv("SUDO_USER", "PRIVATE")
+    monkeypatch.setenv("SUDO_UID", "0")
+    for uid in (1001, 0, None):
+        monkeypatch.setattr(os, "geteuid", lambda: uid, raising=False)
+        result = doctor.run_doctor({})
+        assert result["environment"]["effective_uid"] == uid
+        assert result["ok"] is True
+        assert "PRIVATE" not in json.dumps(result)
+    assert not list(local_only.iterdir())
+
+
+@pytest.mark.parametrize("code,label,denied", [
+    ("pt", "UID efetivo", "Permissão negada"),
+    ("en", "Effective UID", "Permission denied"),
+    ("es", "UID efectivo", "Permiso denegado"),
+    ("ru", "Эффективный UID", "Доступ запрещён"),
+])
+def test_session_text_and_log_permission_error(local_only, monkeypatch, capsys, code, label, denied):
+    monkeypatch.setattr(state, "config", {"language": code})
+    monkeypatch.setattr(menus, "_clear_screen", lambda: None)
+    monkeypatch.setattr(menus, "ascii_raven_eye_logo", lambda: None)
+    monkeypatch.setattr(menus, "save_config", lambda *_: True)
+    monkeypatch.setattr("builtins.input", lambda *_: "00")
+    monkeypatch.setattr(os, "geteuid", lambda: 4242, raising=False)
+    with pytest.raises(SystemExit):
+        menus.menu_principal()
+    assert label + ": 4242" in capsys.readouterr().out
+    assert label + ": 4242" in doctor.render_doctor(doctor.run_doctor({}), code)
+
+    def refuse(*args, **kwargs):
+        raise PermissionError("PRIVATE")
+
+    old_handlers = list(state.logger.handlers)
+    monkeypatch.setattr(state, "RotatingFileHandler", refuse)
+    assert not state._setup_logger("PRIVATE.log")
+    warning = capsys.readouterr().err
+    assert denied in warning and "PRIVATE" not in warning
+    assert list(state.logger.handlers) == old_handlers
+    assert not list(local_only.iterdir())
+
+
+def test_cli_doctor_json_preserves_files_and_omits_log_name(tmp_path):
+    settings = tmp_path / CONFIG_FILE
+    settings.write_text('{"log_file":"hidden-name/f.log","language":"ru"}')
+    run = subprocess.run([sys.executable, "-S", str(ROOT / "RavenEye.py"), "doctor", "--json"],
+                         text=True, capture_output=True, timeout=15, cwd=tmp_path)
+    result = json.loads(run.stdout)
+    assert not result["filesystem"]["log_path_ready"]
+    assert result["environment"]["effective_uid"] == getattr(os, "geteuid", lambda: None)()
+    assert run.returncode == 1 and "hidden-name" not in run.stdout + run.stderr
+    assert list(tmp_path.iterdir()) == [settings]
+
+
+def test_unreadable_configuration_does_not_report_default_paths_as_checked(local_only):
+    Path(CONFIG_FILE).write_text('{"language":"en","PRIVATE":')
+    result = doctor.run_doctor()
+    assert not result["ok"] and not result["filesystem"]["settings_readable"]
+    output = doctor.render_doctor(result, "en")
+    assert "Cannot read settings" in output
+    assert "Log path ready" not in output and "Database path ready" not in output
+    assert "PRIVATE" not in output
+    assert len(list(local_only.iterdir())) == 1
+
+
+def test_local_file_checks_use_effective_access_where_available(local_only, monkeypatch):
+    calls = []
+
+    def check(path, mode, *, effective_ids=False):
+        calls.append((Path(path), mode, effective_ids))
+        return effective_ids
+
+    monkeypatch.setattr(os, "access", check)
+    monkeypatch.setattr(os, "supports_effective_ids", {check})
+    result = doctor.run_doctor({"log_file": "local.log", "database_path": "local.db"})
+    assert result["ok"]
+    assert (local_only, os.X_OK | os.W_OK, True) in calls
+    assert (Path("."), os.X_OK | os.W_OK, True) in calls
+    monkeypatch.setattr(os, "supports_effective_ids", set())
+    assert not doctor.run_doctor({})["ok"]
+
+
+def test_config_write_denied_preserves_previous_settings(local_only, monkeypatch, capsys):
+    from raveneye_pkg import config_io
+
+    path = Path(CONFIG_FILE)
+    path.write_text('{"language":"es"}')
+    before = path.read_bytes()
+
+    def denied(*_):
+        raise PermissionError("PRIVATE")
+
+    monkeypatch.setattr(config_io.os, "replace", denied)
+    assert not config_io.save_config(config_io.load_config())
+    text = capsys.readouterr().err
+    assert "Permiso denegado" in text and "PRIVATE" not in text
+    assert path.read_bytes() == before and len(list(local_only.iterdir())) == 1
+
+
+def test_report_folder_error_does_not_recommend_recursive_owner_changes(local_only, monkeypatch, capsys):
+    monkeypatch.setattr(state, "config", {"language": "ru"})
+
+    def denied(*args, **kwargs):
+        raise PermissionError("PRIVATE")
+
+    monkeypatch.setattr(Path, "mkdir", denied)
+    assert menus._make_output_dir("fixture") == Path(".")
+    output = capsys.readouterr().out
+    assert "Доступ запрещён" in output and "текущий каталог" in output
+    assert "PRIVATE" not in output and "chown" not in output

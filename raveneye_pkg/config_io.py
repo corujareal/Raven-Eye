@@ -208,6 +208,9 @@ def save_config(cfg: dict) -> bool:
             os.fsync(stream.fileno())
         os.replace(temporary, destination)
         return True
+    except PermissionError:
+        print(translate(cfg.get("language"), "Permission denied when saving settings."), file=sys.stderr)
+        return False
     except (OSError, ValueError, TypeError) as exc:
         warning = translate(cfg.get("language"), "Could not save the configuration.")
         print(f"{warning} ({type(exc).__name__})", file=sys.stderr)
