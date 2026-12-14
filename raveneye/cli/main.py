@@ -81,17 +81,44 @@ class _Group(_LocalHelp, click.Group):
     pass
 
 
+class _LocalFailure(click.ClickException):
+    def show(self, file=None):
+        click.echo(f"{_t('[ERROR]')} {self.format_message()}", file=file, err=True)
+
+
+class _LocalUsageError(click.UsageError):
+    def show(self, file=None):
+        click.echo(self.ctx.get_usage(), file=file, err=True)
+        click.echo(f"{_t('[ERROR]')} {self.format_message()}", file=file, err=True)
+
+
 class _LogCommand(_LocalHelp, click.Command):
+    def parse_args(self, ctx, args):
+        try:
+            return super().parse_args(ctx, args)
+        except click.UsageError as exc:
+            message = _t("Invalid arguments. See --help.")
+            if isinstance(exc, click.MissingParameter):
+                names = {"path": _t("PATH"), "category": _t("CATEGORY"), "output": "--output"}
+                name = names.get(getattr(exc.param, "name", None))
+                if name:
+                    message = _t("Missing argument: {name}.").format(name=name)
+            elif isinstance(exc, click.BadOptionUsage) and exc.option_name in {"--output", "--confirm"}:
+                message = _t("Provide a value for {option}.").format(option=exc.option_name)
+            elif isinstance(exc, click.BadParameter) and getattr(exc.param, "name", None) == "path":
+                message = _t("The log file is missing or unreadable.")
+            raise _LocalUsageError(message, ctx) from None
+
     def invoke(self, ctx):
         try:
             return super().invoke(ctx)
         except FileExistsError:
-            raise click.ClickException(_t("The output file already exists. Choose another name.")) from None
+            raise _LocalFailure(_t("The output file already exists. Choose another name.")) from None
         except LocalDisplayError as exc:
-            raise click.ClickException(str(exc)) from None
+            raise _LocalFailure(str(exc)) from None
         except (OSError, ValueError, RuntimeError) as exc:
             message = _t("Could not read or write the file ({error}).")
-            raise click.ClickException(message.format(error=type(exc).__name__)) from None
+            raise _LocalFailure(message.format(error=type(exc).__name__)) from None
 
 
 @click.group(cls=_Group, context_settings={"help_option_names": ["-h", "--help"]})

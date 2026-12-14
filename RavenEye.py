@@ -78,15 +78,49 @@ class _LocalFormatter(argparse.RawDescriptionHelpFormatter):
     """Keep diagnostic help translated even without third-party dependencies."""
 
     def add_usage(self, usage, actions, groups, prefix=None):
-        super().add_usage(usage, actions, groups, prefix or _t("Usage") + ": ")
+        super().add_usage(usage, actions, groups, _t("Usage") + ": " if prefix is None else prefix)
 
     def start_section(self, heading):
         titles = {"options": _t("Options"), "positional arguments": _t("Positional arguments")}
         super().start_section(titles.get(heading, heading))
 
 
+class _CommandParser(argparse.ArgumentParser):
+    """Keep local usage errors in the selected language without echoing input."""
+
+    def __init__(self, *args, local_command=False, **kwargs):
+        self.local_command = local_command
+        if local_command:
+            kwargs["exit_on_error"] = False
+        super().__init__(*args, **kwargs)
+
+    def parse_known_args(self, args=None, namespace=None):
+        if not self.local_command:
+            return super().parse_known_args(args, namespace)
+        reason = _t("Invalid arguments. See --help.")
+        try:
+            values, extras = super().parse_known_args(args, namespace)
+        except argparse.ArgumentError as exc:
+            # argument_name is the declared flag, never the supplied value.
+            option = (exc.argument_name or "").split("/")[-1]
+            flags = {"--format", "--output", "--category", "--watch", "--delete", "--export"}
+            if option in flags and "expected one argument" in exc.message:
+                reason = _t("Provide a value for {option}.").format(option=option)
+            elif option == "--format":
+                reason = " ".join((_t("Invalid format."), _t("Available formats:"), ", ".join(_REPORT_FORMATS)))
+        else:
+            if not extras:
+                return values, extras
+        self.print_usage(sys.stderr)
+        self.exit(2, f"{_t('[ERROR]')} {reason}\n")
+
+
+_REPORT_FORMATS = ("txt", "json", "html", "csv", "markdown", "pdf")
+_FORMAT_LABELS = ", ".join("Markdown" if fmt == "markdown" else fmt.upper() for fmt in _REPORT_FORMATS)
+
+
 def _local_parser(sub, name: str, description: str) -> argparse.ArgumentParser:
-    command = sub.add_parser(name, help=description, description=description, add_help=False,
+    command = sub.add_parser(name, help=description, description=description, add_help=False, local_command=True,
                              formatter_class=_LocalFormatter)
     command.add_argument("-h", "--help", action="help", help=_t("Show this message and exit."))
     return command
@@ -102,7 +136,8 @@ def _build_argparser() -> argparse.ArgumentParser:
     parser.add_argument("-h", "--help", action="help", help=_t("Show this message and exit."))
     parser.add_argument("--version", action="version", help=_t("Display the installed version."),
                         version=f"RavenEye {TOOL_VERSION} — {_t('I see you')}")
-    sub = parser.add_subparsers(dest="command", metavar=_t("COMMAND"))
+    sub = parser.add_subparsers(dest="command", metavar=_t("COMMAND"), prog=parser.prog,
+                                parser_class=_CommandParser)
 
     # Crawler
     p = sub.add_parser("crawler", aliases=["crawl"], help=_t("WEB CRAWLER MAPPING"))
@@ -134,7 +169,7 @@ def _build_argparser() -> argparse.ArgumentParser:
     p = _local_parser(sub, "report", _t("Local reports"))
     p.add_argument("source", nargs="?", metavar="JSON", help=_t("Existing JSON report"))
     p.add_argument("--version", action="store_true", help=_t("List formats"))
-    p.add_argument("-f", "--format", choices=["txt", "json", "html", "csv", "markdown", "pdf"], default="pdf", help=_t("Report format"))
+    p.add_argument("-f", "--format", choices=_REPORT_FORMATS, default="pdf", help=_t("Report format"))
     p.add_argument("-o", "--output", default="report", metavar=_t("FILE"), help=_t("Output file"))
 
     p = _local_parser(sub, "database", _t("Check the local database"))
@@ -210,7 +245,7 @@ if __name__ == "__main__":
         print(json.dumps(result, ensure_ascii=False, indent=2) if _args.json else render_doctor(result, _LANGUAGE))
         raise SystemExit(0 if result.get("ok") else 1)
     if _args.command == "report" and _args.version:
-        print(_t("Available formats:"), "TXT, JSON, HTML, CSV, Markdown, PDF")
+        print(_t("Available formats:"), _FORMAT_LABELS)
         raise SystemExit(0)
 
 
@@ -263,7 +298,7 @@ def _run_command(args) -> bool:
         return True
     if command == "report":
         if not args.source:
-            print(_t("Available formats:"), "TXT, JSON, HTML, CSV, Markdown, PDF")
+            print(_t("Available formats:"), _FORMAT_LABELS)
             return True
         from raveneye_pkg.reports import convert_report
         dest = convert_report(args.source, args.output, args.format)
@@ -384,7 +419,7 @@ def main(args=None) -> None:
         args = _build_argparser().parse_args()
 
     if args.command == "report" and args.version:
-        print(_t("Available formats:"), "TXT, JSON, HTML, CSV, Markdown, PDF")
+        print(_t("Available formats:"), _FORMAT_LABELS)
         return
 
     if args.command == "database":
