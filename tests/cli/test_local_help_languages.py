@@ -32,7 +32,7 @@ def test_local_help_uses_saved_language(tmp_path, monkeypatch, code, usage, opti
     for command in ("doctor", "report", "database", "logs"):
         run = subprocess.run([sys.executable, "-S", str(launcher), command, "-h"],
                              text=True, capture_output=True, timeout=10, check=True)
-        assert run.stdout.startswith(usage)
+        assert run.stdout.startswith(f"{usage}: raven {command} ")
         assert options + ":" in run.stdout
         if code != "en":
             assert "show this help" not in run.stdout and "positional arguments:" not in run.stdout

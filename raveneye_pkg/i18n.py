@@ -6,6 +6,10 @@ LANGUAGE_NAMES = {"en": "English", "pt": "Português", "es": "Español", "ru": "
 
 # English source keys; translations in Portuguese, Spanish and Russian order.
 CATALOG = {
+    "Invalid arguments. See --help.": ("Argumentos inválidos. Consulte --help.", "Argumentos no válidos. Consulta --help.", "Неверные аргументы. См. --help."),
+    "Provide a value for {option}.": ("Informe um valor para {option}.", "Indica un valor para {option}.", "Укажите значение для {option}."),
+    "Missing argument: {name}.": ("Falta o argumento {name}.", "Falta el argumento {name}.", "Отсутствует аргумент {name}."),
+    "The log file is missing or unreadable.": ("O arquivo de log não existe ou não pode ser lido.", "El archivo de registro no existe o no se puede leer.", "Файл журнала отсутствует или недоступен для чтения."),
     "This Python installation lacks SQLite support.": ("Este Python não inclui suporte a SQLite.", "Esta instalación de Python no incluye soporte para SQLite.", "В этой установке Python нет поддержки SQLite."),
     "Database not found. No file was created.": ("Banco de dados não encontrado. Nenhum arquivo foi criado.", "No se encontró la base de datos. No se creó ningún archivo.", "База данных не найдена. Файл не создан."),
     "Cannot determine the database path. Check the settings file.": ("Não foi possível determinar o caminho do banco. Confira o arquivo de configuração.", "No se pudo determinar la ruta de la base de datos. Revisa el archivo de configuración.", "Не удалось определить путь к базе данных. Проверьте файл настроек."),
