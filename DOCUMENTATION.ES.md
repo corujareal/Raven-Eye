@@ -17,6 +17,8 @@ Utiliza Python de la versión 3.11 a la 3.14. Desde el directorio del proyecto, 
 
 El campo `filesystem.database_path_ready` de `raven doctor --json` indica si la ruta configurada parece utilizable. El diagnóstico no crea directorios. Para comprobar una base de datos existente, usa `raven database --integrity`. La comprobación abre SQLite en modo de solo lectura y devuelve `integrity=OK` si se completa correctamente. Si el archivo falta, está vacío o no se puede leer, devuelve `integrity=FAILED` sin crear ni reinicializar la base de datos. La comprobación de la base de datos solo requiere la biblioteca estándar de Python con soporte para SQLite.
 
+El menú principal y `doctor` muestran el UID efectivo cuando el sistema lo proporciona. En el JSON, `environment.effective_uid` identifica la cuenta que ejecuta el proceso. El campo `filesystem.settings_readable` indica si se pudo cargar la configuración o usar los valores predeterminados al faltar el archivo. Si el valor es verdadero, `filesystem.log_path_ready` estima si se puede escribir y rotar el registro. El valor `null` indica que el registro está desactivado. Estas comprobaciones no modifican los permisos. Los errores del lanzador y los avisos finales sobre el comando global usan `RAVENEYE_LANG` (pt, en, es, ru).
+
 ## Idioma y preferencias
 
 Abre **2 → 33**. Elige **1** para inglés, **2** para portugués, **3** para español o **4** para ruso. **00** cancela la selección. Pulsa **32** para guardar. Al salir, el programa también intenta guardar e indica el resultado. El cambio se aplica de inmediato a los menús traducidos. Los comandos y las claves de los archivos estructurados se conservan.

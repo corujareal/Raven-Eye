@@ -2,10 +2,19 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import stat
 
 from .constants import CONFIG_FILE, DEFAULT_CONFIG
+
+
+def effective_uid() -> int | None:
+    """For display only. Launcher names and environment variables are not identities."""
+    try:
+        return os.geteuid()
+    except (AttributeError, OSError, NotImplementedError):
+        return None
 
 
 def read_settings(path: Path = Path(CONFIG_FILE)) -> dict:

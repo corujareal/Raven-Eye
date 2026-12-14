@@ -27,6 +27,7 @@ from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
 from raveneye_pkg.i18n import LocalDisplayError, LANGUAGE_NAMES, choose_language, normalize_language, translate
 from raveneye_pkg.database import initialize as initialize_database
+from raveneye_pkg.local_settings import effective_uid
 from raveneye_pkg.state import vprint, set_verbose, _setup_logger, _sleep
 from raveneye_pkg.constants import (
     CONFIG_FILE, EXTRA_PASSWORDS, TOOL_VERSION, USER_AGENTS,
@@ -1056,7 +1057,9 @@ def menu_config() -> None:
             try:
                 path = initialize_database(dict(state.config, database_path=candidate))
             except Exception as e:
-                print(Fore.RED + _t("[ERROR]") + " " + _t("Database unavailable ({error}).").format(error=type(e).__name__) + Style.RESET_ALL)
+                message = (_t("Permission denied when opening the local database.") if isinstance(e, PermissionError)
+                           else _t("Database unavailable ({error}).").format(error=type(e).__name__))
+                print(Fore.RED + _t("[ERROR]") + " " + message + Style.RESET_ALL)
                 print(_t("Previous database setting retained."))
             else:
                 state.config["database_path"] = candidate
@@ -1191,14 +1194,13 @@ def _make_output_dir(target: str) -> Path:
         try:
             out_dir.mkdir(parents=True, exist_ok=True)
             if i > 0:
-                print(Fore.YELLOW + f"[!] Sem permissão em 'reports/' — salvando em: {out_dir}" + Style.RESET_ALL)
+                print(Fore.YELLOW + _t("Using an alternate report folder: {folder}").format(folder=out_dir) + Style.RESET_ALL)
             return out_dir
-        except (PermissionError, OSError) as e:
-            print(Fore.RED + f"[!] Não foi possível criar '{out_dir}': {e}" + Style.RESET_ALL)
-            continue
-    print(Fore.RED + "[!] Nenhuma pasta de saída pode ser criada. Salvando no diretório atual." + Style.RESET_ALL)
-    print(Fore.WHITE + "    Dica: se 'reports/' pertence ao administrador do sistema (de uma varredura anterior com sudo), "
-                        "rode: sudo chown -R $USER:$USER reports/" + Style.RESET_ALL)
+        except PermissionError:
+            print(Fore.RED + _t("Permission denied when creating the report folder.") + Style.RESET_ALL)
+        except OSError as e:
+            print(Fore.RED + _t("Could not create the report folder ({error}).").format(error=type(e).__name__) + Style.RESET_ALL)
+    print(Fore.RED + _t("No report folder could be created. Using the current directory.") + Style.RESET_ALL)
     return Path(".")
 
 
@@ -1343,9 +1345,7 @@ def menu_ofensivo() -> None:
         # Do this before an authorization prompt: a normal user should never
         # be asked to confirm a mode the process cannot run.
         if root_mode and os.geteuid() != 0:
-            print(Fore.RED + "[!] Este perfil inclui recursos locais que exigem privilégios administrativos (root)." + Style.RESET_ALL)
-            print(Fore.YELLOW + "    Para o modo web sem privilégios administrativos, escolha 2 (Crawler + Shodan + verificações HTTP)." + Style.RESET_ALL)
-            print(Fore.YELLOW + "    O comando 'raven' é instalado no seu usuário; execute-o sem sudo." + Style.RESET_ALL)
+            print(Fore.RED + _t("Unavailable. This process has no administrative privileges.") + Style.RESET_ALL)
             continue
 
         target = _get_target()
@@ -1355,7 +1355,7 @@ def menu_ofensivo() -> None:
 
         root_mode = choice == "3"
         if root_mode and os.geteuid() != 0:
-            print(Fore.RED + "[!] Esta opção requer privilégios administrativos (sudo)." + Style.RESET_ALL)
+            print(Fore.RED + _t("Unavailable. This process has no administrative privileges.") + Style.RESET_ALL)
             continue
 
         mp, md = _get_crawl_params()
@@ -1806,6 +1806,8 @@ def menu_principal() -> None:
             print(Fore.WHITE + "  " + _t("Embedded wordlist: {count} passwords").format(count=len(EXTRA_PASSWORDS)) + Style.RESET_ALL)
             print()
             first_run = False
+        uid = effective_uid()
+        print("  " + _t("Effective UID: {uid}").format(uid=uid if uid is not None else _t("Unknown")))
         print(Fore.CYAN + "  1. " + _t("START") + Style.RESET_ALL)
         print(Fore.CYAN + "  2. " + _t("SETTINGS") + Style.RESET_ALL)
         print(Fore.CYAN + "  3. " + _t("CREDITS") + Style.RESET_ALL)
@@ -2008,7 +2010,7 @@ def _menu_nmap_standalone() -> None:
 
         root_mode = (choice == "2")
         if root_mode and os.geteuid() != 0:
-            print(Fore.RED + "[!] A varredura agressiva requer privilégios administrativos (sudo)." + Style.RESET_ALL)
+            print(Fore.RED + _t("Unavailable. This process has no administrative privileges.") + Style.RESET_ALL)
             continue
 
         raw_target = input("IP ou domínio alvo: ").strip()

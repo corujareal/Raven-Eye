@@ -2,25 +2,44 @@
 set -eu
 
 RAVENEYE_LAUNCHER=1
+
+# These messages must also work when Python or the application is unavailable.
+launcher_error() {
+  case "${RAVENEYE_LANG:-pt}" in
+    en) printf '%s\n' "$2" >&2 ;;
+    es) printf '%s\n' "$3" >&2 ;;
+    ru) printf '%s\n' "$4" >&2 ;;
+    *)  printf '%s\n' "$1" >&2 ;;
+  esac
+  exit 1
+}
+
 case "$0" in
   */*) launcher_path=$0 ;;
   *) launcher_path=$(command -v "$0" 2>/dev/null || printf '%s' "$0") ;;
 esac
 home_file="${launcher_path}.home"
-if [ ! -f "$home_file" ] || [ -L "$home_file" ]; then
-  echo "Arquivo de instalação do RavenEye ausente ou inválido: ${home_file}" >&2
-  exit 1
+if [ ! -f "$home_file" ] || [ -L "$home_file" ] || [ ! -r "$home_file" ]; then
+  launcher_error 'Não foi possível ler o arquivo raven.home.' \
+    'Could not read the raven.home file.' \
+    'No se pudo leer el archivo raven.home.' \
+    'Не удалось прочитать файл raven.home.'
 fi
 IFS= read -r RAVENEYE_HOME < "$home_file" || RAVENEYE_HOME=
 case "$RAVENEYE_HOME" in
   /*) ;;
-  *) echo "Caminho da instalação RavenEye inválido; execute novamente o instalador." >&2; exit 1 ;;
+  *) launcher_error 'Caminho de instalação inválido em raven.home.' \
+       'Invalid installation path in raven.home.' \
+       'Ruta de instalación no válida en raven.home.' \
+       'Неверный путь установки в raven.home.' ;;
 esac
 PLAYWRIGHT_BROWSERS_PATH="$RAVENEYE_HOME/.playwright-browsers"
 export PLAYWRIGHT_BROWSERS_PATH
 if [ ! -f "$RAVENEYE_HOME/RavenEye.py" ] || [ ! -f "$RAVENEYE_HOME/.raveneye-install" ]; then
-  echo "Instalação RavenEye incompleta em $RAVENEYE_HOME; execute novamente o instalador." >&2
-  exit 1
+  launcher_error 'Instalação do RavenEye incompleta ou inacessível.' \
+    'RavenEye installation incomplete or inaccessible.' \
+    'La instalación de RavenEye está incompleta o es inaccesible.' \
+    'Установка RavenEye не завершена или недоступна.'
 fi
 
 PYTHON=${PYTHON:-python3}

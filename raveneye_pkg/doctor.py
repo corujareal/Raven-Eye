@@ -9,7 +9,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from .local_settings import diagnostic_database_path
+from .constants import DEFAULT_CONFIG
+from .local_settings import diagnostic_database_path, effective_uid, read_settings
 from raveneye.core.browser import chromium_runtime_smoke, system_chromium_executable
 
 
@@ -117,6 +118,34 @@ def _browser_inventory() -> dict[str, bool]:
     return inventory
 
 
+def _access(path: Path, mode: int) -> bool:
+    """Estimate file access for this process. Never use this to authorize actions."""
+    if os.access in os.supports_effective_ids:
+        return os.access(path, mode, effective_ids=True)
+    return os.access(path, mode)
+
+
+def _log_status(config: dict) -> bool | None:
+    """Rotation needs directory access as well as write access to the log."""
+    raw = config.get("log_file", DEFAULT_CONFIG["log_file"])
+    if raw == "":
+        return None
+    if not isinstance(raw, str) or "\0" in raw:
+        return False
+    try:
+        # RotatingFileHandler uses the path as supplied, without shell expansion.
+        path = Path(raw)
+        if not path.parent.is_dir() or not _access(path.parent, os.W_OK | os.X_OK):
+            return False
+        try:
+            path.stat()
+        except FileNotFoundError:
+            return not path.is_symlink()
+        return path.is_file() and _access(path, os.W_OK)
+    except (OSError, ValueError):
+        return False
+
+
 def _database_status(config: dict | None) -> tuple[bool, bool]:
     """Estimate directory and file access without creating either of them."""
     try:
@@ -130,9 +159,9 @@ def _database_status(config: dict | None) -> tuple[bool, bool]:
                 if parent.is_symlink() or parent == parent.parent:
                     return False, False
                 parent = parent.parent
-        writable = parent.is_dir() and os.access(parent, os.W_OK | os.X_OK)
+        writable = parent.is_dir() and _access(parent, os.W_OK | os.X_OK)
         if path.exists():
-            ready = path.is_file() and os.access(path, os.R_OK | os.W_OK)
+            ready = path.is_file() and _access(path, os.R_OK | os.W_OK)
         else:
             ready = not path.is_symlink()
         return writable, writable and ready
@@ -141,8 +170,15 @@ def _database_status(config: dict | None) -> tuple[bool, bool]:
 
 
 def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
-    cfg = config or {}
-    parent_writable, database_ready = _database_status(config)
+    try:
+        cfg = read_settings() if config is None else config
+    except (OSError, ValueError, RecursionError):
+        cfg = {}
+        settings_ok = False
+    else:
+        settings_ok = config is None or not config.get("_config_unreadable")
+    parent_writable, database_ready = _database_status(cfg) if settings_ok else (False, False)
+    log_ready = _log_status(cfg) if settings_ok else False
     dependencies = {name: _available(name) for name in REQUIRED_DEPENDENCIES}
     if sys.platform == "linux":
         dependencies["uvloop"] = _available("uvloop")
@@ -158,6 +194,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
             "supported": (3, 11) <= sys.version_info[:2] < (3, 15),
         },
         "environment": {
+            "effective_uid": effective_uid(),
             "termux": bool(os.environ.get("TERMUX_VERSION") or "com.termux" in os.environ.get("PREFIX", "")),
             "venv": bool(os.environ.get("VIRTUAL_ENV")),
             "executable": sys.executable,
@@ -174,7 +211,9 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         },
         "system_chromium": system_chromium_executable(),
         "filesystem": {
-            "cwd_writable": os.access(Path.cwd(), os.W_OK),
+            "cwd_writable": _access(Path.cwd(), os.W_OK | os.X_OK),
+            "settings_readable": settings_ok,
+            "log_path_ready": log_ready,
             "database_parent_writable": parent_writable,
             "database_path_ready": database_ready,
             "browser_locations": [str(path) for path in _browser_locations()],
@@ -187,6 +226,8 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         and all(browsers.get(engine, False) for engine in REQUIRED_PLAYWRIGHT_BROWSERS)
         and (headless_available or not headless_configured)
         and checks["filesystem"]["cwd_writable"]
+        and settings_ok
+        and log_ready is not False
         and database_ready
     )
     return checks
@@ -207,6 +248,9 @@ def render_doctor(result: dict[str, Any], language: str = "pt") -> str:
         t("Environment: {platform} | {mode}", platform="Termux" if env["termux"] else "Unix",
           mode="venv" if env["venv"] else t("system")),
     ]
+    if "effective_uid" in env:
+        uid = env["effective_uid"]
+        lines.append(t("Effective UID: {uid}", uid=uid if uid is not None else t("Unknown")))
     missing = [name for name, present in result["runtime_dependencies"].items() if not present]
     lines.append(t("Missing dependencies: {names}", names=", ".join(missing)) if missing else t("Runtime dependencies: OK"))
     lines.append("Playwright: " + ", ".join(
@@ -225,8 +269,15 @@ def render_doctor(result: dict[str, Any], language: str = "pt") -> str:
         lines.append(t("Chromium headless: optional and unavailable; static crawler remains available"))
     fs = result["filesystem"]
     lines.append(t("Current directory writable: {status}", status="OK" if fs["cwd_writable"] else t("NO")))
-    lines.append(t("Database parent writable: {status}", status="OK" if fs["database_parent_writable"] else t("NO")))
-    if "database_path_ready" in fs:
-        lines.append(t("Database path ready: {status}", status="OK" if fs["database_path_ready"] else t("NO")))
+    if fs.get("settings_readable") is False:
+        lines.append(t("Cannot read settings. File paths could not be verified."))
+    else:
+        if "log_path_ready" in fs:
+            ready = fs["log_path_ready"]
+            status = t("off") if ready is None else ("OK" if ready else t("NO"))
+            lines.append(t("Log path ready: {status}", status=status))
+        lines.append(t("Database parent writable: {status}", status="OK" if fs["database_parent_writable"] else t("NO")))
+        if "database_path_ready" in fs:
+            lines.append(t("Database path ready: {status}", status="OK" if fs["database_path_ready"] else t("NO")))
     lines.append(t("Browser cache: {paths}", paths=", ".join(fs["browser_locations"])))
     return "\n".join(lines)

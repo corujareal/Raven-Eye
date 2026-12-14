@@ -6,6 +6,20 @@ LANGUAGE_NAMES = {"en": "English", "pt": "Português", "es": "Español", "ru": "
 
 # English source keys; translations in Portuguese, Spanish and Russian order.
 CATALOG = {
+    "Effective UID: {uid}": ("UID efetivo: {uid}", "UID efectivo: {uid}", "Эффективный UID: {uid}"),
+    "Log path ready: {status}": ("Caminho do log pronto: {status}", "Ruta del registro disponible: {status}", "Путь к журналу доступен: {status}"),
+    "Cannot read settings. File paths could not be verified.": ("Não foi possível ler as configurações nem verificar os caminhos dos arquivos.", "No se pudo leer la configuración ni comprobar las rutas de los archivos.", "Не удалось прочитать настройки и проверить пути к файлам."),
+    "Permission denied when opening the log file.": ("Permissão negada ao abrir o arquivo de log.", "Permiso denegado al abrir el archivo de registro.", "Доступ запрещён при открытии файла журнала."),
+    "Could not open the log file ({error}).": ("Não foi possível abrir o arquivo de log ({error}).", "No se pudo abrir el archivo de registro ({error}).", "Не удалось открыть файл журнала ({error})."),
+    "Local database initialized.": ("Banco local inicializado.", "Base de datos local inicializada.", "Локальная база данных инициализирована."),
+    "Local database unavailable ({error}).": ("Banco local indisponível ({error}).", "Base de datos local no disponible ({error}).", "Локальная база данных недоступна ({error})."),
+    "Permission denied when opening the local database.": ("Permissão negada ao abrir o banco local.", "Permiso denegado al abrir la base de datos local.", "Доступ запрещён при открытии локальной базы данных."),
+    "Permission denied when saving settings.": ("Permissão negada ao salvar as configurações.", "Permiso denegado al guardar la configuración.", "Доступ запрещён при сохранении настроек."),
+    "Using an alternate report folder: {folder}": ("Usando outra pasta para os relatórios: {folder}", "Se usará otra carpeta para los informes: {folder}", "Для отчётов используется другая папка: {folder}"),
+    "Permission denied when creating the report folder.": ("Permissão negada ao criar a pasta de relatórios.", "Permiso denegado al crear la carpeta de informes.", "Доступ запрещён при создании папки отчётов."),
+    "Could not create the report folder ({error}).": ("Não foi possível criar a pasta de relatórios ({error}).", "No se pudo crear la carpeta de informes ({error}).", "Не удалось создать папку отчётов ({error})."),
+    "No report folder could be created. Using the current directory.": ("Não foi possível criar uma pasta de relatórios. Será usado o diretório atual.", "No se pudo crear una carpeta de informes. Se usará el directorio actual.", "Не удалось создать папку отчётов. Будет использован текущий каталог."),
+    "RavenEye v{version} started (PID {pid}).": ("RavenEye v{version} iniciado (PID {pid}).", "RavenEye v{version} iniciado (PID {pid}).", "RavenEye v{version} запущен (PID {pid})."),
     "Invalid arguments. See --help.": ("Argumentos inválidos. Consulte --help.", "Argumentos no válidos. Consulta --help.", "Неверные аргументы. См. --help."),
     "Provide a value for {option}.": ("Informe um valor para {option}.", "Indica un valor para {option}.", "Укажите значение для {option}."),
     "Missing argument: {name}.": ("Falta o argumento {name}.", "Falta el argumento {name}.", "Отсутствует аргумент {name}."),
