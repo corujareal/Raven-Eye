@@ -25,6 +25,8 @@ CATALOG = {
     "The PDF signature is missing.": ("O cabeçalho do PDF está ausente.", "Falta la cabecera del PDF.", "Отсутствует заголовок PDF."),
     "The PDF was saved to {path}, but the extra copy could not be updated.": ("O PDF foi salvo em {path}, mas não foi possível atualizar a cópia adicional.", "El PDF se guardó en {path}, pero no se pudo actualizar la copia adicional.", "PDF сохранён в {path}, но обновить дополнительную копию не удалось."),
     "The JSON file is incomplete or invalid.": ("O arquivo JSON está incompleto ou inválido.", "El archivo JSON está incompleto o no es válido.", "Файл JSON неполный или содержит ошибки."),
+    "[Invalid JSONL record hidden]": ("[Registro JSONL inválido ocultado]", "[Registro JSONL no válido oculto]", "[Некорректная запись JSONL скрыта]"),
+    "Invalid JSONL record at line {line}. Export cancelled.": ("Registro JSONL inválido na linha {line}. Exportação cancelada.", "Registro JSONL no válido en la línea {line}. Exportación cancelada.", "Некорректная запись JSONL, строка {line}. Экспорт отменён."),
     "The output file already exists. Choose another name.": ("O arquivo de saída já existe. Escolha outro nome.", "El archivo de destino ya existe. Elige otro nombre.", "Выходной файл уже существует. Выберите другое имя."),
     "PDF export requires ReportLab and Pillow.": ("A exportação em PDF exige ReportLab e Pillow.", "La exportación a PDF requiere ReportLab y Pillow.", "Для экспорта в PDF нужны ReportLab и Pillow."),
     "Untitled": ("Sem título", "Sin título", "Без названия"),
