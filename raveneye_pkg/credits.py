@@ -13,8 +13,6 @@ from __future__ import annotations
 import hashlib
 import sys
 
-from raveneye_pkg.terminal import Fore, Style
-
 # ==================================================================
 # LOGO TANDAISEC
 # ==================================================================
@@ -60,12 +58,18 @@ def verify_integrity() -> None:
     if _current_hash() != _EXPECTED_HASH:
         from raveneye_pkg.i18n import saved_language, translate
         warning = translate(saved_language(), "The credits have changed. Restore the original raveneye_pkg/credits.py to continue.")
-        print(Fore.RED + warning + Style.RESET_ALL)
+        try:
+            from raveneye_pkg.terminal import Fore, Style
+        except ImportError:
+            print(warning, file=sys.stderr)
+        else:
+            print(Fore.RED + warning + Style.RESET_ALL)
         sys.exit(1)
 
 
 def ascii_tandaisec_logo() -> None:
     """Exibe o selo/logo oficial da TandaiSec."""
+    from raveneye_pkg.terminal import Fore, Style
     print(Fore.WHITE + TANDAISEC_LOGO + Style.RESET_ALL)
     print(Fore.WHITE + "       TΛNDΛI SΞC" + Style.RESET_ALL)
     print()
@@ -74,5 +78,6 @@ def ascii_tandaisec_logo() -> None:
 def show_credits() -> None:
     """Verifica integridade e exibe o logo + créditos completos."""
     verify_integrity()
+    from raveneye_pkg.terminal import Fore, Style
     ascii_tandaisec_logo()
     print(Fore.WHITE + f"  {_CREDITS_TEXT}" + Style.RESET_ALL)

@@ -147,3 +147,51 @@ def test_doctor_path_status_is_localized(tmp_path, language, text):
     assert text + ": OK" in result.stdout
     assert "PRIVATE-VALUE" not in result.stdout + result.stderr
     assert not (tmp_path / "missing").exists()
+
+
+def isolated_check(folder, *, without_sqlite=False):
+    """Run outside the project with third-party Python packages unavailable."""
+    import os
+    env = os.environ.copy()
+    env.pop("VIRTUAL_ENV", None)
+    env.pop("PYTHONPATH", None)
+    script = (
+        "import runpy, sys\n"
+        "sys.argv = [sys.argv[1], 'database', '--integrity']\n"
+        "runpy.run_path(sys.argv[0], run_name='__main__')\n"
+    )
+    if without_sqlite:
+        script = "import sys\nsys.modules['sqlite3'] = None\n" + script
+    return subprocess.run([sys.executable, "-I", "-S", "-c", script, str(LAUNCHER)],
+                          cwd=folder, env=env, text=True, capture_output=True, timeout=15)
+
+
+def test_integrity_uses_only_standard_library(tmp_path):
+    config(tmp_path, "prueba.db", "es")
+    path = tmp_path / "prueba.db"
+    db = sqlite3.connect(path)
+    try:
+        db.execute("CREATE TABLE example (name TEXT)")
+    finally:
+        db.close()
+    before = path.read_bytes()
+    result = isolated_check(tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "integrity=OK"
+    assert not result.stderr and path.read_bytes() == before
+    assert set(tmp_path.iterdir()) == {path, tmp_path / CONFIG_FILE}
+
+
+@pytest.mark.parametrize("language,warning", [
+    ("pt", "Este Python não inclui suporte a SQLite"),
+    ("en", "This Python installation lacks SQLite support"),
+    ("es", "Esta instalación de Python no incluye soporte para SQLite"),
+    ("ru", "В этой установке Python нет поддержки SQLite"),
+])
+def test_sqlite_unavailable_is_localized_without_traceback(tmp_path, language, warning):
+    config(tmp_path, "missing/example.db", language)
+    result = isolated_check(tmp_path, without_sqlite=True)
+    assert result.returncode != 0
+    assert "integrity=FAILED" in result.stderr and warning in result.stderr
+    assert "Traceback" not in result.stderr and "PRIVATE-VALUE" not in result.stderr
+    assert set(tmp_path.iterdir()) == {tmp_path / CONFIG_FILE}

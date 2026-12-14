@@ -15,7 +15,7 @@ O projeto usa Python 3.11 a 3.14. Na raiz da cópia local, confira os destinos e
 | `raven database --integrity` | Confere a integridade do banco local |
 | `raven report --version` | Lista os formatos disponíveis |
 
-O campo `filesystem.database_path_ready` de `raven doctor --json` indica se o caminho configurado parece utilizável. O diagnóstico não cria pastas. Para conferir um banco existente, use `raven database --integrity`. A verificação abre o SQLite em modo de somente leitura e retorna `integrity=OK` em caso de sucesso. Se o arquivo estiver ausente, vazio ou ilegível, o comando retorna `integrity=FAILED` sem criar ou reinicializar o banco.
+O campo `filesystem.database_path_ready` de `raven doctor --json` indica se o caminho configurado parece utilizável. O diagnóstico não cria pastas. Para conferir um banco existente, use `raven database --integrity`. A verificação abre o SQLite em modo de somente leitura e retorna `integrity=OK` em caso de sucesso. Se o arquivo estiver ausente, vazio ou ilegível, o comando retorna `integrity=FAILED` sem criar ou reinicializar o banco. A verificação do banco usa apenas a biblioteca padrão do Python com suporte a SQLite.
 
 ## Idioma e preferências
 

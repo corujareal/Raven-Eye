@@ -49,6 +49,7 @@ for _sp in _venv_site_packages():
 
 
 from raveneye_pkg.constants import TOOL_VERSION
+from raveneye_pkg.credits import verify_integrity
 from raveneye_pkg.i18n import LocalDisplayError, saved_language, translate
 
 _LANGUAGE = saved_language()
@@ -168,43 +169,12 @@ def _build_argparser() -> argparse.ArgumentParser:
     return parser
 
 
-# Parse once before importing optional UI packages. Help, version and local
-# diagnostics stay usable even when the installation is incomplete.
-if __name__ == "__main__":
-    _args = _build_argparser().parse_args()
-    if _args.command == "doctor":
-        import json
-        from raveneye_pkg.doctor import run_doctor, render_doctor
-        result = run_doctor()
-        print(json.dumps(result, ensure_ascii=False, indent=2) if _args.json else render_doctor(result, _LANGUAGE))
-        raise SystemExit(0 if result.get("ok") else 1)
-    if _args.command == "report" and _args.version:
-        print(_t("Available formats:"), "TXT, JSON, HTML, CSV, Markdown, PDF")
-        raise SystemExit(0)
-
-
-from raveneye_pkg import state
-from raveneye_pkg.state import set_verbose, _setup_logger, logger, check_dependencies
-from raveneye_pkg.config_io import load_config, get_api_key
-from raveneye_pkg.database import initialize as initialize_database, integrity_check as database_integrity_check
-from raveneye_pkg.credits import verify_integrity
-
-
-from raveneye_pkg.menus import menu_principal, _run_crawler, _load_scope
-
-
-def _apply_cli_runtime(args) -> None:
-    verbose = getattr(args, "verbose", getattr(args, "legacy_verbose", 0)) or 0
-    if verbose:
-        state.VERBOSE_LEVEL = verbose
-        set_verbose(verbose)
-    if getattr(args, "quiet", False) or getattr(args, "legacy_quiet", False):
-        state.QUIET_MODE = True
-
-
 def _check_local_database() -> None:
     """Keep the success marker stable and never initialize a missing database."""
-    import sqlite3
+    try:
+        import sqlite3
+    except ImportError:
+        raise SystemExit("integrity=FAILED\n" + _t("This Python installation lacks SQLite support.")) from None
     from raveneye_pkg.database import check_existing_database
     from raveneye_pkg.local_settings import diagnostic_database_path
 
@@ -223,6 +193,43 @@ def _check_local_database() -> None:
         except (OSError, ValueError, sqlite3.Error):
             message = _t("Could not verify the SQLite database.")
     raise SystemExit("integrity=FAILED\n" + message)
+
+
+# Parse once before importing optional UI packages. Help, version and local
+# diagnostics stay usable even when the installation is incomplete.
+if __name__ == "__main__":
+    _args = _build_argparser().parse_args()
+    if _args.command == "database":
+        verify_integrity()
+        _check_local_database()
+        raise SystemExit(0)
+    if _args.command == "doctor":
+        import json
+        from raveneye_pkg.doctor import run_doctor, render_doctor
+        result = run_doctor()
+        print(json.dumps(result, ensure_ascii=False, indent=2) if _args.json else render_doctor(result, _LANGUAGE))
+        raise SystemExit(0 if result.get("ok") else 1)
+    if _args.command == "report" and _args.version:
+        print(_t("Available formats:"), "TXT, JSON, HTML, CSV, Markdown, PDF")
+        raise SystemExit(0)
+
+
+from raveneye_pkg import state
+from raveneye_pkg.state import set_verbose, _setup_logger, logger, check_dependencies
+from raveneye_pkg.config_io import load_config, get_api_key
+from raveneye_pkg.database import initialize as initialize_database, integrity_check as database_integrity_check
+
+
+from raveneye_pkg.menus import menu_principal, _run_crawler, _load_scope
+
+
+def _apply_cli_runtime(args) -> None:
+    verbose = getattr(args, "verbose", getattr(args, "legacy_verbose", 0)) or 0
+    if verbose:
+        state.VERBOSE_LEVEL = verbose
+        set_verbose(verbose)
+    if getattr(args, "quiet", False) or getattr(args, "legacy_quiet", False):
+        state.QUIET_MODE = True
 
 
 def _run_command(args) -> bool:
