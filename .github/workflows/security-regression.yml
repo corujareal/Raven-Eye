@@ -58,6 +58,8 @@ jobs:
           tests/core/test_private_storage.py tests/core/test_local_paths.py
           tests/core/test_local_privacy.py tests/core/test_log_redaction.py
           tests/cli/test_jsonl_privacy.py tests/cli/test_local_access.py
+          tests/cli/test_local_argument_errors.py tests/cli/test_local_help_languages.py
+          tests/cli/test_local_ui.py tests/cli/test_local_logs.py tests/cli/test_local_interruption.py
           tests/cli/test_local_database_checks.py tests/cli/test_private_exports.py
           tests/reports/test_private_writers.py tests/reports/test_local_conversion.py
           tests/release/test_release_hygiene.py tests/installer/test_uninstall_locales.py

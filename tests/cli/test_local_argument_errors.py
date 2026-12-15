@@ -72,3 +72,21 @@ def test_click_argument_errors(tmp_path, monkeypatch, lang, usage, error, invali
     assert failure.exit_code == 1 and failure.output.startswith(error)
     assert "PRIVATE" not in failure.output and "FileNotFoundError" in failure.output
     assert list(tmp_path.iterdir()) == [tmp_path / CONFIG_FILE]
+
+
+@pytest.mark.parametrize("lang,usage,error,invalid,missing,generic", LOCALES)
+def test_root_errors_hide_unrecognized_input(tmp_path, monkeypatch, lang, usage, error, invalid, missing, generic):
+    monkeypatch.chdir(tmp_path)
+    settings = tmp_path / CONFIG_FILE
+    settings.write_text(json.dumps({"language": lang}))
+    runner = CliRunner()
+    for arg in ("PRIVATE", "--PRIVATE=untrusted"):
+        cli = run(tmp_path, arg)
+        click = runner.invoke(main, [arg])
+        assert cli.returncode == click.exit_code == 2
+        for output in (cli.stderr, click.output):
+            assert "PRIVATE" not in output and "untrusted" not in output
+            assert output.startswith(usage + ":") and error in output and generic in output
+    help_result = runner.invoke(main, [])
+    assert "--help" in help_result.output and generic not in help_result.output
+    assert list(tmp_path.iterdir()) == [settings]

@@ -10,7 +10,7 @@ import signal
 import threading
 from datetime import datetime, timezone
 from uuid import uuid4
-from raveneye_pkg.i18n import LocalDisplayError, saved_language, translate
+from raveneye_pkg.i18n import LocalDisplayError, current_language, translate
 from raveneye.core import json_safety
 from raveneye.core.logger import redact_data, redact_text
 from raveneye.reports.local import new_export, read_saved_report, redact_event
@@ -58,7 +58,9 @@ def _plain_notes(raw: str) -> bool:
     return True
 
 
-def _safe_log_line(line: str, *, language: str = "pt", jsonl: bool = False) -> str:
+def _safe_log_line(line: str, *, language: str | None = None, jsonl: bool = False) -> str:
+    if language is None:
+        language = current_language(fallback="pt")
     try:
         value = _parse_record(line)
         return _display_record(value, language=language)
@@ -155,7 +157,7 @@ def _read_document(raw: str, language: str | None):
     except ValueError:
         pass
     raise LocalDisplayError(translate(
-        language or saved_language(), "The JSON file is incomplete or invalid."
+        current_language(language), "The JSON file is incomplete or invalid."
     )) from None
 
 
@@ -250,7 +252,7 @@ def _pdf_report_from_events(rows: list[dict], fallback_target: str) -> dict:
     return report
 
 
-def run_watch(path: str, *, language: str = "pt") -> None:
+def run_watch(path: str, *, language: str | None = None) -> None:
     """Let Ctrl+C interrupt only this reader, then restore the caller's handler."""
     main_thread = threading.current_thread() is threading.main_thread()
     if main_thread:
@@ -262,10 +264,11 @@ def run_watch(path: str, *, language: str = "pt") -> None:
             signal.signal(signal.SIGINT, previous)
 
 
-async def watch(path: str, interval: float = .5, *, language: str = "pt"):
+async def watch(path: str, interval: float = .5, *, language: str | None = None):
     """Tail a log safely, including truncation/rotation detection."""
     if interval <= 0:
         raise ValueError("interval must be > 0")
+    language = current_language(language)
     p = pathlib.Path(path)
     pos = 0
     previous = None
@@ -360,7 +363,7 @@ class _ExportInputError(LocalDisplayError, ValueError):
     """Keep ValueError compatibility with callers validating local files."""
 
     def __init__(self, language: str | None, key: str):
-        super().__init__(translate(language or saved_language(), key))
+        super().__init__(translate(current_language(language), key))
 
 
 def _export_destination(src: pathlib.Path, output, requested: str, language: str | None):
@@ -400,7 +403,7 @@ def _write_export(out, requested, rows, source_name, *, report=None, language=No
         try:
             _publish_pdf_for_easy_access(str(out))
         except OSError as exc:
-            message = translate(language or saved_language(),
+            message = translate(current_language(language),
                                 "The PDF was saved to {path}, but the extra copy could not be updated.")
             raise LocalDisplayError(message.format(path=out)) from exc
     return out
@@ -415,7 +418,7 @@ def _export_records(lines, language, *, strict: bool):
             value = _parse_record(line)
         except (ValueError, RecursionError):
             if strict:
-                message = translate(language or saved_language(), "Invalid JSONL record at line {line}. Export cancelled.")
+                message = translate(current_language(language), "Invalid JSONL record at line {line}. Export cancelled.")
                 raise LocalDisplayError(message.format(line=number)) from None
             continue
         yield value

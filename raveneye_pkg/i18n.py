@@ -1,5 +1,7 @@
 """Local UI translations. Fresh profiles use English. Existing preferences take precedence."""
 
+import sys
+
 from .local_settings import read_settings
 
 LANGUAGE_NAMES = {"en": "English", "pt": "Português", "es": "Español", "ru": "Русский"}
@@ -384,6 +386,18 @@ def saved_language() -> str:
     except (OSError, ValueError, RecursionError):
         pass
     return "pt"
+
+
+def current_language(language: str | None = None, *, fallback: str | None = None) -> str:
+    """An explicit override takes precedence over the live session and disk."""
+    if language is not None:
+        return normalize_language(language)
+    # Loading state here would import optional packages and install signal
+    # handlers even for standalone help or diagnostics under python -S.
+    config = getattr(sys.modules.get("raveneye_pkg.state"), "config", None)
+    if config and "language" in config:
+        return normalize_language(config["language"])
+    return normalize_language(fallback) if fallback is not None else saved_language()
 
 
 def normalize_language(value: object) -> str:
