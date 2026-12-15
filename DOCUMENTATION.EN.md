@@ -29,11 +29,15 @@ In **1 → 6**, type `export` to select the source, format and destination. To c
 
 Choose a new filename when exporting logs to CSV, JSONL or PDF. Raven Eye preserves existing files and restricts access to the new file to its owner. PDFs generated from the menu use the current language, even before you save your settings. Copying an existing PDF preserves its contents.
 
-The main headings in TXT, HTML, Markdown and PDF reports use the saved language. CSV columns and JSON keys stay consistent across languages. Russian requires a local font with Cyrillic glyphs, such as DejaVu Sans or Noto Sans, in regular and bold. The renderer works offline.
+TXT, HTML, Markdown and PDF headings use the current session language or the saved preference. CSV columns and JSON keys stay consistent across languages. Russian requires a local font with Cyrillic glyphs, such as DejaVu Sans or Noto Sans, in regular and bold. The renderer works offline.
 
 ## Local data
 
-The working directory determines the location of `raven_eye_config.json`, `data/raveneye.db` and `reports/`. Use a private directory. Saved keys use Base64 encoding without encryption. Prefer [environment variables](docs/api-integrations.md) and review files before sharing.
+The installed app stores `raven_eye_config.json` in `~/.config/raveneye/`, `raveneye.db` and `reports/` in `~/.local/share/raveneye/` and the log in `~/.local/state/raveneye/`. Absolute `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_STATE_HOME` values override the corresponding base directories. Source checkouts use the working directory. Saved keys use Base64 encoding without encryption. Prefer [environment variables](docs/api-integrations.md).
+
+Installed copies use XDG directories. To keep using data from an older working directory, set `RAVENEYE_PORTABLE=1` in that directory. Upgrades leave your files in place.
+
+The SQLite check uses a private temporary copy of the database and WAL. Allow space for both files. The check can fail if the database changes during the copy or needs recovery. Uninstall preserves modified and untracked files. Without an inventory the directory is kept.
 
 Preview removal with `sh installer/uninstall.sh --dry-run`. Remove the user installation with `sh installer/uninstall.sh`.
 

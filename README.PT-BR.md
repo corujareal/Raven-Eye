@@ -27,7 +27,12 @@ O Raven Eye reúne dados de avaliações autorizadas e permite revisar os result
 | Logs | Leitura, filtros, exportação e lixeira local |
 | Relatórios | TXT, JSON, HTML, CSV, Markdown e PDF |
 
-**Idioma** · Abra **2 → 33**, escolha o idioma e use **32** para salvar. O padrão é português. Algumas telas, mensagens do instalador e textos de relatórios continuam em português.
+**Idioma** · Abra **2 → 33**, escolha o idioma e use **32** para salvar. Perfis novos começam em inglês. A seleção vale de imediato, inclusive no PDF. Algumas telas, mensagens do instalador e textos de relatórios continuam em português.
+
+## Arquivos locais
+
+- `raven doctor` · O banco e os logs precisam de caminhos graváveis. Confira o diagnóstico antes de iniciar.
+- `raven report` · Exporte para um nome novo. Um arquivo existente fica intacto.
 
 [Exemplo de relatório](examples/sample_report.txt) · [JSON de exemplo](examples/sample_report.json) · [Notas de atualização](MIGRATION.md#português)
 

@@ -16,7 +16,7 @@ A conversão de arquivos antigos ignora as pontuações das respostas de busca.
 O JSON preserva o horário original em `meta.timestamp` e registra a duração
 em `summary.duration_seconds`. O leitor aceita o formato anterior.
 
-O arquivo `raven_eye_config.json` continua no diretório de trabalho.
+A instalação usa pastas XDG. Se você já tem dados na pasta de trabalho, use `RAVENEYE_PORTABLE=1` nessa pasta para continuar com os caminhos anteriores. A atualização não move arquivos automaticamente.
 Os dados de uma instalação anterior e os relatórios históricos ficam intactos.
 Um banco novo contém apenas a tabela de metadados locais.
 
@@ -39,7 +39,7 @@ Options 8 and 9 were removed from the mapping menu. Option 8 in the main menu st
 
 Converting an older report discards search result scores. The reader accepts the previous format. JSON reports use `meta`, `summary` and `data`. The original timestamp is stored in `meta.timestamp` and the duration in `summary.duration_seconds`. The CSV file is now named `<base>_report.csv`. The columns are `categoria`, `alvo` and `detalhe`. [JSONL events](docs/scan-event-log-v1.md#english) retain their English keys.
 
-Settings remain in `raven_eye_config.json` in the working directory. Existing data and past reports are preserved. A new database contains only the local metadata table. Choose a new filename when exporting a log. Existing files are preserved. PDFs generated from the menu use the current session language.
+Installed copies use XDG directories. To keep using data from an older working directory, set `RAVENEYE_PORTABLE=1` in that directory. Upgrades leave your files in place. Existing data and past reports are preserved. A new database contains only the local metadata table. Choose a new filename when exporting a log. Existing files are preserved. PDFs generated from the menu use the current session language.
 
 The launcher is still `RavenEye.py`. Interface and settings modules live in `raveneye_pkg/`, the log viewer in `raveneye/cli/` and URL redaction in `raveneye/core/urls.py`. Existing modules can still import the function from its previous location.
 
@@ -51,7 +51,7 @@ Se eliminaron las opciones 8 y 9 del menú de mapeo. La opción 8 del menú prin
 
 El lector acepta el formato anterior. La conversión de informes antiguos descarta las puntuaciones de los resultados de búsqueda. Los informes JSON usan `meta`, `summary` y `data`. Se conservan la fecha y hora originales en `meta.timestamp` y la duración en `summary.duration_seconds`. El CSV ahora se llama `<base>_report.csv` y contiene las columnas `categoria`, `alvo` y `detalhe`. Los [eventos JSONL](docs/scan-event-log-v1.md#español) mantienen las claves en inglés.
 
-La configuración permanece en `raven_eye_config.json` en el directorio de trabajo. Se conservan los datos y los informes anteriores. Una base de datos nueva solo contiene la tabla de metadatos locales. Elige un nombre nuevo al exportar registros. Los archivos existentes se conservan. Los PDF generados desde el menú usan el idioma de la sesión.
+La aplicación instalada usa directorios XDG. Para seguir usando datos del directorio de trabajo anterior, define `RAVENEYE_PORTABLE=1` en ese directorio. La actualización conserva los archivos en su ubicación original. Se conservan los datos y los informes anteriores. Una base de datos nueva solo contiene la tabla de metadatos locales. Elige un nombre nuevo al exportar registros. Los archivos existentes se conservan. Los PDF generados desde el menú usan el idioma de la sesión.
 
 El punto de entrada sigue siendo `RavenEye.py`. La interfaz y la configuración están en `raveneye_pkg/`, el lector en `raveneye/cli/` y la función que oculta datos privados de las URL en `raveneye/core/urls.py`. Los módulos existentes pueden seguir importando la función desde su ubicación anterior.
 
@@ -63,6 +63,6 @@ El punto de entrada sigue siendo `RavenEye.py`. La interfaz y la configuración 
 
 Программа читает отчёты предыдущего формата. При преобразовании старых отчётов оценки результатов поиска отбрасываются. Отчёты JSON состоят из разделов `meta`, `summary` и `data`. Исходные дата и время сохраняются в `meta.timestamp`, длительность — в `summary.duration_seconds`. Имя файла CSV изменилось на `<base>_report.csv`. Названия столбцов — `categoria`, `alvo` и `detalhe`. В [событиях JSONL](docs/scan-event-log-v1.md#русский) ключи остаются на английском языке.
 
-Настройки хранятся в файле `raven_eye_config.json` в рабочем каталоге. Данные прежней установки и старые отчёты сохраняются. Новая база содержит только таблицу локальных метаданных. Для экспорта журнала выберите новое имя файла. Существующие файлы сохраняются. Для создания PDF через меню используется язык текущего сеанса.
+Установленная программа использует каталоги XDG. Чтобы продолжить работу с данными в прежнем рабочем каталоге, задайте в нём `RAVENEYE_PORTABLE=1`. При обновлении файлы остаются на месте. Данные прежней установки и старые отчёты сохраняются. Новая база содержит только таблицу локальных метаданных. Для экспорта журнала выберите новое имя файла. Существующие файлы сохраняются. Для создания PDF через меню используется язык текущего сеанса.
 
 Программа по-прежнему запускается через `RavenEye.py`. Файлы интерфейса и настроек находятся в `raveneye_pkg/`, просмотрщик журналов — в `raveneye/cli/`, а функция скрытия конфиденциальных данных в URL — в `raveneye/core/urls.py`. Старый путь импорта этой функции по-прежнему доступен.
