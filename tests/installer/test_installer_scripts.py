@@ -884,3 +884,112 @@ def test_unrecognized_marker_does_not_authorize_replacement(tmp_path, text):
     result = _run("install.sh", env, "--dry-run")
     assert result.returncode == 1 and marker.read_text() == text
     assert not Path(env["SUDO_LOG"]).exists()
+
+
+def _previous_install(env):
+    """Use a working previous command so its successful exit cannot mask an update error."""
+    root = Path(env["RAVENEYE_LIB_DIR"])
+    command = Path(env["RAVENEYE_BIN_DIR"])
+    originals = {
+        root / "_vendor/previous": b"old dependencies",
+        root / ".playwright-browsers/previous": b"old browsers",
+        root / ".raveneye-install": b"RavenEye 6.6.5\n",
+        root / ".raveneye-files.json": b'{"README.md":"old digest"}\n',
+        root / "RavenEye.py": b"old sources",
+        root / "data/db.sqlite": b"private database",
+        root / "reports/note.txt": b"private report",
+        root / "raven_eye_config.json": b'{"language":"ru"}',
+        root / "raveneye.log": b"private log",
+        command / "raven": b"#!/bin/sh\nRAVENEYE_LAUNCHER=1\nexit 0\n",
+        command / "raven.home": (str(root) + "\n").encode(),
+    }
+    for path, data in originals.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    (command / "raven").chmod(0o755)
+    before_modes = {path: path.stat().st_mode for path in originals}
+    return originals, before_modes
+
+
+def _assert_restored(env, previous):
+    originals, before_modes = previous
+    root = Path(env["RAVENEYE_LIB_DIR"])
+    command = Path(env["RAVENEYE_BIN_DIR"])
+    for path, data in originals.items():
+        assert path.is_file() and path.read_bytes() == data, path.name
+        assert path.stat().st_mode == before_modes[path]
+    assert set(root.glob(".raveneye-*")) == {root / ".raveneye-install", root / ".raveneye-files.json"}
+    assert not list(command.glob(".raveneye-*"))
+    assert not Path(env["SUDO_LOG"]).exists()
+
+
+@pytest.mark.parametrize("cut", [
+    "vendor-backup", "vendor-replacement", "browser-backup", "browser-replacement",
+    "marker", "launcher", "inventory",
+])
+def test_interrupt_after_rename_restores_previous_install(tmp_path, cut):
+    """Send TERM immediately after a real rename, before the shell records it."""
+    env = _env(tmp_path)
+    previous = _previous_install(env)
+    mv = tmp_path / "fake-bin/mv"
+    mv.write_text("""#!/bin/sh
+"$REAL_MV" "$@" || exit 1
+[ "$1" != -f ] || shift
+[ ! -e "$SENT" ] || exit 0
+case "$CUT:$2" in
+  vendor-backup:*/.raveneye-vendor-backup.*|vendor-replacement:*/_vendor|\
+  browser-backup:*/.raveneye-browsers-backup.*|browser-replacement:*/.playwright-browsers|\
+  marker:*/.raveneye-install|launcher:*/raven.home|inventory:*/.raveneye-files.json)
+    printf 'interrupted' > "$SENT"
+    kill -TERM "$PPID" ;;
+esac
+""")
+    mv.chmod(0o755)
+    sent = tmp_path / "signal-sent"
+    env.update(REAL_MV=shutil.which("mv"), CUT=cut, SENT=str(sent))
+    result = _run("install.sh", env)
+    assert sent.is_file() and result.returncode == 143, result.stderr
+    _assert_restored(env, previous)
+
+
+@pytest.mark.parametrize("filename", [
+    "_vendor", ".playwright-browsers", ".raveneye-install", "raven.home", "raven", ".raveneye-files.json",
+])
+def test_failed_publish_preserves_all_original_files(tmp_path, filename):
+    env = _env(tmp_path)
+    root = Path(env["RAVENEYE_LIB_DIR"])
+    command = Path(env["RAVENEYE_BIN_DIR"])
+    previous = _previous_install(env)
+    mv = tmp_path / "fake-bin/mv"
+    mv.write_text("""#!/bin/sh
+for last do :; done
+if [ "$last" = "$FAILED_PATH" ] && [ ! -e "$SENT" ]; then
+  printf 'failed' > "$SENT"
+  exit 42
+fi
+exec "$REAL_MV" "$@"
+""")
+    mv.chmod(0o755)
+    sent = tmp_path / "refused-rename"
+    path = (command if filename in ("raven", "raven.home") else root) / filename
+    env.update(REAL_MV=shutil.which("mv"), FAILED_PATH=str(path), SENT=str(sent))
+    result = _run("install.sh", env)
+    assert sent.is_file() and result.returncode != 0, result.stderr
+    _assert_restored(env, previous)
+
+
+def test_interrupted_first_install_leaves_no_metadata_or_command(tmp_path):
+    env = _env(tmp_path)
+    mv = tmp_path / "fake-bin/mv"
+    mv.write_text("""#!/bin/sh
+"$REAL_MV" "$@" || exit 1
+for last do :; done
+case "$last" in */.raveneye-files.json) kill -TERM "$PPID" ;; esac
+""")
+    mv.chmod(0o755)
+    env.update(REAL_MV=shutil.which("mv"))
+    result = _run("install.sh", env)
+    assert result.returncode == 143, result.stderr
+    for key in ("RAVENEYE_LIB_DIR", "RAVENEYE_BIN_DIR"):
+        assert not list(Path(env[key]).iterdir())
+    assert not Path(env["SUDO_LOG"]).exists()

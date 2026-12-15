@@ -23,6 +23,8 @@ Installer help and previews, launcher errors and final system command notices us
 
 Use absolute paths without symbolic links, repeated slashes or a trailing slash. The installer preserves Git checkouts and refuses a `raven.home` file without a matching command. If the check fails, review the destinations before retrying.
 
+If an update fails or receives `TERM` before it finishes, the installer tries to restore the previous files, including the inventory used for removal. If recovery fails, keep the backup named in the message. Sudden power loss or `SIGKILL` prevents automatic recovery.
+
 ## Language and preferences
 
 Open **2 → 33**. Choose **1** for English, **2** for Portuguese, **3** for Spanish or **4** for Russian. **00** cancels. Press **32** to save. A normal exit also attempts to save and reports the result. Help, version output, diagnostics, the log viewer and PDFs use your choice immediately in the same session. A new process uses the saved preference. The `doctor` command checks paths stored on disk even when the session displays results in a different language. Commands and structured file keys remain stable.

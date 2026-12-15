@@ -23,6 +23,8 @@ La ayuda y la vista previa del instalador, los errores del lanzador y los avisos
 
 Usa rutas absolutas sin enlaces simbólicos, barras repetidas ni barra final. El instalador conserva los directorios de trabajo de Git y rechaza un archivo `raven.home` sin el comando correspondiente. Si falla la comprobación, revisa los destinos antes de volver a intentarlo.
 
+Si una actualización falla o recibe `TERM` antes de terminar, el instalador intenta restaurar los archivos anteriores, incluido el inventario de desinstalación. Si falla la restauración, conserva la copia de seguridad indicada en el mensaje. Un apagado brusco o `SIGKILL` impide la recuperación automática.
+
 ## Idioma y preferencias
 
 Abre **2 → 33**. Elige **1** para inglés, **2** para portugués, **3** para español o **4** para ruso. **00** cancela la selección. Pulsa **32** para guardar. Al salir, el programa también intenta guardar e indica el resultado. La ayuda, la versión, los diagnósticos, el visor de registros y los PDF de la misma sesión usan el idioma elegido al instante. Un proceso nuevo usa la preferencia guardada. El comando `doctor` comprueba las rutas guardadas en disco aunque la sesión muestre los resultados en otro idioma. Los comandos y las claves de los archivos estructurados se conservan.

@@ -473,7 +473,7 @@ validate_install_paths() {
       'Каталоги команды и пакета не должны быть вложены друг в друга.' >&2
     return 1
   fi
-  for file in "$LIB_DIR/.raveneye-install" "$BIN_DIR/raven" "$BIN_DIR/raven.home"; do
+  for file in "$LIB_DIR/.raveneye-install" "$LIB_DIR/.raveneye-files.json" "$BIN_DIR/raven" "$BIN_DIR/raven.home"; do
     if [ -L "$file" ] || { [ -e "$file" ] && [ ! -f "$file" ]; }; then
       printf '%s: ' "${file##*/}" >&2
       notice 'Esperava um arquivo regular. Destino preservado.' 'Expected a regular file. Destination preserved.' \
@@ -605,16 +605,14 @@ BROWSER_BACKUP=
 SOURCE_STAGE=
 SOURCE_BACKUP=
 MARKER_TMP=
-MARKER_BACKUP=
 LAUNCHER_TMP=
 HOME_TMP=
 LAUNCHER_BACKUP_DIR=
 SOURCE_ACTIVATED=0
 SOURCE_BACKUP_CREATED=0
-VENDOR_ACTIVATED=0
-BROWSER_ACTIVATED=0
+VENDOR_SWAPPING=0
+BROWSER_SWAPPING=0
 LAUNCHER_ACTIVATED=0
-MARKER_ACTIVATED=0
 INSTALL_COMMITTED=0
 INVENTORY_TMP=
 RESTORE_FAILED=0
@@ -624,18 +622,41 @@ rollback_error() {
     'No se pudo restaurar la instalación. Copia de seguridad guardada en' 'Восстановление не удалось. Резервная копия сохранена в' >&2
   printf '%s\n' "$1" >&2
 }
+# The shell can receive TERM between a successful rename and the next
+# assignment. A consumed staging path records that rename even in that gap.
+restore_directory() {
+  if [ ! -e "$1" ] && [ ! -L "$1" ]; then
+    mv "$2" "$1" || { rollback_error "$3"; return 1; }
+  fi
+  if [ -d "$3" ]; then
+    if [ -e "$2" ] || [ -L "$2" ]; then
+      rollback_error "$3"
+      return 1
+    fi
+    mv "$3" "$2" || rollback_error "$3"
+  fi
+}
+
+restore_metadata() {
+  [ -n "$1" ] && [ ! -e "$1" ] && [ ! -L "$1" ] || return 0
+  if [ -f "$SOURCE_BACKUP/$2" ]; then
+    mv -f "$SOURCE_BACKUP/$2" "$LIB_DIR/$2" || rollback_error "$SOURCE_BACKUP"
+  else
+    rm -f "$LIB_DIR/$2" || rollback_error "$SOURCE_BACKUP"
+  fi
+}
+
 cleanup_temp() {
-  # A failed restore must not skip the remaining restores or discard backups.
+  # Finish any pending restores even if cancellation is repeated.
+  trap '' HUP INT TERM
   set +e
-  [ -z "$INVENTORY_TMP" ] || rm -f "$INVENTORY_TMP"
   [ -z "$ARCHIVE" ] || rm -f "$ARCHIVE"
   [ -z "$REQ" ] || rm -f "$REQ"
-  [ -z "$MARKER_TMP" ] || rm -f "$MARKER_TMP"
   [ -z "$LAUNCHER_TMP" ] || rm -f "$LAUNCHER_TMP"
   [ -z "$HOME_TMP" ] || rm -f "$HOME_TMP"
-  if [ -n "$VENDOR_STAGE" ] && [ -d "$VENDOR_STAGE" ]; then rm -rf "$VENDOR_STAGE"; fi
-  if [ -n "$BROWSER_STAGE" ] && [ -d "$BROWSER_STAGE" ]; then rm -rf "$BROWSER_STAGE"; fi
   if [ "$INSTALL_COMMITTED" != "1" ]; then
+    restore_metadata "$INVENTORY_TMP" .raveneye-files.json
+    restore_metadata "$MARKER_TMP" .raveneye-install
     if [ "$SOURCE_ACTIVATED" = "1" ] && [ -n "$SOURCE_STAGE" ] && [ -d "$SOURCE_STAGE" ]; then
       for staged_path in "$SOURCE_STAGE"/* "$SOURCE_STAGE"/.[!.]* "$SOURCE_STAGE"/..?*; do
         [ -e "$staged_path" ] || [ -L "$staged_path" ] || continue
@@ -646,21 +667,11 @@ cleanup_temp() {
         fi
       done
     fi
-    if [ "$MARKER_ACTIVATED" = "1" ]; then
-      rm -f "$LIB_DIR/.raveneye-install"
-      if [ -e "$MARKER_BACKUP" ]; then mv "$MARKER_BACKUP" "$LIB_DIR/.raveneye-install" || rollback_error "$MARKER_BACKUP"; fi
+    if [ "$BROWSER_SWAPPING" = 1 ]; then
+      restore_directory "$BROWSER_STAGE" "$BROWSER_DIR" "$BROWSER_BACKUP"
     fi
-    if [ "$BROWSER_ACTIVATED" = "1" ]; then
-      rm -rf "$LIB_DIR/.playwright-browsers"
-      if [ -n "$BROWSER_BACKUP" ] && [ -d "$BROWSER_BACKUP" ]; then
-        mv "$BROWSER_BACKUP" "$LIB_DIR/.playwright-browsers" || rollback_error "$BROWSER_BACKUP"
-      fi
-    fi
-    if [ "$VENDOR_ACTIVATED" = "1" ]; then
-      rm -rf "$LIB_DIR/_vendor"
-      if [ -n "$VENDOR_BACKUP" ] && [ -d "$VENDOR_BACKUP" ]; then
-        mv "$VENDOR_BACKUP" "$LIB_DIR/_vendor" || rollback_error "$VENDOR_BACKUP"
-      fi
+    if [ "$VENDOR_SWAPPING" = 1 ]; then
+      restore_directory "$VENDOR_STAGE" "$VENDOR_DIR" "$VENDOR_BACKUP"
     fi
     if [ "$LAUNCHER_ACTIVATED" = "1" ]; then
       rm -f "$BIN_DIR/raven" "$BIN_DIR/raven.home"
@@ -669,13 +680,15 @@ cleanup_temp() {
         if [ -e "$LAUNCHER_BACKUP_DIR/raven.home" ]; then cp -p "$LAUNCHER_BACKUP_DIR/raven.home" "$BIN_DIR/raven.home" || rollback_error "$LAUNCHER_BACKUP_DIR"; fi
       fi
     fi
-  fi
-  if [ -n "$SOURCE_STAGE" ] && [ -d "$SOURCE_STAGE" ]; then rm -rf "$SOURCE_STAGE"; fi
-  if [ "$INSTALL_COMMITTED" = 1 ]; then
+    [ -z "$INVENTORY_TMP" ] || rm -f "$INVENTORY_TMP"
+    [ -z "$MARKER_TMP" ] || rm -f "$MARKER_TMP"
+    if [ -n "$VENDOR_STAGE" ] && [ -d "$VENDOR_STAGE" ]; then rm -rf "$VENDOR_STAGE"; fi
+    if [ -n "$BROWSER_STAGE" ] && [ -d "$BROWSER_STAGE" ]; then rm -rf "$BROWSER_STAGE"; fi
+  else
     [ -z "$VENDOR_BACKUP" ] || rm -rf "$VENDOR_BACKUP"
     [ -z "$BROWSER_BACKUP" ] || rm -rf "$BROWSER_BACKUP"
-    [ -z "$MARKER_BACKUP" ] || rm -f "$MARKER_BACKUP"
   fi
+  if [ -n "$SOURCE_STAGE" ] && [ -d "$SOURCE_STAGE" ]; then rm -rf "$SOURCE_STAGE"; fi
   if [ "$RESTORE_FAILED" = 0 ]; then
     [ "$SOURCE_BACKUP_CREATED" = 0 ] || rm -rf "$SOURCE_BACKUP"
     [ -z "$LAUNCHER_BACKUP_DIR" ] || rm -rf "$LAUNCHER_BACKUP_DIR"
@@ -828,30 +841,26 @@ fi
     fi
   done
 
-  # The following swaps are reversible until the final launcher smoke check.
+  # Retain the staging names until both the files and inventory are committed.
   if [ -n "$BROWSER_STAGE" ]; then
+    BROWSER_SWAPPING=1
     if [ -d "$BROWSER_DIR" ]; then
       mv "$BROWSER_DIR" "$BROWSER_BACKUP" || { echo "Não foi possível preservar os browsers ativos." >&2; exit 1; }
     fi
-    if mv "$BROWSER_STAGE" "$BROWSER_DIR"; then
-      BROWSER_STAGE=
-      BROWSER_ACTIVATED=1
-    else
-      [ ! -d "$BROWSER_BACKUP" ] || mv "$BROWSER_BACKUP" "$BROWSER_DIR" || rollback_error "$BROWSER_BACKUP"
-      echo "Não foi possível ativar os browsers novos; os atuais foram preservados." >&2
+    if ! mv "$BROWSER_STAGE" "$BROWSER_DIR"; then
+      notice 'Falha ao substituir os arquivos do navegador.' 'Could not replace the browser files.' \
+        'No se pudieron reemplazar los archivos del navegador.' 'Не удалось заменить файлы браузера.' >&2
       exit 1
     fi
   fi
 
+  VENDOR_SWAPPING=1
   if [ -e "$VENDOR_DIR" ]; then
     mv "$VENDOR_DIR" "$VENDOR_BACKUP" || { echo "Não foi possível preservar as dependências atuais." >&2; exit 1; }
   fi
-  if mv "$VENDOR_STAGE" "$VENDOR_DIR"; then
-    VENDOR_STAGE=
-    VENDOR_ACTIVATED=1
-  else
-    if [ -d "$VENDOR_BACKUP" ] && [ ! -e "$VENDOR_DIR" ]; then mv "$VENDOR_BACKUP" "$VENDOR_DIR" || rollback_error "$VENDOR_BACKUP"; fi
-    echo "Não foi possível ativar as dependências novas; o conjunto anterior foi restaurado." >&2
+  if ! mv "$VENDOR_STAGE" "$VENDOR_DIR"; then
+    notice 'Falha ao substituir as dependências.' 'Could not replace the dependencies.' \
+      'No se pudieron reemplazar las dependencias.' 'Не удалось заменить зависимости.' >&2
     exit 1
   fi
 
@@ -979,16 +988,17 @@ PYTHON
     echo "Falha ao ativar o código novo; o instalador restaurará a versão anterior." >&2
     exit 1
   }
-  if [ -e "$LIB_DIR/.raveneye-install" ] || [ -L "$LIB_DIR/.raveneye-install" ]; then
-    MARKER_BACKUP=$(mktemp "$LIB_DIR/.raveneye-marker.XXXXXX") || {
-      echo "Não foi possível preservar o marcador de instalação." >&2
-      exit 1
-    }
-    cp -p "$LIB_DIR/.raveneye-install" "$MARKER_BACKUP" || {
-      echo "Não foi possível preservar o marcador de instalação." >&2
-      exit 1
-    }
-  fi
+  # Snapshot the marker and inventory together before publishing either.
+  for metadata in .raveneye-install .raveneye-files.json; do
+    if [ -e "$LIB_DIR/$metadata" ] || [ -L "$LIB_DIR/$metadata" ]; then
+      if [ -L "$LIB_DIR/$metadata" ] || [ ! -f "$LIB_DIR/$metadata" ] ||
+         ! cp -p "$LIB_DIR/$metadata" "$SOURCE_BACKUP/$metadata"; then
+        notice 'Falha ao preservar os metadados da instalação.' 'Could not preserve installation metadata.' \
+          'No se pudieron conservar los metadatos de instalación.' 'Не удалось сохранить данные установки.' >&2
+        exit 1
+      fi
+    fi
+  done
   MARKER_TMP=$(mktemp "$LIB_DIR/.raveneye-install.XXXXXX") || {
     echo "Não foi possível criar o marcador de instalação." >&2
     exit 1
@@ -996,8 +1006,6 @@ PYTHON
   printf 'RavenEye 6.6.6\n' > "$MARKER_TMP"
   chmod 600 "$MARKER_TMP"
   mv -f "$MARKER_TMP" "$LIB_DIR/.raveneye-install"
-  MARKER_TMP=
-  MARKER_ACTIVATED=1
 PYTHONPATH="$VENDOR_DIR${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON" -c 'import bs4' >/dev/null 2>&1 || {
   echo "A instalação não tem a dependência obrigatória beautifulsoup4 (bs4)." >&2
   dependency_help >&2
@@ -1020,13 +1028,14 @@ install_launcher() {
     echo "Já existe um comando não RavenEye em $destination; ele não será sobrescrito." >&2
     return 1
   fi
-  cp "$ROOT/installer/raven" "$LAUNCHER_TMP"
-  printf '%s\n' "$LIB_DIR" > "$HOME_TMP"
-  chmod 755 "$LAUNCHER_TMP"
-  chmod 644 "$HOME_TMP"
-  mv -f "$HOME_TMP" "$destination_home"
+  # Calling a function in an OR-list disables automatic exit on errors.
+  cp "$ROOT/installer/raven" "$LAUNCHER_TMP" || return 1
+  printf '%s\n' "$LIB_DIR" > "$HOME_TMP" || return 1
+  chmod 755 "$LAUNCHER_TMP" || return 1
+  chmod 644 "$HOME_TMP" || return 1
+  mv -f "$HOME_TMP" "$destination_home" || return 1
   HOME_TMP=
-  mv -f "$LAUNCHER_TMP" "$destination"
+  mv -f "$LAUNCHER_TMP" "$destination" || return 1
   LAUNCHER_TMP=
 }
 
@@ -1037,14 +1046,20 @@ LAUNCHER_BACKUP_DIR=$(mktemp -d "$BIN_DIR/.raveneye-launcher-backup.XXXXXX") || 
 if [ -e "$BIN_DIR/raven" ]; then cp -p "$BIN_DIR/raven" "$LAUNCHER_BACKUP_DIR/raven"; fi
 if [ -e "$BIN_DIR/raven.home" ]; then cp -p "$BIN_DIR/raven.home" "$LAUNCHER_BACKUP_DIR/raven.home"; fi
 LAUNCHER_ACTIVATED=1
-install_launcher "$BIN_DIR" || exit 1
+install_launcher "$BIN_DIR" || {
+  notice 'A gravação do comando local falhou. Atualização cancelada.' \
+    'Could not save the local command. Update cancelled.' \
+    'No se pudo guardar el comando local. Actualización cancelada.' \
+    'Не удалось сохранить локальную команду. Обновление отменено.' >&2
+  exit 1
+}
 "$BIN_DIR/raven" --version >/dev/null 2>&1 || {
   echo "O launcher foi criado, mas não passou no teste local de inicialização." >&2
   exit 1
 }
 # Record only files supplied by this install. Never inventory user data.
 INVENTORY_TMP=$(mktemp "$LIB_DIR/.raveneye-inventory.XXXXXX") || exit 1
-"$PYTHON" -IS - "$SOURCE_STAGE" "$LIB_DIR" "$BROWSER_ACTIVATED" > "$INVENTORY_TMP" <<'PYTHON' || exit 1
+"$PYTHON" -IS - "$SOURCE_STAGE" "$LIB_DIR" "$BROWSER_SWAPPING" > "$INVENTORY_TMP" <<'PYTHON' || exit 1
 import hashlib
 import json
 from itertools import chain
@@ -1074,7 +1089,6 @@ json.dump(entries, sys.stdout)
 PYTHON
 [ ! -L "$LIB_DIR/.raveneye-files.json" ] && [ ! -d "$LIB_DIR/.raveneye-files.json" ] || exit 1
 mv -f "$INVENTORY_TMP" "$LIB_DIR/.raveneye-files.json" || exit 1
-INVENTORY_TMP=
 INSTALL_COMMITTED=1
 case ":$PATH:" in *":$BIN_DIR:"*) ;; *) echo "Instalado. Adicione $BIN_DIR ao PATH para usar 'raven' em novos terminais." ;; esac
 echo "RavenEye instalado em modo usuário com o pacote completo (core + full + protocolos)."
