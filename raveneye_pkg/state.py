@@ -12,13 +12,15 @@ reatribui ``state.config = load_config()``.
 
 
 import logging
-from logging.handlers import RotatingFileHandler
+from pathlib import Path
 import os
 import signal
 import sys
 import time
 import requests
-from raveneye.core.logger import RedactionFilter, redact
+from raveneye.core.logger import PrivateRotatingFileHandler as RotatingFileHandler, RedactionFilter, redact
+from raveneye.core.private_files import prepare_parent
+from raveneye_pkg.local_settings import installed
 
 
 from raveneye_pkg.i18n import translate
@@ -110,6 +112,8 @@ def _setup_logger(log_file: str, level_name: str = "WARNING") -> bool:
     level = getattr(logging, level_name.upper(), logging.WARNING)
     if log_file:
         try:
+            if installed():
+                prepare_parent(Path(log_file))
             handler = RotatingFileHandler(log_file, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8")
         except (OSError, ValueError) as exc:
             language = config.get("language")

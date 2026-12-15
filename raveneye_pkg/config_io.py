@@ -14,7 +14,8 @@ from pathlib import Path
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
 from raveneye_pkg.i18n import normalize_language, translate
-from raveneye_pkg.local_settings import read_settings
+from raveneye.core.private_files import check_destination, prepare_parent
+from raveneye_pkg.local_settings import installed, read_settings, settings_path
 from raveneye_pkg.constants import CONFIG_FILE, DEFAULT_CONFIG
 
 
@@ -41,10 +42,14 @@ def load_environment(*, force: bool = False) -> None:
         # environment variables remain usable while that is repaired.
         _ENVIRONMENT_LOADED = True
         return
-    directory = Path.cwd()
-    for parent in (directory, *directory.parents):
+    directory = settings_path().parent
+    for parent in ((directory,) if installed() else (directory, *directory.parents)):
         candidate = parent / ".env"
-        if candidate.is_file():
+        if candidate.is_file() and not candidate.is_symlink():
+            try:
+                check_destination(candidate, writing=False)
+            except OSError:
+                continue
             load_dotenv(candidate, override=False)
             break
     _ENVIRONMENT_LOADED = True
@@ -132,7 +137,7 @@ def load_config() -> dict:
     """Carrega configuração do JSON com validação de schema e tipos."""
     base = DEFAULT_CONFIG.copy()
     try:
-        loaded = read_settings(Path(CONFIG_FILE))
+        loaded = read_settings(settings_path(CONFIG_FILE))
         locale = normalize_language(loaded.get("language"))
         for key, value in loaded.items():
             if key.startswith("_") or key.startswith("scanner_") or key in {"scan_cache_ttl", "cve_records_path", "param_probe_limit"}:
@@ -194,11 +199,11 @@ def save_config(cfg: dict) -> bool:
             value = str(cfg[decoded_field] or "")
             out[field] = base64.b64encode(value.encode()).decode() if value else ""
     out["verbose"] = state.VERBOSE_LEVEL
-    destination = Path(CONFIG_FILE)
     temporary = None
     try:
-        if destination.is_symlink() or (destination.exists() and not destination.is_file()):
-            raise OSError("Expected a regular file")
+        destination = settings_path(CONFIG_FILE)
+        prepare_parent(destination)
+        before = check_destination(destination)
         with tempfile.NamedTemporaryFile(
             mode="w", encoding="utf-8", dir=destination.parent, delete=False
         ) as stream:
@@ -206,7 +211,12 @@ def save_config(cfg: dict) -> bool:
             json.dump(out, stream, indent=2, ensure_ascii=False, allow_nan=False)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, destination)
+        if before != check_destination(destination):
+            raise PermissionError("Settings changed while saving")
+        if before is None:
+            os.link(temporary, destination, follow_symlinks=False)
+        else:
+            os.replace(temporary, destination)
         return True
     except PermissionError:
         print(translate(cfg.get("language"), "Permission denied when saving settings."), file=sys.stderr)

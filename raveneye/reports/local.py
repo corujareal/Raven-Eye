@@ -8,6 +8,7 @@ from pathlib import Path
 import tempfile
 
 from raveneye.core.logger import redact_data
+from raveneye.core.private_files import check_parent, prepare_parent, private_open
 
 
 @contextmanager
@@ -15,12 +16,36 @@ def new_export(output: Path):
     """Publish only a complete, private file, without replacing another writer."""
     if output.exists() or output.is_symlink():
         raise FileExistsError(output)
-    output.parent.mkdir(parents=True, exist_ok=True)
+    prepare_parent(output)
+    parent = output.parent.stat()
     with tempfile.TemporaryDirectory(dir=output.parent) as folder:
         staged = Path(folder) / ("report" + output.suffix)
         yield staged
-        staged.chmod(0o600)
-        os.link(staged, output)
+        check_parent(output)
+        with private_open(staged, "rb") as stream:
+            os.fchmod(stream.fileno(), 0o600)
+            os.fsync(stream.fileno())
+            directory = os.open(output.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                if not os.path.samestat(parent, os.fstat(directory)) or not os.path.samestat(
+                        staged.lstat(), os.fstat(stream.fileno())):
+                    raise PermissionError("Output changed during export")
+                os.link(staged, output.name, dst_dir_fd=directory, follow_symlinks=False)
+            finally:
+                os.close(directory)
+
+
+@contextmanager
+def new_text_file(output: str | Path, *, newline: str | None = None):
+    """Close the writer before publication, including on interruption."""
+    with new_export(Path(output)) as staged:
+        with staged.open("x", encoding="utf-8", newline=newline) as stream:
+            yield stream
+
+
+def write_text_file(output: str | Path, text: str) -> None:
+    with new_text_file(output) as stream:
+        stream.write(text)
 
 
 def finite_number(value: object, default: float = 0.0) -> float:

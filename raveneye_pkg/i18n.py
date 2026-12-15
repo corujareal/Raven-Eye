@@ -1,4 +1,4 @@
-"""Local UI translations. Portuguese is the default; no external translation service."""
+"""Local UI translations. Fresh profiles use English. Existing preferences take precedence."""
 
 from .local_settings import read_settings
 

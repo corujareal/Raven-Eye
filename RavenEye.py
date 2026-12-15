@@ -252,6 +252,7 @@ if __name__ == "__main__":
 
 
 from raveneye_pkg import state
+from raveneye_pkg.local_settings import log_path
 from raveneye_pkg.state import set_verbose, _setup_logger, logger, check_dependencies
 from raveneye_pkg.config_io import load_config, get_api_key
 from raveneye_pkg.database import initialize as initialize_database, integrity_check as database_integrity_check
@@ -441,14 +442,16 @@ def main(args=None) -> None:
             raise SystemExit(_t("Could not read or write the file ({error}).").format(error=type(exc).__name__)) from None
         return
 
+    if state.config.get("_config_unreadable"):
+        raise SystemExit(_t("Cannot read settings. File paths could not be verified."))
     try:
         initialize_database(state.config)
-        if database_integrity_check():
-            state.logger.info(_t("Local database initialized."))
+        if not database_integrity_check():
+            raise SystemExit(_t("The SQLite integrity check failed."))
     except PermissionError:
-        state.logger.warning(_t("Permission denied when opening the local database."))
+        raise SystemExit(_t("Permission denied when opening the local database.")) from None
     except Exception as exc:
-        state.logger.warning(_t("Local database unavailable ({error}).").format(error=type(exc).__name__))
+        raise SystemExit(_t("Local database unavailable ({error}).").format(error=type(exc).__name__)) from None
     state.SHODAN_API_KEY = get_api_key("shodan")
     state.VIRUSTOTAL_API_KEY = get_api_key("virustotal")
     state.GOOGLE_CSE_API_KEY = get_api_key("google_cse")
@@ -458,8 +461,13 @@ def main(args=None) -> None:
     state.VERBOSE_LEVEL = state.config.get("verbose", 0)
     set_verbose(state.VERBOSE_LEVEL)
 
-    log_file = getattr(args, "legacy_log_file", None) or state.config.get("log_file", "raveneye.log")
-    _setup_logger(log_file, state.config.get("log_level", "WARNING"))
+    try:
+        log_file = getattr(args, "legacy_log_file", None) or log_path(state.config)
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise SystemExit(_t("Could not open the log file ({error}).").format(error=type(exc).__name__)) from None
+    if not _setup_logger(str(log_file) if log_file else "", state.config.get("log_level", "WARNING")):
+        raise SystemExit(1)
+    state.logger.info(_t("Local database initialized."))
     state.logger.info(_t("RavenEye v{version} started (PID {pid}).").format(version=TOOL_VERSION, pid=os.getpid()))
 
     if getattr(args, "legacy_quiet", False):

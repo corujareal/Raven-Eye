@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from raveneye_pkg import scanners
 from raveneye_pkg.reports import (
     save_dorks_file,
@@ -132,7 +134,16 @@ def test_dork_export_drops_results_when_target_scope_is_missing(tmp_path):
     assert data["data"]["google_dorks_results"]["interessantes"] == []
 
 
-def test_asset_api_statuses_and_compact_data_appear_in_text_report(tmp_path):
+@pytest.mark.parametrize("language,heading", [
+    ("pt", "Inteligência de ativos — APIs"),
+    ("en", "API data"),
+    ("es", "Datos de las API"),
+    ("ru", "Данные API"),
+])
+def test_asset_api_statuses_and_compact_data_appear_in_text_report(tmp_path, monkeypatch, language, heading):
+    from raveneye_pkg import state
+
+    monkeypatch.setattr(state, "config", {"language": language})
     path = tmp_path / "report.txt"
     html_path = tmp_path / "report.html"
     markdown_path = tmp_path / "report.md"
@@ -160,7 +171,7 @@ def test_asset_api_statuses_and_compact_data_appear_in_text_report(tmp_path):
     save_report_markdown(report, str(markdown_path))
 
     output = path.read_text(encoding="utf-8")
-    assert "INTELIGÊNCIA DE ATIVOS" in output
+    assert heading.upper() in output
     assert "Censys: organization_id_required" in output
     assert "Netlas: ok<script> | HTTP 200" in output
     assert "ports: 443, 8443" in output
@@ -168,12 +179,12 @@ def test_asset_api_statuses_and_compact_data_appear_in_text_report(tmp_path):
     assert "must not be serialized" not in output
 
     html_output = html_path.read_text(encoding="utf-8")
-    assert "Inteligência de ativos — APIs" in html_output
+    assert heading in html_output
     assert "&lt;script&gt;" in html_output
     assert "<td>ok<script></td>" not in html_output
     assert "must not be serialized" not in html_output
 
     markdown_output = markdown_path.read_text(encoding="utf-8")
-    assert "Inteligência de ativos — APIs" in markdown_output
+    assert heading in markdown_output
     assert "ok&lt;script&gt;" in markdown_output
     assert "must not be serialized" not in markdown_output

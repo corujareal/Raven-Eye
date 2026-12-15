@@ -16,8 +16,12 @@ import tempfile
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
+from raveneye.core import json_safety
+from raveneye.core.private_files import prepare_parent
+from raveneye_pkg.local_settings import report_directory
 from raveneye.reports.local import (
-    finite_number as _finite_number, new_export, read_saved_report, report_time as _report_time, search_fields,
+    finite_number as _finite_number, new_export, new_text_file, read_saved_report,
+    report_time as _report_time, search_fields, write_text_file,
 )
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
@@ -230,30 +234,10 @@ def _scan_event_records(report: dict) -> list[dict]:
 
 def save_scan_events(report: dict, filename: str) -> None:
     """Write per-scan JSONL atomically with owner-only permissions where supported."""
-    out = Path(filename)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    payload = "".join(json.dumps(record, ensure_ascii=False, default=str) + "\n" for record in _scan_event_records(report)).encode("utf-8")
-    fd, temporary = tempfile.mkstemp(prefix=f".{out.name}.", suffix=".tmp", dir=out.parent)
-    temp_path = Path(temporary)
-    try:
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(payload)
-            stream.flush()
-            os.fsync(stream.fileno())
-        try:
-            os.chmod(temp_path, 0o600)
-        except (AttributeError, NotImplementedError, OSError):
-            pass
-        os.replace(temp_path, out)
-        try:
-            os.chmod(out, 0o600)
-        except (AttributeError, NotImplementedError, OSError):
-            pass
-    finally:
-        try:
-            temp_path.unlink()
-        except FileNotFoundError:
-            pass
+    with new_text_file(filename) as stream:
+        for record in _scan_event_records(report):
+            json.dump(record, stream, ensure_ascii=False, allow_nan=False, default=str)
+            stream.write("\n")
 
 
 def _report_link(value: object) -> str:
@@ -305,7 +289,7 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
     subdomains = report.get("subdomains", [])
 
     try:
-        with open(filename, "w", encoding="utf-8") as f:
+        with new_text_file(filename) as f:
             f.write("=" * 90 + "\n")
             f.write(f"              RAVEN EYE v{TOOL_VERSION} - {tr('Final report').upper()}\n")
             f.write("=" * 90 + "\n")
@@ -544,7 +528,7 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
 def _save_url_list(values, filename: str, label: str) -> bool:
     """Report success for the current export only."""
     try:
-        Path(filename).write_text("\n".join(sorted(values)), encoding="utf-8")
+        write_text_file(filename, "\n".join(sorted(values)))
     except OSError as exc:
         print(_save_error(label, exc), file=sys.stderr)
         return False
@@ -596,7 +580,7 @@ def save_dorks_file(report: dict, filename: str) -> bool:
 
     try:
         abs_path = str(Path(filename).resolve())
-        Path(filename).write_text("\n".join(lines), encoding="utf-8")
+        write_text_file(filename, "\n".join(lines))
         _saved(translate(_language(), "Search results"), abs_path)
     except OSError as exc:
         print(Fore.RED + _save_error(translate(_language(), "Search results"), exc) + Style.RESET_ALL, file=sys.stderr)
@@ -642,7 +626,7 @@ def save_nmap_file(report: dict, filename: str) -> bool:
 
     try:
         abs_path = str(Path(filename).resolve())
-        Path(filename).write_text("\n".join(lines), encoding="utf-8")
+        write_text_file(filename, "\n".join(lines))
         _saved("Nmap", abs_path)
     except OSError as exc:
         print(Fore.RED + _save_error("Nmap", exc) + Style.RESET_ALL, file=sys.stderr)
@@ -678,10 +662,8 @@ def save_report_json(report: dict, filename: str) -> None:
         },
     }
     try:
-        Path(filename).write_text(
-            json.dumps(output, indent=2, ensure_ascii=False, default=str),
-            encoding="utf-8"
-        )
+        with new_text_file(filename) as stream:
+            json.dump(output, stream, indent=2, ensure_ascii=False, allow_nan=False, default=str)
         _saved("JSON", filename)
     except (IOError, PermissionError) as e:
         vprint(2, "[WARN] " + _save_error("JSON", e))
@@ -851,7 +833,7 @@ def save_report_html(report: dict, filename: str) -> None:
 
     html_parts.append("</body></html>")
     try:
-        Path(filename).write_text("".join(html_parts), encoding="utf-8")
+        write_text_file(filename, "".join(html_parts))
         _saved("HTML", filename)
     except (IOError, PermissionError) as e:
         vprint(2, "[WARN] " + _save_error("HTML", e))
@@ -937,7 +919,7 @@ def save_report_markdown(report: dict, filename: str) -> None:
         lines.append("_" + tr("No subdomains recorded.") + "_")
 
     try:
-        Path(filename).write_text("\n".join(lines), encoding="utf-8")
+        write_text_file(filename, "\n".join(lines))
         _saved("Markdown", filename)
     except (IOError, PermissionError) as e:
         vprint(2, "[WARN] " + _save_error("Markdown", e))
@@ -959,7 +941,7 @@ def save_report_csv(report: dict, filename: str) -> None:
                      f"{item.get('titulo', '')} — {item.get('snippet', '')[:300]}"])
 
     try:
-        with open(filename, "w", newline="", encoding="utf-8") as f:
+        with new_text_file(filename, newline="") as f:
             csv.writer(f).writerows([[_csv_safe_cell(cell) for cell in row] for row in rows])
         _saved("CSV", filename)
     except (IOError, PermissionError) as e:
@@ -967,7 +949,7 @@ def save_report_csv(report: dict, filename: str) -> None:
         raise
 
 
-def _publish_pdf_for_easy_access(filename: str, target_dir: str = "reports/PDF") -> str:
+def _publish_pdf_for_easy_access(filename: str, target_dir: str | None = None) -> str:
     """Publica uma cópia do PDF em um diretório central de fácil acesso.
 
     Mantém o PDF original junto ao scan e cria uma cópia estável em
@@ -979,10 +961,9 @@ def _publish_pdf_for_easy_access(filename: str, target_dir: str = "reports/PDF")
     with src.open("rb") as stream:
         if stream.read(4) != b"%PDF":
             raise IOError(f"PDF inválido ou vazio: {src}")
-    dest_dir = Path(target_dir).expanduser().absolute()
-    if dest_dir.resolve() != dest_dir:
-        raise PermissionError("Invalid PDF directory")
-    dest_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    directory = Path(target_dir) if target_dir is not None else report_directory() / "PDF"
+    dest_dir = directory.expanduser().absolute()
+    prepare_parent(dest_dir / "LATEST.pdf")
     dest = dest_dir / src.name
     latest = dest_dir / "LATEST.pdf"
     index = dest_dir / "INDEX.txt"
@@ -990,17 +971,29 @@ def _publish_pdf_for_easy_access(filename: str, target_dir: str = "reports/PDF")
                             for p in (dest, latest, index)):
         raise PermissionError("Invalid PDF destination")
 
-    # Stage private copies on the same filesystem. Replacing a file never
-    # truncates another name for that file, including existing hard links.
+    # Keep named copies immutable. Only the two managed pointers are refreshed.
+    if src != dest:
+        for number in range(1000):
+            name = src.name if not number else f"{src.stem}-{number}{src.suffix}"
+            dest = dest_dir / name
+            if dest == latest:
+                continue
+            try:
+                with new_export(dest) as staged:
+                    shutil.copyfile(src, staged)
+            except FileExistsError:
+                continue
+            break
+        else:
+            raise FileExistsError(dest)
+
     with tempfile.TemporaryDirectory(dir=dest_dir) as folder:
         staging = Path(folder)
-        for path in dict.fromkeys((dest, latest)):
-            if src == path:
-                continue
+        if src != latest:
             temporary = staging / "copy.pdf"
-            shutil.copyfile(src, temporary)
+            shutil.copyfile(dest, temporary)
             temporary.chmod(0o600)
-            os.replace(temporary, path)
+            os.replace(temporary, latest)
 
         entry = f"{datetime.datetime.now().astimezone().isoformat(timespec='seconds')} | {dest.name}"
         lines = [entry]
@@ -1041,7 +1034,7 @@ def convert_report(source: str, destination: str, fmt: str) -> Path:
         output = output.with_suffix(suffix)
     if output.exists() or output.is_symlink():
         raise FileExistsError(output)
-    data = read_saved_report(json.loads(source_path.read_text(encoding="utf-8")))
+    data = read_saved_report(json_safety.loads(source_path.read_text(encoding="utf-8-sig")))
     if data is None or not isinstance(data.get("target"), dict):
         raise ValueError("Expected a RavenEye report")
     with new_export(output) as staged:
@@ -1050,7 +1043,7 @@ def convert_report(source: str, destination: str, fmt: str) -> Path:
                 save_report(data, str(staged), state.config.get("report_link_limit", 200))
             elif fmt == "pdf":
                 from raveneye.reports.pdf import render_pdf
-                render_pdf(_safe_report_for_export(data), str(staged))
+                render_pdf(_safe_report_for_export(data), str(staged), language=_language())
             else:
                 writers = {"json": save_report_json, "csv": save_report_csv,
                            "markdown": save_report_markdown, "html": save_report_html}
