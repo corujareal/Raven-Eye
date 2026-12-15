@@ -257,7 +257,7 @@ def render_pdf(report: dict, filename: str, *, language: str | None = None) -> s
     styles.add(ParagraphStyle(name="small", parent=styles["BodyText"], fontSize=7, leading=9, textColor=GREY))
     styles.add(ParagraphStyle(name="small_light", parent=styles["BodyText"], fontSize=7, leading=9, textColor=TEXT_MUTED))
 
-    out = Path(filename); out.parent.mkdir(parents=True, exist_ok=True)
+    out = Path(filename)
     frame = Frame(15 * mm, 15 * mm, A4[0] - 30 * mm, A4[1] - 40 * mm, id="normal", leftPadding=0, rightPadding=0, topPadding=4 * mm, bottomPadding=4 * mm)
     doc = BaseDocTemplate(str(out), pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=22 * mm, bottomMargin=15 * mm, title=f"RavenEye {TOOL_VERSION} — {target_name}", author="Thiago · Tandai Sec")
     doc.addPageTemplates([PageTemplate(id="raven", frames=frame, onPage=partial(_draw_header, t=t, normal=normal, bold=bold))])
@@ -418,5 +418,10 @@ def render_pdf(report: dict, filename: str, *, language: str | None = None) -> s
     if annex:
         story += [PageBreak(), Paragraph(t("Appendix"), styles["h1r"]), *annex]
 
-    doc.build(story)
+    from .local import new_export
+    with new_export(out) as staged:
+        doc.build(story, filename=str(staged))
+        with staged.open("rb") as stream:
+            if stream.read(4) != b"%PDF":
+                raise LocalDisplayError(t("The PDF signature is missing."))
     return str(out)

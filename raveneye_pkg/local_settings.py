@@ -1,11 +1,11 @@
-"""Read local preferences without loading the interactive runtime."""
+"""Paths shared by startup and diagnostics, usable without optional packages."""
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
-import stat
 
+from raveneye.core import json_safety
+from raveneye.core.private_files import private_open
 from .constants import CONFIG_FILE, DEFAULT_CONFIG
 
 
@@ -17,17 +17,40 @@ def effective_uid() -> int | None:
         return None
 
 
-def read_settings(path: Path = Path(CONFIG_FILE)) -> dict:
+def installed() -> bool:
+    """Source checkouts retain project-local files. The installer leaves a marker."""
+    base = Path(__file__).resolve().parents[1]
+    packaged = base.name in {"site-packages", "dist-packages"} or (base / ".raveneye-install").is_file()
+    return packaged and os.environ.get("RAVENEYE_PORTABLE") != "1"
+
+
+def _base(kind: str) -> Path:
+    fallback = {"CONFIG": ".config", "DATA": ".local/share", "STATE": ".local/state"}
+    root = Path(os.environ.get(f"XDG_{kind}_HOME", ""))
+    if not root.is_absolute():
+        root = Path.home() / fallback[kind]
+    return root / "raveneye"
+
+
+def settings_path(filename: str = CONFIG_FILE) -> Path:
+    return (_base("CONFIG") if installed() else Path.cwd()) / filename
+
+
+def read_settings(path: Path | None = None) -> dict:
     """Only a missing settings file selects the defaults automatically."""
     try:
-        mode = path.lstat().st_mode
+        with private_open(path or settings_path(), "rb") as stream:
+            data = json_safety.loads(stream.read().decode("utf-8"))
     except FileNotFoundError:
-        return {}
-    if not stat.S_ISREG(mode):
-        raise ValueError("Invalid settings file")
-    data = json.loads(path.read_text(encoding="utf-8"))
+        # Version 6 profiles without a language field retain Portuguese.
+        return {"language": "en"}
     if not isinstance(data, dict):
         raise ValueError("Expected a JSON object")
+    for key in ("database_path", "log_file"):
+        if key not in data or (key == "log_file" and data[key] == ""):
+            continue
+        if not isinstance(data[key], str) or "\0" in data[key] or not data[key].strip():
+            raise ValueError("Invalid storage path")
     return data
 
 
@@ -37,4 +60,22 @@ def diagnostic_database_path(config: dict | None = None) -> Path:
     if not isinstance(raw, str) or not raw.strip() or "\0" in raw:
         raise ValueError("Invalid database path")
     path = Path(raw).expanduser()
-    return path if path.is_absolute() else Path.cwd() / path
+    if path.is_absolute():
+        return path
+    if installed():
+        return _base("DATA") / (path.name if raw == DEFAULT_CONFIG["database_path"] else path)
+    return Path.cwd() / path
+
+
+def log_path(config: dict) -> Path | None:
+    raw = config.get("log_file", DEFAULT_CONFIG["log_file"])
+    if raw == "":
+        return None
+    if not isinstance(raw, str) or not raw.strip() or "\0" in raw:
+        raise ValueError("Invalid log path")
+    path = Path(raw).expanduser()
+    return _base("STATE") / path if installed() and not path.is_absolute() else path
+
+
+def report_directory() -> Path:
+    return (_base("DATA") if installed() else Path(".")) / "reports"

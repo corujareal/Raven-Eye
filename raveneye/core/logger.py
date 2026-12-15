@@ -1,10 +1,13 @@
 from __future__ import annotations
 import json, logging, re
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from .private_files import check_destination, prepare_parent, private_open
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-_SECRET = re.compile(r'(?i)(authorization|cookie|set-cookie|api[-_]?key|token|password|secret)\s*[:=]\s*[^,;\s]+(?:\s+[^,;\s]+)?')
+_COOKIE = re.compile(r'(?i)\b(set-cookie|cookie)\s*[:=][^\r\n]*')
+_SECRET = re.compile(r'(?i)(authorization|api[-_]?key|token|password|secret)\s*[:=]\s*[^,;\s]+(?:\s+[^,;\s]+)?')
 _URL = re.compile(r'https?://[^\s<>\"\']+', re.IGNORECASE)
 _QUERY_LABEL = re.compile(r'(?i)\b(dorks?|search[ _-]?queries|queries|query|consultas?)\s*[:=]\s*(?:\"[^\"]*\"|\'[^\']*\'|[^,;\n]+)')
 _OMIT_KEYS = {"dork", "dorks", "google_dorks", "custom_dorks", "search_query", "search_queries", "query", "queries"}
@@ -49,7 +52,7 @@ def _redact_url(match: re.Match[str]) -> str:
 
 
 def redact_text(value: Any) -> str:
-    text = str(value)
+    text = _COOKIE.sub(lambda m: f"{m.group(1)}=<redacted>", str(value))
     text = _QUERY_LABEL.sub(lambda m: f"{m.group(1)}=[QUERY OMITTED]", text)
     text = _URL.sub(_redact_url, text)
     return _SECRET.sub(lambda m: f'{m.group(1)}=<redacted>', text)
@@ -76,21 +79,41 @@ def redact_data(value: Any) -> Any:
     return value
 
 def redact(value: Any) -> str:
-    text = redact_text(value)
+    text = str(value)
     try:
         structured = json.loads(text)
-    except (json.JSONDecodeError, TypeError):
-        return text
+    except (ValueError, TypeError, RecursionError):
+        return redact_text(text)
     if isinstance(structured, (dict, list)):
         return json.dumps(redact_data(structured), ensure_ascii=False)
-    return text
+    return redact_text(text)
+
+
+class PrivateRotatingFileHandler(RotatingFileHandler):
+    """Apply the same checks to the first open and every subsequent rotation."""
+
+    def _open(self):
+        return private_open(Path(self.baseFilename), "a")
+
+    def doRollover(self):
+        check_destination(Path(self.baseFilename))
+        for n in range(1, self.backupCount + 1):
+            check_destination(Path(self.rotation_filename(f"{self.baseFilename}.{n}")))
+        super().doRollover()
+
 
 class JsonlHandler(logging.Handler):
     def __init__(self, path: str | Path):
-        super().__init__(); self.path=Path(path); self.path.parent.mkdir(parents=True,exist_ok=True)
+        super().__init__()
+        self.path = Path(path).absolute()
+        prepare_parent(self.path)
+
     def emit(self, record: logging.LogRecord) -> None:
-        payload={'ts':record.created,'level':record.levelname,'logger':record.name,'message':redact(record.getMessage())}
-        with self.path.open('a',encoding='utf-8') as f: f.write(json.dumps(payload,ensure_ascii=False)+'\n')
+        payload = {"ts": record.created, "level": record.levelname,
+                   "logger": redact_text(record.name), "message": redact(record.getMessage())}
+        with private_open(self.path, "a") as stream:
+            stream.write(json.dumps(payload, ensure_ascii=False, allow_nan=False) + "\n")
+
 
 def get_logger(path: str='output/raveneye.jsonl') -> logging.Logger:
     log=logging.getLogger('raveneye')

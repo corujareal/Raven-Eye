@@ -16,3 +16,51 @@ jobs:
       - run: python -m pip install . 'pytest>=8,<9' 'pytest-asyncio>=0.23,<2'
       - run: python -m pip check
       - run: python -m pytest tests/core/test_configuration.py tests/core/test_log_redaction.py
+
+  local-storage:
+    if: github.event_name == 'pull_request'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python: ['3.11', '3.12', '3.13', '3.14']
+        include:
+          - os: macos-latest
+            python: '3.14'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install . 'pytest>=8,<9' 'pytest-asyncio>=0.23,<2'
+      - run: python -m pip check
+      - name: Install PDF test tools on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends poppler-utils fonts-dejavu-core
+      - name: Install PDF test tools on macOS
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: brew install poppler
+      - name: Verify the PDF tests can extract Cyrillic text
+        run: |
+          command -v pdftotext
+          python -c "from raveneye.reports.pdf import _font_pair; assert _font_pair()[0] != 'Helvetica'"
+      - name: Check local storage, diagnostics and data preservation
+        run: >-
+          python -m pytest -ra
+          tests/core/test_private_storage.py tests/core/test_local_paths.py
+          tests/core/test_local_privacy.py tests/core/test_log_redaction.py
+          tests/cli/test_jsonl_privacy.py tests/cli/test_local_access.py
+          tests/cli/test_local_database_checks.py tests/cli/test_private_exports.py
+          tests/reports/test_private_writers.py tests/reports/test_local_conversion.py
+          tests/release/test_release_hygiene.py tests/installer/test_uninstall_locales.py
+      - name: Test installer rollback with isolated fixtures
+        if: runner.os == 'Linux'
+        run: python -m pytest tests/installer/test_installer_scripts.py

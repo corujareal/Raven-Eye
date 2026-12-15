@@ -72,7 +72,9 @@ def test_identity_is_informational_and_never_inferred_from_environment(local_onl
         monkeypatch.setattr(os, "geteuid", lambda: uid, raising=False)
         result = doctor.run_doctor({})
         assert result["environment"]["effective_uid"] == uid
-        assert result["ok"] is True
+        # The environment cannot grant access. A privileged process must not
+        # create files in a private directory owned by a different account.
+        assert result["ok"] is (uid != 0 or local_only.stat().st_uid == 0)
         assert "PRIVATE" not in json.dumps(result)
     assert not list(local_only.iterdir())
 
@@ -175,3 +177,37 @@ def test_report_folder_error_does_not_recommend_recursive_owner_changes(local_on
     output = capsys.readouterr().out
     assert "Доступ запрещён" in output and "текущий каталог" in output
     assert "PRIVATE" not in output and "chown" not in output
+
+
+def test_doctor_survives_inaccessible_current_directory(local_only, monkeypatch):
+    def denied(cls):
+        raise PermissionError("PRIVATE")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "cwd", classmethod(denied))
+        result = doctor.run_doctor({})
+    assert result["ok"] is False
+    assert result["filesystem"]["cwd_writable"] is False
+    assert "PRIVATE" not in json.dumps(result)
+
+
+def test_termux_doctor_matches_installer_dependencies(local_only, monkeypatch):
+    monkeypatch.setattr(doctor.sys, "platform", "linux")
+    monkeypatch.setattr(doctor, "_available", lambda name: name != "uvloop")
+    monkeypatch.setenv("PREFIX", "/data/data/com.termux/files/usr")
+    result = doctor.run_doctor({})
+    assert result["environment"]["termux"]
+    assert "uvloop" not in result["runtime_dependencies"]
+    assert result["ok"]
+    state.check_dependencies()
+
+
+def test_doctor_checks_ownership_policy_before_files_exist(local_only, monkeypatch):
+    if local_only.stat().st_uid == 0:
+        pytest.skip("Requires a user-owned directory")
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    result = doctor.run_doctor({})
+    for field in ("database_path_ready", "log_path_ready"):
+        assert not result["filesystem"][field]
+    assert not result["ok"]
+    assert not list(local_only.iterdir())

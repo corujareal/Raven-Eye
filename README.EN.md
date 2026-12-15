@@ -27,7 +27,12 @@ Raven Eye brings authorized assessment data together for local review. Read logs
 | Logs | Viewer, filters, exports and local trash |
 | Reports | TXT, JSON, HTML, CSV, Markdown and PDF |
 
-**Language** · Open **2 → 33**, select a language and press **32** to save. Portuguese is the default. Some screens, installer messages and report text remain in Portuguese.
+**Language** · Open **2 → 33**, select a language and press **32** to save. Fresh profiles start in English. Your selection applies immediately, including to PDFs. Some screens, installer messages and report text remain in Portuguese.
+
+## Local files
+
+- `raven doctor` · The database and logs need writable paths. Check the diagnostics before startup.
+- `raven report` · Choose a new export name. Existing files are preserved.
 
 [Sample report](examples/sample_report.EN.txt) · [Sample JSON](examples/sample_report.json) · [Upgrade notes](MIGRATION.md#english)
 

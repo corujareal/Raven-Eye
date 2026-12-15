@@ -29,11 +29,15 @@ Em **1 → 6**, use `export` para escolher um arquivo, o formato e o destino. Pa
 
 Escolha um nome novo ao exportar logs em CSV, JSONL ou PDF. O Raven Eye preserva arquivos existentes e cria a saída com acesso restrito ao usuário. O PDF gerado pelo menu usa o idioma da sessão, mesmo antes de salvar as preferências. Ao copiar um PDF existente, o conteúdo permanece igual.
 
-Os títulos principais dos relatórios TXT, HTML, Markdown e PDF usam o idioma salvo. As colunas do CSV e as chaves do JSON permanecem estáveis. Para russo, é necessária uma fonte local com caracteres cirílicos, como DejaVu Sans ou Noto Sans, nas versões normal e negrito. A geração do PDF funciona offline.
+Os títulos de TXT, HTML, Markdown e PDF seguem o idioma da sessão ou a preferência salva. As colunas do CSV e as chaves do JSON permanecem estáveis. Para russo, é necessária uma fonte local com caracteres cirílicos, como DejaVu Sans ou Noto Sans, nas versões normal e negrito. A geração do PDF funciona offline.
 
 ## Dados locais
 
-A pasta de trabalho determina onde ficam `raven_eye_config.json`, `data/raveneye.db` e `reports/`. Use um diretório privado. O arquivo de configuração usa Base64 para chaves salvas e não oferece criptografia. Prefira [variáveis de ambiente](docs/api-integrations.md) e revise os relatórios antes de compartilhá-los.
+A instalação guarda `raven_eye_config.json` em `~/.config/raveneye/`, o banco `raveneye.db` e `reports/` em `~/.local/share/raveneye/` e o log em `~/.local/state/raveneye/`. Caminhos absolutos em `XDG_CONFIG_HOME`, `XDG_DATA_HOME` e `XDG_STATE_HOME` substituem as bases correspondentes. A execução pelo código-fonte usa a pasta de trabalho. O arquivo de configuração usa Base64 para chaves salvas, sem criptografia. Prefira [variáveis de ambiente](docs/api-integrations.md).
+
+A instalação usa pastas XDG. Se você já tem dados na pasta de trabalho, use `RAVENEYE_PORTABLE=1` nessa pasta para continuar com os caminhos anteriores. A atualização não move arquivos automaticamente.
+
+A verificação do SQLite usa uma cópia temporária privada do banco e do WAL. Reserve espaço para os dois arquivos. Se o banco mudar durante a cópia ou precisar de recuperação, a verificação pode falhar. A desinstalação preserva arquivos extras ou modificados. Sem inventário, a pasta é mantida.
 
 Para conferir o que a desinstalação removeria, use `sh installer/uninstall.sh --dry-run`. Para remover a instalação do usuário, use `sh installer/uninstall.sh`.
 

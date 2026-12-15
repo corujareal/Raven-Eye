@@ -4,14 +4,20 @@ set -eu
 
 # Keep removal available if the application or its dependencies are damaged.
 language=${RAVENEYE_LANG:-}
-if [ -z "$language" ] && [ -f raven_eye_config.json ] && [ ! -L raven_eye_config.json ] &&
+settings=raven_eye_config.json
+case "${XDG_CONFIG_HOME:-}" in
+  /*) profile="$XDG_CONFIG_HOME/raveneye/$settings" ;;
+  *) profile="${HOME:-}/.config/raveneye/$settings" ;;
+esac
+if [ "${RAVENEYE_PORTABLE:-0}" != 1 ] && [ -f "$profile" ]; then settings=$profile; fi
+if [ -z "$language" ] && [ -f "$settings" ] && [ ! -L "$settings" ] &&
    command -v python3 >/dev/null 2>&1; then
   language=$(python3 -IS -c '
-import json
-with open("raven_eye_config.json", encoding="utf-8") as stream:
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
     code = json.loads(stream.read(1048576)).get("language", "")
     print(code.strip().lower() if isinstance(code, str) and code.strip().lower() in ("pt", "en", "es", "ru") else "pt")
-' 2>/dev/null) || language=pt
+' "$settings" 2>/dev/null) || language=pt
 fi
 
 # Strings are literal arguments. Never use user input as shell code or a format.
@@ -57,6 +63,7 @@ msg() {
     dry) choose 'Simulação concluída, nenhum arquivo foi alterado.' 'Preview complete, no files changed.' 'Simulación completada, no se modificó ningún archivo.' 'Предварительный просмотр завершён. Файлы не изменены.' ;;
     confirm_user) choose 'Remover a instalação do usuário?' 'Remove the user installation?' '¿Eliminar la instalación del usuario?' 'Удалить пользовательскую установку?' ;;
     cancel) choose 'Cancelado.' 'Cancelled.' 'Cancelado.' 'Отменено.' ;;
+    retained) choose 'Arquivos pessoais ou sem inventário preservados em' 'Personal or untracked files retained in' 'Archivos personales o sin inventario conservados en' 'Личные файлы и файлы без описи сохранены в' ;;
     removed) choose 'Instalação de usuário removida.' 'User installation removed.' 'Instalación del usuario eliminada.' 'Пользовательская установка удалена.' ;;
     absent_system) choose 'Nenhum comando global encontrado.' 'No system command found.' 'No se encontró el comando global.' 'Системная команда не найдена.' ;;
     need_root) choose 'A remoção do comando global requer root.' 'Removing the system command requires root.' 'Se requiere root para eliminar el comando global.' 'Для удаления системной команды нужны права root.' ;;
@@ -200,6 +207,61 @@ confirm() {
   case "$reply" in [yY]|[yY][eE][sS]) return 0 ;; *) return 1 ;; esac
 }
 
+# Use only the standard library. Never import code from the target directory.
+remove_tracked_files() {
+  manifest="$LIB_DIR/.raveneye-files.json"
+  [ ! -L "$manifest" ] || return 1
+  if [ ! -e "$manifest" ]; then
+    notice retained "$LIB_DIR"
+    return 0
+  fi
+  [ -f "$manifest" ] || return 1
+  "${PYTHON:-python3}" -IS - "$LIB_DIR" <<'PYTHON' || return 1
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+
+root = Path(sys.argv[1])
+inventory = root / ".raveneye-files.json"
+marker = root / ".raveneye-install"
+entries = json.loads(inventory.read_text(encoding="utf-8"))
+if not isinstance(entries, dict) or "RavenEye.py" not in entries:
+    raise SystemExit(1)
+files, directories = [], []
+for name, digest in entries.items():
+    relative = Path(name)
+    if (not relative.parts or relative.is_absolute() or ".." in relative.parts
+            or relative.as_posix() != name or name.startswith(".raveneye-")):
+        raise SystemExit(1)
+    path = root / relative
+    if path.resolve() != path or path.is_symlink():
+        raise SystemExit(1)
+    if digest is None:
+        directories.append(path)
+    elif not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+        raise SystemExit(1)
+    elif path.is_file() and path.stat().st_nlink == 1:
+        with path.open("rb") as f:
+            if hashlib.file_digest(f, "sha256").hexdigest() == digest:
+                files.append(path)
+# Complete validation before removing any file.
+for path in files:
+    path.unlink()
+for directory in sorted(directories, key=lambda p: len(p.parts), reverse=True):
+    try:
+        directory.rmdir()
+    except OSError:
+        pass  # A directory with user files must survive.
+inventory.unlink()
+if not any(path != marker for path in root.iterdir()):
+    marker.unlink()
+    root.rmdir()
+PYTHON
+  if [ -d "$LIB_DIR" ]; then notice retained "$LIB_DIR"; fi
+}
+
 remove_user_install() {
   TARGET_HOME=$(resolve_target_home)
   validate_absolute_path HOME "$TARGET_HOME"
@@ -265,11 +327,13 @@ remove_user_install() {
     notice cancel >&2
     return 1
   fi
+  if [ "$remove_library" = 1 ]; then
+    remove_tracked_files || { notice unknown "$LIB_DIR" >&2; return 1; }
+  fi
   if [ "$remove_launcher" = 1 ]; then
     rm -f "$launcher"
     [ ! -f "$sidecar" ] || rm -f "$sidecar"
   fi
-  if [ "$remove_library" = 1 ]; then rm -rf "$LIB_DIR"; fi
   notice removed
 }
 

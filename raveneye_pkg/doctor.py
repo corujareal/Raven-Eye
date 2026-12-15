@@ -9,8 +9,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from .constants import DEFAULT_CONFIG
-from .local_settings import diagnostic_database_path, effective_uid, read_settings
+from raveneye.core.private_files import check_destination
+from .local_settings import diagnostic_database_path, effective_uid, installed, log_path, read_settings
 from raveneye.core.browser import chromium_runtime_smoke, system_chromium_executable
 
 
@@ -56,6 +56,17 @@ REQUIRED_DEPENDENCIES = tuple(
 )
 REQUIRED_PLAYWRIGHT_BROWSERS: tuple[str, ...] = ()
 OPTIONAL_PLAYWRIGHT_BROWSERS = ("chromium",)
+
+
+def _termux() -> bool:
+    return "com.termux" in os.environ.get("PREFIX", "")
+
+
+def runtime_dependencies() -> tuple[str, ...]:
+    """Keep the platform-specific import list identical in startup and doctor."""
+    if sys.platform == "linux" and not _termux():
+        return (*REQUIRED_DEPENDENCIES, "uvloop")
+    return REQUIRED_DEPENDENCIES
 
 
 def _available(name: str) -> bool:
@@ -125,24 +136,29 @@ def _access(path: Path, mode: int) -> bool:
     return os.access(path, mode)
 
 
+def _cwd_writable() -> bool:
+    # On macOS even getcwd() can fail without search permission.
+    try:
+        return _access(Path.cwd(), os.W_OK | os.X_OK)
+    except OSError:
+        return False
+
+
 def _log_status(config: dict) -> bool | None:
     """Rotation needs directory access as well as write access to the log."""
-    raw = config.get("log_file", DEFAULT_CONFIG["log_file"])
-    if raw == "":
-        return None
-    if not isinstance(raw, str) or "\0" in raw:
-        return False
     try:
-        # RotatingFileHandler uses the path as supplied, without shell expansion.
-        path = Path(raw)
-        if not path.parent.is_dir() or not _access(path.parent, os.W_OK | os.X_OK):
+        path = log_path(config)
+        if path is None:
+            return None
+        info = check_destination(path)
+        parent = path.parent
+        if installed():
+            while parent != parent.parent and not parent.exists():
+                parent = parent.parent
+        if not parent.is_dir() or not _access(parent, os.W_OK | os.X_OK):
             return False
-        try:
-            path.stat()
-        except FileNotFoundError:
-            return not path.is_symlink()
-        return path.is_file() and _access(path, os.W_OK)
-    except (OSError, ValueError):
+        return info is None or _access(path, os.W_OK)
+    except (OSError, ValueError, RuntimeError):
         return False
 
 
@@ -160,10 +176,15 @@ def _database_status(config: dict | None) -> tuple[bool, bool]:
                     return False, False
                 parent = parent.parent
         writable = parent.is_dir() and _access(parent, os.W_OK | os.X_OK)
-        if path.exists():
-            ready = path.is_file() and _access(path, os.R_OK | os.W_OK)
-        else:
-            ready = not path.is_symlink()
+        # Keep doctor available on systems without the optional sqlite3 module.
+        entries = {suffix: check_destination(Path(str(path) + suffix))
+                   for suffix in ("", "-wal", "-shm", "-journal")}
+        ready = not any(entries.values()) or (
+            entries[""] is not None and all(
+                _access(Path(str(path) + suffix), os.R_OK | os.W_OK)
+                for suffix, info in entries.items() if info is not None
+            )
+        )
         return writable, writable and ready
     except (OSError, ValueError, RuntimeError):
         return False, False
@@ -179,11 +200,9 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         settings_ok = config is None or not config.get("_config_unreadable")
     parent_writable, database_ready = _database_status(cfg) if settings_ok else (False, False)
     log_ready = _log_status(cfg) if settings_ok else False
-    dependencies = {name: _available(name) for name in REQUIRED_DEPENDENCIES}
-    if sys.platform == "linux":
-        dependencies["uvloop"] = _available("uvloop")
+    dependencies = {name: _available(name) for name in runtime_dependencies()}
     browsers = _browser_inventory()
-    headless_configured = bool(cfg.get("headless_rendering", False)) or (
+    headless_configured = (cfg.get("headless_rendering") is True) or (
         os.environ.get("RAVENEYE_HEADLESS_RENDERING", "").strip().lower()
         in {"1", "true", "yes", "on"}
     )
@@ -195,7 +214,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         },
         "environment": {
             "effective_uid": effective_uid(),
-            "termux": bool(os.environ.get("TERMUX_VERSION") or "com.termux" in os.environ.get("PREFIX", "")),
+            "termux": bool(os.environ.get("TERMUX_VERSION") or _termux()),
             "venv": bool(os.environ.get("VIRTUAL_ENV")),
             "executable": sys.executable,
         },
@@ -211,7 +230,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         },
         "system_chromium": system_chromium_executable(),
         "filesystem": {
-            "cwd_writable": _access(Path.cwd(), os.W_OK | os.X_OK),
+            "cwd_writable": _cwd_writable(),
             "settings_readable": settings_ok,
             "log_path_ready": log_ready,
             "database_parent_writable": parent_writable,

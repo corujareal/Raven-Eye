@@ -29,11 +29,15 @@ En **1 → 6**, escribe `export` para elegir el origen, el formato y el destino.
 
 Elige un nombre nuevo al exportar registros a CSV, JSONL o PDF. Raven Eye conserva los archivos existentes y restringe el acceso al archivo nuevo a su propietario. Los PDF generados desde el menú usan el idioma de la sesión, incluso antes de guardar las preferencias. Al copiar un PDF existente, se conserva su contenido.
 
-Los títulos principales de los informes TXT, HTML, Markdown y PDF usan el idioma guardado. Las columnas de CSV y las claves de JSON se mantienen estables. Para el ruso se necesita una fuente local con caracteres cirílicos, como DejaVu Sans o Noto Sans, en estilos normal y negrita. El PDF se genera sin conexión.
+Los títulos de TXT, HTML, Markdown y PDF usan el idioma de la sesión o la preferencia guardada. Las columnas de CSV y las claves de JSON se mantienen estables. Para el ruso se necesita una fuente local con caracteres cirílicos, como DejaVu Sans o Noto Sans, en estilos normal y negrita. El PDF se genera sin conexión.
 
 ## Datos locales
 
-El directorio de trabajo determina la ubicación de `raven_eye_config.json`, `data/raveneye.db` y `reports/`. Usa una carpeta privada. Las claves guardadas se codifican en Base64 sin cifrado. Es preferible usar [variables de entorno](docs/api-integrations.md). Revisa los archivos antes de compartirlos.
+La aplicación instalada guarda `raven_eye_config.json` en `~/.config/raveneye/`, `raveneye.db` y `reports/` en `~/.local/share/raveneye/` y el registro en `~/.local/state/raveneye/`. Las rutas absolutas de `XDG_CONFIG_HOME`, `XDG_DATA_HOME` y `XDG_STATE_HOME` sustituyen las bases correspondientes. El código fuente usa el directorio de trabajo. Las claves se guardan en Base64 sin cifrado. Es preferible usar [variables de entorno](docs/api-integrations.md).
+
+La aplicación instalada usa directorios XDG. Para seguir usando datos del directorio de trabajo anterior, define `RAVENEYE_PORTABLE=1` en ese directorio. La actualización conserva los archivos en su ubicación original.
+
+La comprobación de SQLite usa una copia temporal privada de la base y del WAL. Reserva espacio para ambos archivos. La comprobación puede fallar si la base cambia durante la copia o necesita recuperación. El desinstalador conserva los archivos adicionales o modificados. Si falta el inventario, se conserva la carpeta.
 
 Consulta los cambios con `sh installer/uninstall.sh --dry-run`. Para desinstalar el programa de tu cuenta, usa `sh installer/uninstall.sh`.
 

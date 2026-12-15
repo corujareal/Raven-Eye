@@ -27,10 +27,11 @@ from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
 from raveneye_pkg.i18n import LocalDisplayError, LANGUAGE_NAMES, choose_language, normalize_language, translate
 from raveneye_pkg.database import initialize as initialize_database
-from raveneye_pkg.local_settings import effective_uid
+from raveneye.core.private_files import prepare_parent
+from raveneye_pkg.local_settings import effective_uid, log_path, report_directory, settings_path
 from raveneye_pkg.state import vprint, set_verbose, _setup_logger, _sleep
 from raveneye_pkg.constants import (
-    CONFIG_FILE, EXTRA_PASSWORDS, TOOL_VERSION, USER_AGENTS,
+    EXTRA_PASSWORDS, TOOL_VERSION, USER_AGENTS,
 )
 from raveneye_pkg.config_io import save_config, get_api_key, get_google_cse_id, set_api_key, _safe_domain_filename, _sanitize_domain_input
 from raveneye_pkg.network import resolve_host, ping_host, normalize_url, is_safe_url, request_url
@@ -374,8 +375,9 @@ def _find_report_files(pattern: str) -> list[str]:
     normais salvam desde a reorganizacao de output) quanto no diretorio atual
     (arquivos soltos de ferramentas standalone como VirusTotal/subdominios,
     ou relatorios de versoes antigas). Ordenado do mais recente para o mais antigo."""
-    reports = Path("reports")
-    nested = reports.rglob(pattern) if reports.is_dir() and not reports.is_symlink() else ()
+    roots = {report_directory().absolute(), Path.cwd() / "reports"}
+    nested = (file for root in roots if root.is_dir() and not root.is_symlink()
+              for file in root.rglob(pattern))
     found = {}
     for path in chain(Path.cwd().glob(pattern), nested):
         try:
@@ -529,7 +531,7 @@ def menu_logs() -> None:
         txt_events = matching("RavenEye_*_events.jsonl", "RavenEye_events.jsonl")
         special = set(chain(txt_dorks, txt_nmap, txt_wordlist, txt_endpoints, txt_vt, txt_subs))
         txt_completos = [p for p in matching("*.txt") if p not in special]
-        log_file_cfg = state.config.get("log_file", "raveneye.log")
+        log_file_cfg = log_path(state.config)
         txt_structured_log = []
         if log_file_cfg:
             log_name = str(Path(log_file_cfg).expanduser())
@@ -795,7 +797,7 @@ def menu_api_keys() -> None:
             continue
         if op == "9":
             if save_config(state.config):
-                print(Fore.GREEN + _t("Settings saved to {path}").format(path=CONFIG_FILE) + Style.RESET_ALL)
+                print(Fore.GREEN + _t("Settings saved to {path}").format(path=settings_path()) + Style.RESET_ALL)
             else:
                 print(_t("Settings not saved; check the previous warning."))
             continue
@@ -883,7 +885,7 @@ def menu_config() -> None:
             continue
         if selected == "32":
             if save_config(state.config):
-                print(Fore.GREEN + _t("Settings saved to {path}").format(path=CONFIG_FILE) + Style.RESET_ALL)
+                print(Fore.GREEN + _t("Settings saved to {path}").format(path=settings_path()) + Style.RESET_ALL)
             else:
                 print(_t("Settings not saved; check the previous warning."))
             continue
@@ -1027,7 +1029,12 @@ def menu_config() -> None:
                 state.config["searxng_url"] = url
         elif op == "23":
             path = input(_t("Log file (Enter to disable): ")).strip()
-            if _setup_logger(path, state.config.get("log_level", "WARNING")):
+            try:
+                selected_log = log_path({"log_file": path})
+            except (OSError, RuntimeError, ValueError):
+                print(_t("Previous logging setting retained."))
+                continue
+            if _setup_logger(str(selected_log or ""), state.config.get("log_level", "WARNING")):
                 state.config["log_file"] = path
                 print(_t("Logging reconfigured.") if path else _t("Logging disabled."))
             else:
@@ -1035,7 +1042,7 @@ def menu_config() -> None:
         elif op == "24":
             lvl = input(_t("Log level (DEBUG/INFO/WARNING/ERROR): ")).strip().upper()
             if lvl in ("DEBUG", "INFO", "WARNING", "ERROR"):
-                if _setup_logger(state.config.get("log_file", ""), lvl):
+                if _setup_logger(str(log_path(state.config) or ""), lvl):
                     state.config["log_level"] = lvl
                 else:
                     print(_t("Previous logging setting retained."))
@@ -1186,13 +1193,14 @@ def _make_output_dir(target: str) -> Path:
     domain_safe = _safe_domain_filename(target)
     suffix = f"{int(time.time())}_{random.randint(1000, 9999)}"
     candidates = [
-        Path("reports") / f"{domain_safe}_{suffix}",
+        report_directory() / f"{domain_safe}_{suffix}",
         Path.home() / "RavenEye_reports" / f"{domain_safe}_{suffix}",
         Path(f"RavenEye_reports_{domain_safe}_{suffix}"),
     ]
     for i, out_dir in enumerate(candidates):
         try:
-            out_dir.mkdir(parents=True, exist_ok=True)
+            prepare_parent(out_dir)
+            out_dir.mkdir(mode=0o700, exist_ok=False)
             if i > 0:
                 print(Fore.YELLOW + _t("Using an alternate report folder: {folder}").format(folder=out_dir) + Style.RESET_ALL)
             return out_dir

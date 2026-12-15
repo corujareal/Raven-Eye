@@ -1,67 +1,65 @@
 #!/usr/bin/env python3
-"""Build a clean RavenEye release archive without runtime/cache artifacts."""
-from pathlib import Path
-import shutil
+"""Build a source ZIP without local runtime files or a mutable staging tree."""
 import argparse
-import sys
+import os
+from pathlib import Path
+import tempfile
 import zipfile
 
-parser = argparse.ArgumentParser(description="Build a clean RavenEye v6.6.6 release ZIP.")
-parser.add_argument("name", nargs="?", default="RavenEye_v6_6_6_RELEASE", help="Nome base do ZIP (sem .zip)")
-parser.add_argument("--output", "-o", help="Caminho completo do ZIP de saída")
-args = parser.parse_args()
-
 ROOT = Path(__file__).resolve().parents[1]
-NAME = args.name
-OUT = Path(args.output).expanduser().resolve() if args.output else ROOT.parent / f"{NAME}.zip"
-TMP = ROOT.parent / f".{NAME}_build"
+EXCLUDED_NAMES = {".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+                  ".venv", "venv", ".raveneye_trash", "_vendor", ".playwright-browsers"}
+EXCLUDED_FILES = {"raveneye.db", ".coverage", ".env", "raven_eye_config.json",
+                  "raveneye.log", "raveneye_audit_log.txt"}
+RUNTIME_DIRS = {"reports", "data", "me", "output", "build", "dist"}
 
-EXCLUDED_NAMES = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".venv", "venv"}
-EXCLUDED_SUFFIXES = {".pyc", ".pyo"}
-EXCLUDED_FILES = {"raveneye.db", ".coverage", ".env", "raven_eye_config.json"}
-DYNAMIC_REPORT_DIRS = {Path("reports"), Path("data"), Path("me")}
-RUNTIME_FILES = {"raveneye.log", "raveneye_audit_log.txt"}
 
-def excluded(p: Path) -> bool:
-    rel = p.relative_to(ROOT)
-    if any(part in EXCLUDED_NAMES for part in rel.parts):
-        return True
-    if p.suffix.lower() in EXCLUDED_SUFFIXES:
-        return True
-    if p.name in EXCLUDED_FILES or p.name in RUNTIME_FILES:
-        return True
-    if any(rel == d or d in rel.parents for d in DYNAMIC_REPORT_DIRS):
-        # Runtime-generated reports/databases never belong in a source release.
-        return True
-    return False
+def excluded(path: Path) -> bool:
+    rel = path.relative_to(ROOT)
+    name = path.name
+    return (path.is_symlink() or rel.parts[0] in RUNTIME_DIRS or name in EXCLUDED_NAMES
+            or name in EXCLUDED_FILES or name.startswith(".raveneye-")
+            or (name.startswith(".env.") and name != ".env.example")
+            or name.endswith((".pyc", ".pyo", ".log", ".db", ".sqlite", ".sqlite3", ".zip"))
+            or any(part in name for part in (".log.", ".db-", ".sqlite-", ".sqlite3-"))
+            or (len(rel.parts) == 1 and name.startswith("RavenEye_")))
 
-if TMP.exists():
-    shutil.rmtree(TMP)
-if OUT.exists():
-    OUT.unlink()
-DEST = TMP
-DEST.mkdir(parents=True)
 
-for src in ROOT.rglob("*"):
-    if excluded(src) or src == OUT or TMP in src.parents:
-        continue
-    rel = src.relative_to(ROOT)
-    dst = DEST / rel
-    if src.is_dir():
-        dst.mkdir(parents=True, exist_ok=True)
-    else:
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst)
+def fail_on_error(error):
+    raise error
 
-with zipfile.ZipFile(OUT, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-    files = [p for p in DEST.rglob("*") if p.is_file()]
-    for p in sorted(files, key=lambda item: item.relative_to(TMP).as_posix()):
-        zf.write(p, p.relative_to(TMP).as_posix())
 
-with zipfile.ZipFile(OUT) as zf:
-    bad = [n for n in zf.namelist() if Path(n).name in EXCLUDED_FILES or any(x in Path(n).parts for x in EXCLUDED_NAMES) or Path(n).suffix.lower() in EXCLUDED_SUFFIXES]
-    if bad:
-        raise SystemExit(f"Release hygiene failure: {bad}")
+def build(destination: Path) -> None:
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError(destination)
+    with tempfile.TemporaryDirectory(dir=destination.parent) as temp:
+        staged = Path(temp) / "source.zip"
+        with zipfile.ZipFile(staged, "x", compression=zipfile.ZIP_DEFLATED) as archive:
+            for parent, directories, files in os.walk(ROOT, onerror=fail_on_error):
+                folder = Path(parent)
+                directories[:] = sorted(d for d in directories
+                                        if folder / d != staged.parent and not excluded(folder / d))
+                for name in sorted(files):
+                    path = folder / name
+                    if not excluded(path) and path.is_file() and path.stat().st_nlink == 1:
+                        archive.write(path, path.relative_to(ROOT).as_posix())
+        with zipfile.ZipFile(staged) as archive:
+            if archive.testzip() is not None or "RavenEye.py" not in archive.namelist():
+                raise ValueError("Invalid source archive")
+        staged.chmod(0o600)
+        os.link(staged, destination)
 
-shutil.rmtree(TMP)
-print(OUT)
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Build a clean RavenEye source ZIP.")
+    parser.add_argument("name", nargs="?", default="RavenEye_v6_6_6_RELEASE", help="ZIP basename")
+    parser.add_argument("--output", "-o", type=Path, help="Destination ZIP path")
+    args = parser.parse_args()
+    if Path(args.name).name != args.name:
+        parser.error("Use --output for a path")
+    output = args.output.expanduser().absolute() if args.output else ROOT.parent / f"{args.name}.zip"
+    try:
+        build(output)
+    except FileExistsError:
+        parser.error("The output already exists. Choose a new filename.")
+    print(output)

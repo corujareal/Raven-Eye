@@ -4,14 +4,18 @@ from __future__ import annotations
 
 from contextlib import closing
 import sqlite3
-import stat
+import os
+import shutil
+import tempfile
 import threading
 import time
 from pathlib import Path
 from typing import Any
 
+from raveneye.core.private_files import check_destination, prepare_parent, private_open
+from .local_settings import diagnostic_database_path
+
 SCHEMA_VERSION = 2
-_DEFAULT_DB = Path("data") / "raveneye.db"
 
 _SCHEMA = """
 PRAGMA journal_mode=WAL;
@@ -30,20 +34,26 @@ _LOCK = threading.RLock()
 
 
 def _db_path(config: dict[str, Any] | None = None) -> Path:
-    cfg = config or {}
-    raw = cfg.get("database_path", str(_DEFAULT_DB))
-    path = Path(raw).expanduser()
-    if not path.is_absolute():
-        path = Path.cwd() / path
-    return path
+    return diagnostic_database_path(config if config is not None else {})
+
+
+def storage_files(path: Path, *, writing: bool = False) -> dict[str, os.stat_result | None]:
+    return {suffix: check_destination(Path(str(path) + suffix), writing=writing)
+            for suffix in ("", "-wal", "-shm", "-journal")}
 
 
 def initialize(config: dict[str, Any] | None = None) -> Path:
     """Cria/verifica o banco e executa migrações idempotentes."""
     global _CONN, _OPEN_PATH
     path = _db_path(config)
-    path.parent.mkdir(parents=True, exist_ok=True)
     with _LOCK:
+        prepare_parent(path)
+        files = storage_files(path, writing=True)
+        if files[""] is None:
+            if any(files.values()):
+                raise PermissionError("Orphaned database files")
+            with private_open(path, "xb"):
+                pass
         if _CONN is not None and _OPEN_PATH == path:
             return path
         # Keep the working connection if the proposed database cannot be opened.
@@ -69,16 +79,47 @@ def initialize(config: dict[str, Any] | None = None) -> Path:
 
 
 def check_existing_database(path: Path) -> bool:
-    """Inspect an existing SQLite file without running startup migrations."""
-    info = path.stat()
-    if not stat.S_ISREG(info.st_mode) or info.st_size == 0:
+    """Check a stable, private copy. SQLite must never open the originals.
+
+    Even mode=ro can create a WAL index or update reader marks in shared
+    memory. Copy the database and committed WAL together, never its SHM
+    index. Fail closed if the source is changing or needs journal recovery.
+    """
+    before = storage_files(path)
+    main = before[""]
+    if main is None:
+        raise FileNotFoundError(path)
+    if not main.st_size:
         return False
-    # Escape spaces, ?, # and % before adding SQLite URI options. A read-only
-    # connection observes committed WAL data, including an active writer's WAL.
-    uri = path.as_uri() + "?mode=ro"
-    with closing(sqlite3.connect(uri, uri=True, timeout=5)) as connection:
-        connection.execute("PRAGMA trusted_schema=OFF")
-        return connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    journal = before["-journal"]
+    if journal and journal.st_size:
+        # PERSIST invalidates the header instead of deleting a committed journal.
+        with private_open(Path(str(path) + "-journal"), "rb") as stream:
+            if stream.read(8) != bytes(8):
+                return False
+
+    def identity(info):
+        return None if info is None else (
+            info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+        )
+
+    with tempfile.TemporaryDirectory(prefix="raveneye-check-") as folder:
+        snapshot = Path(folder) / "snapshot.db"
+        for suffix in ("", "-wal"):
+            if before[suffix] is None:
+                continue
+            with private_open(Path(str(path) + suffix), "rb") as source:
+                if identity(os.fstat(source.fileno())) != identity(before[suffix]):
+                    raise OSError("Database changed during verification")
+                with private_open(Path(str(snapshot) + suffix), "xb") as target:
+                    shutil.copyfileobj(source, target, length=1024 * 1024)
+        after = storage_files(path)
+        if any(identity(before[key]) != identity(after[key]) for key in before):
+            raise OSError("Database changed during verification")
+        uri = snapshot.as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True, timeout=5)) as connection:
+            connection.execute("PRAGMA trusted_schema=OFF")
+            return connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
 
 
 def integrity_check() -> bool:

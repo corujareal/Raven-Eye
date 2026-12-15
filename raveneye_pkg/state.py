@@ -12,13 +12,15 @@ reatribui ``state.config = load_config()``.
 
 
 import logging
-from logging.handlers import RotatingFileHandler
+from pathlib import Path
 import os
 import signal
 import sys
 import time
 import requests
-from raveneye.core.logger import RedactionFilter, redact
+from raveneye.core.logger import PrivateRotatingFileHandler as RotatingFileHandler, RedactionFilter, redact
+from raveneye.core.private_files import prepare_parent
+from raveneye_pkg.local_settings import installed
 
 
 from raveneye_pkg.i18n import translate
@@ -110,6 +112,8 @@ def _setup_logger(log_file: str, level_name: str = "WARNING") -> bool:
     level = getattr(logging, level_name.upper(), logging.WARNING)
     if log_file:
         try:
+            if installed():
+                prepare_parent(Path(log_file))
             handler = RotatingFileHandler(log_file, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8")
         except (OSError, ValueError) as exc:
             language = config.get("language")
@@ -194,12 +198,9 @@ def check_dependencies() -> None:
     headless crawl is requested. It must not block the CLI or the
     static crawler merely because Firefox or WebKit is not installed.
     """
-    from raveneye_pkg.doctor import REQUIRED_DEPENDENCIES, _available
+    from raveneye_pkg.doctor import _available, runtime_dependencies
 
-    modules = list(REQUIRED_DEPENDENCIES)
-    if sys.platform == "linux":
-        modules.append("uvloop")
-    missing = [name for name in modules if not _available(name)]
+    missing = [name for name in runtime_dependencies() if not _available(name)]
     if missing:
         language = config.get("language", "pt")
         message = translate(language, "Missing packages: {names}").format(names=", ".join(missing))

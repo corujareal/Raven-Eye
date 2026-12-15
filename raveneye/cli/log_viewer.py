@@ -8,10 +8,10 @@ import re
 import shutil
 import signal
 import threading
-import unicodedata
 from datetime import datetime, timezone
 from uuid import uuid4
 from raveneye_pkg.i18n import LocalDisplayError, saved_language, translate
+from raveneye.core import json_safety
 from raveneye.core.logger import redact_data, redact_text
 from raveneye.reports.local import new_export, read_saved_report, redact_event
 
@@ -22,13 +22,40 @@ _INVALID_UTF8 = re.compile(r"[\udc80-\udcff]")
 
 
 def _decode_errors(path: pathlib.Path) -> str:
-    return "surrogateescape" if path.suffix.lower() == ".jsonl" else "replace"
+    return "surrogateescape" if path.suffix.lower() in {".json", ".jsonl"} else "replace"
 
 
 def _parse_record(line: str):
     if not line.isascii() and _INVALID_UTF8.search(line):
         raise ValueError("Invalid UTF-8")
-    return json.loads(line)
+    return json_safety.loads(line)
+
+
+# C0/C1 controls, bidi marks, embeddings, overrides and isolates.
+_TERMINAL_CONTROLS = dict.fromkeys((
+    *range(32), *range(127, 160), 0x061C, 0x200E, 0x200F,
+    *range(0x202A, 0x202F), *range(0x2066, 0x206A),
+), " ")
+
+
+def _terminal_text(raw: str) -> str:
+    return raw.translate(_TERMINAL_CONTROLS)
+
+
+def _plain_notes(raw: str) -> bool:
+    """Legacy notes are unstructured throughout. Never expose mixed records."""
+    if any(char in raw for char in '{}[]"') or _INVALID_UTF8.search(raw):
+        return False
+    for line in raw.splitlines():
+        if line.strip():
+            try:
+                _parse_record(line)
+            except json.JSONDecodeError:
+                continue
+            except ValueError:
+                return False
+            return False
+    return True
 
 
 def _safe_log_line(line: str, *, language: str = "pt", jsonl: bool = False) -> str:
@@ -38,7 +65,7 @@ def _safe_log_line(line: str, *, language: str = "pt", jsonl: bool = False) -> s
     except (ValueError, RecursionError):
         if (jsonl and line.strip()) or line.lstrip().startswith(("{", "[{")):
             return translate(language, "[Invalid JSONL record hidden]") + "\n"
-        return "".join(" " if unicodedata.category(char) == "Cc" else char for char in redact_text(line.rstrip("\r\n"))) + "\n"
+        return _terminal_text(redact_text(line.rstrip("\r\n"))) + "\n"
 
 
 def _display_record(value, *, language: str, indent: int | None = None) -> str:
@@ -49,7 +76,7 @@ def _display_record(value, *, language: str, indent: int | None = None) -> str:
 
     def terminal_safe(raw):
         if isinstance(raw, str):
-            return "".join(" " if unicodedata.category(char) == "Cc" else char for char in raw)
+            return _terminal_text(raw)
         if isinstance(raw, list):
             return [terminal_safe(item) for item in raw]
         if isinstance(raw, dict):
@@ -64,7 +91,7 @@ def _display_record(value, *, language: str, indent: int | None = None) -> str:
         target = str(value.get("target", t("[target omitted]")))
 
         def compact(raw, limit: int = 320) -> str:
-            text = "".join(" " if unicodedata.category(char) == "Cc" else char for char in str(raw or ""))
+            text = _terminal_text(str(raw or ""))
             return " ".join(text.split())[:limit]
 
         if event == "scan.summary":
@@ -117,16 +144,19 @@ def _display_record(value, *, language: str, indent: int | None = None) -> str:
 def _read_document(raw: str, language: str | None):
     """Recognize complete JSON, including older line-delimited .json files."""
     try:
-        return json.loads(raw)
+        return json_safety.loads(raw)
     except json.JSONDecodeError:
-        if not raw.lstrip().startswith(("{", "[")):
-            return None  # Some older .json files are plain text.
-    try:
-        return [json.loads(line) for line in raw.split("\n") if line.strip()]
-    except json.JSONDecodeError:
-        raise LocalDisplayError(translate(
-            language or saved_language(), "The JSON file is incomplete or invalid."
-        )) from None
+        if _plain_notes(raw):
+            return None
+        try:
+            return [json_safety.loads(line) for line in raw.split("\n") if line.strip()]
+        except ValueError:
+            pass
+    except ValueError:
+        pass
+    raise LocalDisplayError(translate(
+        language or saved_language(), "The JSON file is incomplete or invalid."
+    )) from None
 
 
 def read_log_lines(path: pathlib.Path, *, language: str) -> list[str]:
@@ -137,6 +167,14 @@ def read_log_lines(path: pathlib.Path, *, language: str) -> list[str]:
             document = _read_document(stream.read(), language)
             if document is not None:
                 return _display_record(document, language=language, indent=2).splitlines()
+            stream.seek(0)
+        if jsonl:
+            # Only legacy plain-text files need a second pass.
+            for line in stream:
+                if line.strip() and not _plain_notes(line):
+                    break
+            else:
+                jsonl = False
             stream.seek(0)
         return [_safe_log_line(line, language=language, jsonl=jsonl).rstrip("\n") for line in stream]
 
@@ -243,8 +281,8 @@ async def watch(path: str, interval: float = .5, *, language: str = "pt"):
                         # Rewritten snapshots may keep their size. Never print a
                         # partially written document as unstructured text.
                         try:
-                            document = json.load(stream)
-                        except (json.JSONDecodeError, UnicodeDecodeError):
+                            document = json_safety.loads(stream.read().decode("utf-8-sig"))
+                        except ValueError:
                             pass
                         else:
                             print(_display_record(document, language=language, indent=2), end="")
@@ -253,6 +291,9 @@ async def watch(path: str, interval: float = .5, *, language: str = "pt"):
                             pos = 0
                         stream.seek(pos)
                         for raw in stream:
+                            if suffix != ".jsonl" and not raw.endswith(b"\n"):
+                                # A split byte or field name must be redacted as one line.
+                                break
                             line = raw.decode("utf-8-sig", errors=errors)
                             if not raw.endswith(b"\n") and (suffix == ".jsonl" or line.lstrip().startswith(("{", "["))):
                                 try:
@@ -344,7 +385,7 @@ def _write_export(out, requested, rows, source_name, *, report=None, language=No
         elif requested == "jsonl":
             with staged.open("w", encoding="utf-8") as stream:
                 for row in rows:
-                    stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+                    stream.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
         else:
             from raveneye.reports.pdf import render_pdf
             if report is None:
@@ -396,13 +437,29 @@ def export_category(path: str, category: str, output: str, fmt: str | None = Non
     aliases = {"md": "markdown", "json": "jsonl", "jsonlines": "jsonl"}
     requested = aliases.get(requested, requested)
     out = _export_destination(src, output, requested, language)
-    rows = []
     with src.open(encoding="utf-8-sig", errors=_decode_errors(src)) as f:
-        for obj in _export_records(f, language, strict=src.suffix.lower() == ".jsonl"):
-            if isinstance(obj, dict) and _matches_category(obj, category):
-                rows.append(redact_event(obj))
+        records = _export_records(f, language, strict=src.suffix.lower() == ".jsonl")
+        rows = (redact_event(obj) for obj in records if isinstance(obj, dict) and _matches_category(obj, category))
+        return _write_export(out, requested, rows if requested == "jsonl" else list(rows),
+                             src.name, language=language)
 
-    return _write_export(out, requested, rows, src.name, language=language)
+
+def _jsonl_rows(stream, language):
+    """Stream valid records. Accept only wholly unstructured legacy notes."""
+    seen = False
+    try:
+        for obj in _export_records(stream, language, strict=True):
+            seen = True
+            yield _export_row(obj)
+    except LocalDisplayError:
+        if seen:
+            raise
+        stream.seek(0)
+        if not all(_plain_notes(line) for line in stream):
+            raise
+        stream.seek(0)
+        for i, line in enumerate(stream, 1):
+            yield {"line": i, "content": redact_text(line.rstrip("\r\n"))}
 
 
 def export_report_file(path: str, output: str, fmt: str, *, language=None):
@@ -426,6 +483,12 @@ def export_report_file(path: str, output: str, fmt: str, *, language=None):
             return out
         raise _ExportInputError(language, "A PDF can only be copied to another PDF.")
 
+    if src.suffix.lower() == ".jsonl":
+        with src.open(encoding="utf-8-sig", errors=_decode_errors(src)) as stream:
+            records = _jsonl_rows(stream, language)
+            return _write_export(out, requested, records if requested == "jsonl" else list(records),
+                                 src.name, language=language)
+
     raw = src.read_text(encoding="utf-8-sig", errors=_decode_errors(src))
     rows = []
     saved_report = None
@@ -442,15 +505,6 @@ def export_report_file(path: str, output: str, fmt: str, *, language=None):
                 rows = [_export_row(obj) for obj in records]
                 if not rows:
                     rows = [{"value": []}]
-    elif src.suffix.lower() == ".jsonl":
-        # Older reports may contain plain text under a .jsonl name. Only
-        # fall back when the entire file is unstructured.
-        try:
-            for obj in _export_records(raw.split("\n"), language, strict=True):
-                rows.append(_export_row(obj))
-        except LocalDisplayError:
-            if rows or any(char in raw for char in '{}[]"') or _INVALID_UTF8.search(raw):
-                raise
     if not rows:
         rows = [{"line": i, "content": redact_text(line)} for i, line in enumerate(raw.splitlines(), 1)]
     return _write_export(out, requested, rows, src.name, report=saved_report, language=language)

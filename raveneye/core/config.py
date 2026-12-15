@@ -1,5 +1,6 @@
 from __future__ import annotations
-import json, os
+import os
+from . import json_safety
 from pathlib import Path
 from typing import Any
 try:
@@ -81,7 +82,7 @@ def _load_file(p: Path) -> dict[str, Any]:
         import yaml
         return yaml.safe_load(p.read_text(encoding='utf-8')) or {}
     if p.suffix.lower() == '.json':
-        return json.loads(p.read_text(encoding='utf-8'))
+        return json_safety.loads(p.read_text(encoding='utf-8'))
     if p.suffix.lower() == '.toml':
         import tomllib
         return tomllib.loads(p.read_text(encoding='utf-8'))
