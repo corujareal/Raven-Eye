@@ -211,3 +211,73 @@ def test_doctor_checks_ownership_policy_before_files_exist(local_only, monkeypat
         assert not result["filesystem"][field]
     assert not result["ok"]
     assert not list(local_only.iterdir())
+
+
+@pytest.mark.parametrize("index,code,options,slogan,uid", [
+    ("1", "en", "Options", "I see you", "Effective UID"),
+    ("2", "pt", "Opções", "Eu vejo você", "UID efetivo"),
+    ("3", "es", "Opciones", "Te veo", "UID efectivo"),
+    ("4", "ru", "Параметры", "Я тебя вижу", "Эффективный UID"),
+])
+def test_unsaved_language_across_local_interfaces(local_only, monkeypatch, index, code, options, slogan, uid):
+    from click.testing import CliRunner
+    import RavenEye
+    from raveneye.cli.main import main
+    from raveneye_pkg import i18n
+
+    previous = "es" if code == "en" else "en"
+    settings = local_only / CONFIG_FILE
+    settings.write_text(json.dumps({"language": previous}))
+    monkeypatch.setattr(state, "config", {"language": previous})
+    assert i18n.choose_language(state.config, lambda _: index, lambda _: None)
+    assert i18n.saved_language() == previous
+    runner = CliRunner()
+    result = runner.invoke(main, ["log-export", "--help"])
+    assert result.exit_code == 0 and options + ":" in result.output
+    assert slogan in runner.invoke(main, ["version"]).output
+    assert slogan in RavenEye._build_argparser().format_help()
+    assert uid in doctor.render_doctor(doctor.run_doctor({}))
+    assert i18n.saved_language() == previous
+    assert list(local_only.iterdir()) == [settings]
+
+
+@pytest.mark.parametrize("as_json", [True, False])
+def test_imported_doctor_never_starts_app(local_only, monkeypatch, capsys, as_json):
+    import RavenEye
+
+    live = {"language": "ru"}
+    monkeypatch.setattr(state, "config", live)
+    settings = local_only / CONFIG_FILE
+    settings.write_text('{"language":"es","log_file":"missing/PRIVATE.log"}')
+    monkeypatch.setattr(RavenEye, "initialize_database", lambda *_: pytest.fail("opened a database"))
+    args = RavenEye._build_argparser().parse_args(["doctor"] + (["--json"] if as_json else []))
+    with pytest.raises(SystemExit) as exc:
+        RavenEye.main(args)
+    assert exc.value.code == 1
+    out = capsys.readouterr()
+    assert "PRIVATE" not in out.out + out.err
+    if as_json:
+        result = json.loads(out.out)
+        assert not result["ok"] and not result["filesystem"]["log_path_ready"]
+    else:
+        assert "Эффективный UID" in out.out
+    assert state.config is live
+    assert list(local_only.iterdir()) == [settings]
+
+
+def test_imported_local_commands_do_not_reset_the_session(local_only, monkeypatch, capsys):
+    import RavenEye
+
+    Path(CONFIG_FILE).write_text('{"language":"en"}')
+    live = {"language": "ru"}
+    monkeypatch.setattr(state, "config", live)
+    for command in (["report"], ["logs"]):
+        args = RavenEye._build_argparser().parse_args(command)
+        if command == ["report"]:
+            RavenEye.main(args)
+            assert "форматы" in capsys.readouterr().out.lower()
+        else:
+            with pytest.raises(SystemExit) as error:
+                RavenEye.main(args)
+            assert "Выберите" in str(error.value)
+        assert state.config is live

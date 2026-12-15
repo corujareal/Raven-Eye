@@ -50,13 +50,13 @@ for _sp in _venv_site_packages():
 
 from raveneye_pkg.constants import TOOL_VERSION
 from raveneye_pkg.credits import verify_integrity
-from raveneye_pkg.i18n import LocalDisplayError, saved_language, translate
+from raveneye_pkg.i18n import LocalDisplayError, current_language, saved_language, translate
 
-_LANGUAGE = saved_language()
+_BOOTSTRAP_LANGUAGE = saved_language() if __name__ == "__main__" else None
 
 
 def _t(key: str) -> str:
-    return translate(_LANGUAGE, key)
+    return translate(current_language(fallback=_BOOTSTRAP_LANGUAGE), key)
 
 
 
@@ -83,6 +83,13 @@ class _LocalFormatter(argparse.RawDescriptionHelpFormatter):
     def start_section(self, heading):
         titles = {"options": _t("Options"), "positional arguments": _t("Positional arguments")}
         super().start_section(titles.get(heading, heading))
+
+
+class _RootParser(argparse.ArgumentParser):
+    def error(self, message):
+        # argparse embeds unknown commands and option values in the message.
+        self.print_usage(sys.stderr)
+        self.exit(2, f"{_t('[ERROR]')} {_t('Invalid arguments. See --help.')}\n")
 
 
 class _CommandParser(argparse.ArgumentParser):
@@ -127,7 +134,7 @@ def _local_parser(sub, name: str, description: str) -> argparse.ArgumentParser:
 
 
 def _build_argparser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _RootParser(
         prog="raven",
         description=f"RavenEye v{TOOL_VERSION} — {_t('I see you')}\n\n" + _t("Open the interactive menu without arguments."),
         formatter_class=_LocalFormatter,
@@ -232,6 +239,20 @@ def _check_local_database() -> None:
     raise SystemExit("integrity=FAILED\n" + message)
 
 
+def _show_doctor(as_json: bool) -> None:
+    """Check persisted settings without initializing the interactive application."""
+    import json
+    from raveneye_pkg.doctor import run_doctor, render_doctor
+
+    result = run_doctor()
+    if as_json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        print(render_doctor(result, current_language(fallback=_BOOTSTRAP_LANGUAGE)))
+    if not result.get("ok"):
+        raise SystemExit(1)
+
+
 # Parse once before importing optional UI packages. Help, version and local
 # diagnostics stay usable even when the installation is incomplete.
 if __name__ == "__main__":
@@ -241,11 +262,8 @@ if __name__ == "__main__":
         _check_local_database()
         raise SystemExit(0)
     if _args.command == "doctor":
-        import json
-        from raveneye_pkg.doctor import run_doctor, render_doctor
-        result = run_doctor()
-        print(json.dumps(result, ensure_ascii=False, indent=2) if _args.json else render_doctor(result, _LANGUAGE))
-        raise SystemExit(0 if result.get("ok") else 1)
+        _show_doctor(_args.json)
+        raise SystemExit(0)
     if _args.command == "report" and _args.version:
         print(_t("Available formats:"), _FORMAT_LABELS)
         raise SystemExit(0)
@@ -312,7 +330,7 @@ def _run_command(args) -> bool:
 
         if args.watch:
             try:
-                run_watch(args.watch, language=_LANGUAGE)
+                run_watch(args.watch, language=current_language())
             except KeyboardInterrupt:
                 print("[WATCH] " + _t("stopped."))
         elif args.delete:
@@ -429,10 +447,16 @@ def main(args=None) -> None:
         _check_local_database()
         return
 
-    state.config = load_config()
+    if args.command == "doctor":
+        _show_doctor(args.json)
+        return
+
     if args.command in {"report", "logs"}:
         import sqlite3
+        previous = state.config
         try:
+            if not previous:
+                state.config = load_config()
             _run_command(args)
         except FileExistsError:
             raise SystemExit(_t("The output file already exists. Choose another name.")) from None
@@ -440,8 +464,11 @@ def main(args=None) -> None:
             raise SystemExit(str(exc)) from None
         except (OSError, ValueError, TypeError, RuntimeError, sqlite3.Error) as exc:
             raise SystemExit(_t("Could not read or write the file ({error}).").format(error=type(exc).__name__)) from None
+        finally:
+            state.config = previous
         return
 
+    state.config = load_config()
     if state.config.get("_config_unreadable"):
         raise SystemExit(_t("Cannot read settings. File paths could not be verified."))
     try:

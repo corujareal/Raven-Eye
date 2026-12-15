@@ -1,5 +1,7 @@
 """Local UI translations. Fresh profiles use English. Existing preferences take precedence."""
 
+import sys
+
 from .local_settings import read_settings
 
 LANGUAGE_NAMES = {"en": "English", "pt": "Português", "es": "Español", "ru": "Русский"}
@@ -14,6 +16,11 @@ CATALOG = {
     "Local database initialized.": ("Banco local inicializado.", "Base de datos local inicializada.", "Локальная база данных инициализирована."),
     "Local database unavailable ({error}).": ("Banco local indisponível ({error}).", "Base de datos local no disponible ({error}).", "Локальная база данных недоступна ({error})."),
     "Permission denied when opening the local database.": ("Permissão negada ao abrir o banco local.", "Permiso denegado al abrir la base de datos local.", "Доступ запрещён при открытии локальной базы данных."),
+    "Settings changed while saving. The newer file was preserved.": (
+        "As configurações mudaram durante a gravação. O arquivo mais recente foi preservado.",
+        "La configuración cambió mientras se guardaba. Se conservó el archivo más reciente.",
+        "Настройки изменились во время сохранения. Более новая версия файла сохранена.",
+    ),
     "Permission denied when saving settings.": ("Permissão negada ao salvar as configurações.", "Permiso denegado al guardar la configuración.", "Доступ запрещён при сохранении настроек."),
     "Using an alternate report folder: {folder}": ("Usando outra pasta para os relatórios: {folder}", "Se usará otra carpeta para los informes: {folder}", "Для отчётов используется другая папка: {folder}"),
     "Permission denied when creating the report folder.": ("Permissão negada ao criar a pasta de relatórios.", "Permiso denegado al crear la carpeta de informes.", "Доступ запрещён при создании папки отчётов."),
@@ -384,6 +391,18 @@ def saved_language() -> str:
     except (OSError, ValueError, RecursionError):
         pass
     return "pt"
+
+
+def current_language(language: str | None = None, *, fallback: str | None = None) -> str:
+    """An explicit override takes precedence over the live session and disk."""
+    if language is not None:
+        return normalize_language(language)
+    # Loading state here would import optional packages and install signal
+    # handlers even for standalone help or diagnostics under python -S.
+    config = getattr(sys.modules.get("raveneye_pkg.state"), "config", None)
+    if config and "language" in config:
+        return normalize_language(config["language"])
+    return normalize_language(fallback) if fallback is not None else saved_language()
 
 
 def normalize_language(value: object) -> str:

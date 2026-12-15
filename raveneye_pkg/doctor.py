@@ -252,8 +252,11 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
     return checks
 
 
-def render_doctor(result: dict[str, Any], language: str = "pt") -> str:
-    from raveneye_pkg.i18n import translate
+def render_doctor(result: dict[str, Any], language: str | None = None) -> str:
+    from raveneye_pkg.i18n import current_language, translate
+
+    # Standalone renderers historically used Portuguese without a profile.
+    language = current_language(language, fallback="pt")
 
     def t(key: str, **fields) -> str:
         return translate(language, key).format(**fields)

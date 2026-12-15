@@ -11,7 +11,7 @@ files.
 from pathlib import Path
 from functools import lru_cache, partial
 from raveneye_pkg.constants import TOOL_VERSION
-from raveneye_pkg.i18n import LocalDisplayError, saved_language, translate
+from raveneye_pkg.i18n import LocalDisplayError, current_language, translate
 from datetime import datetime, timezone
 from xml.sax.saxutils import escape
 
@@ -205,7 +205,7 @@ if _REPORTLAB_AVAILABLE:
 
 def render_pdf(report: dict, filename: str, *, language: str | None = None) -> str:
     """Render a polished, self-contained PDF and return its path."""
-    locale = language or saved_language()
+    locale = current_language(language)
     t = partial(translate, locale)
     if not _REPORTLAB_AVAILABLE:
         raise LocalDisplayError(t("PDF export requires ReportLab and Pillow."))

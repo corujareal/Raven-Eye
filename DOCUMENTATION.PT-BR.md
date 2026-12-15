@@ -17,15 +17,23 @@ O projeto usa Python 3.11 a 3.14. Na raiz da cópia local, confira os destinos e
 
 O campo `filesystem.database_path_ready` de `raven doctor --json` indica se o caminho configurado parece utilizável. O diagnóstico não cria pastas. Para conferir um banco existente, use `raven database --integrity`. A verificação abre o SQLite em modo de somente leitura e retorna `integrity=OK` em caso de sucesso. Se o arquivo estiver ausente, vazio ou ilegível, o comando retorna `integrity=FAILED` sem criar ou reinicializar o banco. A verificação do banco usa apenas a biblioteca padrão do Python com suporte a SQLite.
 
-O menu inicial e o `doctor` mostram o UID efetivo da sessão quando o sistema fornece essa informação. No JSON, `environment.effective_uid` identifica a conta usada pelo processo. O campo `filesystem.settings_readable` indica se foi possível carregar as configurações ou usar os padrões na ausência do arquivo. Quando esse campo é verdadeiro, `filesystem.log_path_ready` estima se é possível gravar e rotacionar o log. O valor `null` indica que o log está desativado. Essas verificações não alteram permissões. Os erros do inicializador e os avisos finais sobre o comando global usam `RAVENEYE_LANG` (pt, en, es, ru).
+O menu inicial e o `doctor` mostram o UID efetivo da sessão quando o sistema fornece essa informação. No JSON, `environment.effective_uid` identifica a conta usada pelo processo. O campo `filesystem.settings_readable` indica se foi possível carregar as configurações ou usar os padrões na ausência do arquivo. Quando esse campo é verdadeiro, `filesystem.log_path_ready` estima se é possível gravar e rotacionar o log. O valor `null` indica que o log está desativado. Essas verificações não alteram permissões.
+
+A ajuda e a prévia do instalador, os erros do inicializador e os avisos finais sobre o comando global usam `RAVENEYE_LANG` (`pt`, `en`, `es`, `ru`). Para conferir os destinos em português, use `RAVENEYE_LANG=pt sh installer/install.sh --dry-run`.
+
+Use caminhos absolutos, sem links simbólicos, barras duplicadas nem barra final. O instalador preserva as pastas de trabalho Git e recusa um arquivo `raven.home` sem o comando correspondente. Se houver uma recusa, confira os destinos antes de tentar novamente.
+
+Se uma atualização falhar ou receber `TERM` antes de concluir, o instalador tenta restaurar os arquivos anteriores, inclusive o inventário usado na remoção. Se a restauração falhar, guarde a cópia de segurança indicada na mensagem. Um desligamento abrupto ou `SIGKILL` impede essa recuperação automática.
 
 ## Idioma e preferências
 
-Abra **2 → 33**. Escolha **1** para inglês, **2** para português, **3** para espanhol ou **4** para russo. **00** cancela. Use **32** para gravar a configuração. A saída normal também tenta salvar e informa o resultado. O idioma muda imediatamente nos menus traduzidos. Os nomes dos comandos e as chaves dos arquivos estruturados permanecem estáveis.
+Abra **2 → 33**. Escolha **1** para inglês, **2** para português, **3** para espanhol ou **4** para russo. **00** cancela. Use **32** para gravar a configuração. A saída normal também tenta salvar e informa o resultado. Na mesma sessão, a ajuda, a versão, os diagnósticos, o leitor de logs e os PDFs já usam o idioma escolhido. Um novo processo usa a preferência salva. O `doctor` verifica os caminhos gravados em disco, mesmo quando a sessão mostra o resultado em outro idioma. Os nomes dos comandos e as chaves dos arquivos estruturados permanecem estáveis.
 
 ## Relatórios e logs
 
 Em **1 → 6**, use `export` para escolher um arquivo, o formato e o destino. Para converter um JSON do Raven Eye em HTML, use `raven report resultado.json -f html -o resumo.html`. Escolha um arquivo de saída novo. A conversão não faz requisições de rede. O leitor reconhece `grep`, `head`, `tail`, `watch` e `delete`. A confirmação literal `SIM` move o arquivo para `.raveneye_trash/`.
+
+A lixeira deve pertencer à sua conta e ser acessível apenas por você. O programa recusa arquivos com vários links físicos e caminhos com links simbólicos. Ao mover um arquivo entre sistemas de arquivos, ele primeiro verifica se a cópia terminou e se o original permaneceu inalterado.
 
 Escolha um nome novo ao exportar logs em CSV, JSONL ou PDF. O Raven Eye preserva arquivos existentes e cria a saída com acesso restrito ao usuário. O PDF gerado pelo menu usa o idioma da sessão, mesmo antes de salvar as preferências. Ao copiar um PDF existente, o conteúdo permanece igual.
 

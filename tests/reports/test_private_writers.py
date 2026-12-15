@@ -90,3 +90,36 @@ def test_reject_replaced_staging_file(tmp_path):
         with new_export(tmp_path / "out") as staged:
             staged.symlink_to(victim)
     assert victim.stat().st_mode == before and not (tmp_path / "out").is_symlink()
+
+
+def test_pdf_index_does_not_import_another_files_contents(tmp_path):
+    source = tmp_path / "new.pdf"
+    source.write_bytes(b"%PDF-1.4\nexample")
+    secret = tmp_path / "private.txt"
+    secret.write_bytes(b"PRIVATE\n")
+    folder = tmp_path / "published"
+    folder.mkdir()
+    index = folder / "INDEX.txt"
+    index.hardlink_to(secret)
+    latest = folder / "LATEST.pdf"
+    latest.write_bytes(b"%PDF-1.4\nold")
+    with pytest.raises(PermissionError):
+        reports._publish_pdf_for_easy_access(str(source), str(folder))
+    assert secret.read_bytes() == b"PRIVATE\n" and index.samefile(secret)
+    assert latest.read_bytes() == b"%PDF-1.4\nold"
+    assert set(folder.iterdir()) == {index, latest}
+
+
+def test_pdf_index_accepts_read_access_time_changes(tmp_path):
+    import os
+
+    folder = tmp_path / "pdfs"
+    folder.mkdir()
+    index = folder / "INDEX.txt"
+    index.write_text("2025 | first.pdf\n")
+    os.utime(index, (1, 2))
+    source = tmp_path / "second.pdf"
+    source.write_bytes(b"%PDF-1.4\nlast")
+    reports._publish_pdf_for_easy_access(str(source), str(folder))
+    assert index.read_text().splitlines()[1] == "2025 | first.pdf"
+    assert index.read_text().splitlines()[0].endswith("| second.pdf")

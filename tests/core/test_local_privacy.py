@@ -140,3 +140,48 @@ def test_invalid_utf8_in_json_key_cannot_expose_private_value(tmp_path):
     with pytest.raises(LocalDisplayError):
         logs.read_log_lines(original, language="en")
     assert list(tmp_path.iterdir()) == [original]
+
+
+def test_log_reader_and_export_use_the_session_language(tmp_path, monkeypatch, capsys):
+    from click.testing import CliRunner
+    from raveneye.cli.main import main
+
+    monkeypatch.chdir(tmp_path)
+    Path(CONFIG_FILE).write_text('{"language":"en"}')
+    monkeypatch.setattr(state, "config", {"language": "ru"})
+    src = Path("events.jsonl")
+    src.write_text('{"field":"PRIVATE"\n')
+
+    async def stop(_):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(logs.asyncio, "sleep", stop)
+    runner = CliRunner()
+    result = runner.invoke(main, ["log-watch", str(src)])
+    assert result.exit_code == 0 and "запись JSONL скрыта" in result.output
+    assert "PRIVATE" not in result.output
+    result = runner.invoke(main, ["log-export", str(src), "local", "--output", "out.csv"])
+    assert result.exit_code == 1 and "строка 1" in result.output and "PRIVATE" not in result.output
+    with pytest.raises(LocalDisplayError, match="строка 1"):
+        logs.export_report_file(src, "copy", "csv")
+    with pytest.raises(LocalDisplayError, match="línea 1"):
+        logs.export_report_file(src, "copy", "csv", language="es")
+    assert not list(tmp_path.glob("*.csv"))
+    with pytest.raises(KeyboardInterrupt):
+        logs.run_watch(str(src))
+    assert "запись JSONL скрыта" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("requested,heading", [(None, "Сводка"), ("es", "Resumen ejecutivo")])
+def test_standalone_pdf_language_precedence(tmp_path, monkeypatch, requested, heading):
+    from raveneye.reports import pdf
+
+    if not shutil.which("pdftotext") or pdf._font_pair()[0] == "Helvetica":
+        pytest.skip("Requires pdftotext and a local Cyrillic font")
+    monkeypatch.chdir(tmp_path)
+    Path(CONFIG_FILE).write_text('{"language":"en"}')
+    monkeypatch.setattr(state, "config", {"language": "ru"})
+    path = tmp_path / "session.pdf"
+    pdf.render_pdf({"target": {"domain": "Проверка.test"}}, str(path), language=requested)
+    text = subprocess.check_output(["pdftotext", "-layout", str(path), "-"], encoding="utf-8")
+    assert heading in text and "Проверка.test" in text and "Executive summary" not in text

@@ -6,7 +6,7 @@ import click
 from rich.console import Console
 
 from raveneye_pkg.constants import TOOL_VERSION
-from raveneye_pkg.i18n import LocalDisplayError, saved_language, translate
+from raveneye_pkg.i18n import LocalDisplayError, current_language, translate
 from ..core.config import load_config
 from ..crawler.engine import Crawler
 from ..crawler.filters import Scope
@@ -19,9 +19,9 @@ console = Console()
 def _t(key: str) -> str:
     ctx = click.get_current_context(silent=True)
     if ctx is None:
-        return translate(saved_language(), key)
+        return translate(current_language(), key)
     if "raveneye.language" not in ctx.meta:
-        ctx.meta["raveneye.language"] = saved_language()
+        ctx.meta["raveneye.language"] = current_language()
     return translate(ctx.meta["raveneye.language"], key)
 
 
@@ -78,7 +78,19 @@ class _LocalHelp:
 
 
 class _Group(_LocalHelp, click.Group):
-    pass
+    def parse_args(self, ctx, args):
+        if not args:  # Keep Click's normal no-argument help.
+            return super().parse_args(ctx, args)
+        try:
+            return super().parse_args(ctx, args)
+        except click.UsageError:
+            raise _LocalUsageError(_t("Invalid arguments. See --help."), ctx) from None
+
+    def resolve_command(self, ctx, args):
+        try:
+            return super().resolve_command(ctx, args)
+        except click.UsageError:
+            raise _LocalUsageError(_t("Invalid arguments. See --help."), ctx) from None
 
 
 class _LocalFailure(click.ClickException):
@@ -157,7 +169,7 @@ def crawler(urls,output,max_pages,scope,exclude,headless):
 def log_watch(path):
     """Watch a local log until interrupted."""
     try:
-        run_watch(path, language=saved_language())
+        run_watch(path, language=current_language())
     except KeyboardInterrupt:
         click.echo("[WATCH] " + _t("stopped."))
 

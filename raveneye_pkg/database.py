@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from raveneye.core.private_files import check_destination, prepare_parent, private_open
+from raveneye.core.private_files import check_destination, file_version, prepare_parent, private_open
 from .local_settings import diagnostic_database_path
 
 SCHEMA_VERSION = 2
@@ -98,23 +98,18 @@ def check_existing_database(path: Path) -> bool:
             if stream.read(8) != bytes(8):
                 return False
 
-    def identity(info):
-        return None if info is None else (
-            info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
-        )
-
     with tempfile.TemporaryDirectory(prefix="raveneye-check-") as folder:
         snapshot = Path(folder) / "snapshot.db"
         for suffix in ("", "-wal"):
             if before[suffix] is None:
                 continue
             with private_open(Path(str(path) + suffix), "rb") as source:
-                if identity(os.fstat(source.fileno())) != identity(before[suffix]):
+                if file_version(os.fstat(source.fileno())) != file_version(before[suffix]):
                     raise OSError("Database changed during verification")
                 with private_open(Path(str(snapshot) + suffix), "xb") as target:
                     shutil.copyfileobj(source, target, length=1024 * 1024)
         after = storage_files(path)
-        if any(identity(before[key]) != identity(after[key]) for key in before):
+        if any(file_version(before[key]) != file_version(after[key]) for key in before):
             raise OSError("Database changed during verification")
         uri = snapshot.as_uri() + "?mode=ro"
         with closing(sqlite3.connect(uri, uri=True, timeout=5)) as connection:

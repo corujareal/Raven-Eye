@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 from raveneye.core import json_safety
-from raveneye.core.private_files import prepare_parent
+from raveneye.core.private_files import check_destination, file_version, prepare_parent, private_open
 from raveneye_pkg.local_settings import report_directory
 from raveneye.reports.local import (
     finite_number as _finite_number, new_export, new_text_file, read_saved_report,
@@ -25,25 +25,21 @@ from raveneye.reports.local import (
 )
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
-from raveneye_pkg.i18n import LocalDisplayError, normalize_language, saved_language, translate
+from raveneye_pkg.i18n import LocalDisplayError, current_language, translate
 from raveneye_pkg.state import vprint
 from raveneye_pkg.constants import TOOL_NAME, TOOL_VERSION
 
 
-def _language() -> str:
-    return normalize_language(state.config["language"]) if "language" in state.config else saved_language()
-
-
 def _saved(kind: str, path: str) -> None:
     if not state.QUIET_MODE:
-        message = translate(_language(), "{kind} saved to {path}")
+        message = translate(current_language(), "{kind} saved to {path}")
         vprint(1, message.format(kind=kind, path=path))
 
 
 def _save_error(kind: str, exc: Exception) -> str:
     if isinstance(exc, LocalDisplayError):
         return str(exc)
-    template = translate(_language(), "Could not save {kind} ({error}).")
+    template = translate(current_language(), "Could not save {kind} ({error}).")
     return template.format(kind=kind, error=type(exc).__name__)
 
 
@@ -282,7 +278,7 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
     report = _safe_report_for_export(report)
     t = report.get("target", {})
     crawl = report.get("crawler", {})
-    language = _language()
+    language = current_language()
     tr = partial(translate, language)
     now = _report_time(report)
 
@@ -544,7 +540,7 @@ def save_wordlist(report: dict, filename: str) -> bool:
 
 def save_endpoints(report: dict, filename: str) -> bool:
     endpoints = _safe_report_for_export(report).get("crawler", {}).get("endpoints", [])
-    return _save_url_list(endpoints, filename, translate(_language(), "Endpoints"))
+    return _save_url_list(endpoints, filename, translate(current_language(), "Endpoints"))
 
 
 def save_dorks_file(report: dict, filename: str) -> bool:
@@ -581,9 +577,9 @@ def save_dorks_file(report: dict, filename: str) -> bool:
     try:
         abs_path = str(Path(filename).resolve())
         write_text_file(filename, "\n".join(lines))
-        _saved(translate(_language(), "Search results"), abs_path)
+        _saved(translate(current_language(), "Search results"), abs_path)
     except OSError as exc:
-        print(Fore.RED + _save_error(translate(_language(), "Search results"), exc) + Style.RESET_ALL, file=sys.stderr)
+        print(Fore.RED + _save_error(translate(current_language(), "Search results"), exc) + Style.RESET_ALL, file=sys.stderr)
         return False
     return True
 
@@ -678,7 +674,7 @@ def save_report_html(report: dict, filename: str) -> None:
     report = _safe_report_for_export(report)
     t = report.get("target", {})
     crawl = report.get("crawler", {})
-    language = _language()
+    language = current_language()
     tr = partial(translate, language)
     now = _report_time(report)
 
@@ -848,7 +844,7 @@ def save_report_markdown(report: dict, filename: str) -> None:
     report = _safe_report_for_export(report)
     t = report.get("target", {})
     crawl = report.get("crawler", {})
-    tr = partial(translate, _language())
+    tr = partial(translate, current_language())
     now = _report_time(report)
     lines = [
         f"# RavenEye v{TOOL_VERSION} — {tr('Security report')}",
@@ -971,6 +967,10 @@ def _publish_pdf_for_easy_access(filename: str, target_dir: str | None = None) -
                             for p in (dest, latest, index)):
         raise PermissionError("Invalid PDF destination")
 
+    # The index is read back into a new file. Reject indirect inputs before
+    # publishing either copy, even when the linked file is owned by this user.
+    previous_index = check_destination(index)
+
     # Keep named copies immutable. Only the two managed pointers are refreshed.
     if src != dest:
         for number in range(1000):
@@ -989,18 +989,12 @@ def _publish_pdf_for_easy_access(filename: str, target_dir: str | None = None) -
 
     with tempfile.TemporaryDirectory(dir=dest_dir) as folder:
         staging = Path(folder)
-        if src != latest:
-            temporary = staging / "copy.pdf"
-            shutil.copyfile(dest, temporary)
-            temporary.chmod(0o600)
-            os.replace(temporary, latest)
-
         entry = f"{datetime.datetime.now().astimezone().isoformat(timespec='seconds')} | {dest.name}"
         lines = [entry]
-        if index.is_file():
-            with index.open(encoding="utf-8", errors="replace") as stream:
-                for line in stream:
-                    line = line.rstrip("\n")
+        if previous_index is not None:
+            with private_open(index, "rb") as stream:
+                for raw in stream:
+                    line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
                     if line.strip() and not line.endswith(f"| {dest.name}"):
                         lines.append(line)
                     if len(lines) == 200:
@@ -1008,6 +1002,14 @@ def _publish_pdf_for_easy_access(filename: str, target_dir: str | None = None) -
         staged_index = staging / "index.txt"
         staged_index.write_text("\n".join(lines) + "\n", encoding="utf-8")
         staged_index.chmod(0o600)
+        if file_version(check_destination(index)) != file_version(previous_index):
+            raise PermissionError("PDF index changed during publication")
+        if src != latest:
+            temporary = staging / "copy.pdf"
+            shutil.copyfile(dest, temporary)
+            temporary.chmod(0o600)
+            os.replace(temporary, latest)
+
         os.replace(staged_index, index)
     return str(dest)
 
@@ -1016,7 +1018,7 @@ def save_report_pdf(report: dict, filename: str) -> str:
     """Gera o relatório PDF e publica uma cópia em ``reports/PDF`` para fácil acesso."""
     try:
         from raveneye.reports.pdf import render_pdf
-        render_pdf(_safe_report_for_export(report), filename, language=_language())
+        render_pdf(_safe_report_for_export(report), filename, language=current_language())
         easy_path = _publish_pdf_for_easy_access(filename)
         _saved("PDF", filename)
         return easy_path
@@ -1043,7 +1045,7 @@ def convert_report(source: str, destination: str, fmt: str) -> Path:
                 save_report(data, str(staged), state.config.get("report_link_limit", 200))
             elif fmt == "pdf":
                 from raveneye.reports.pdf import render_pdf
-                render_pdf(_safe_report_for_export(data), str(staged), language=_language())
+                render_pdf(_safe_report_for_export(data), str(staged), language=current_language())
             else:
                 writers = {"json": save_report_json, "csv": save_report_csv,
                            "markdown": save_report_markdown, "html": save_report_html}
@@ -1059,7 +1061,7 @@ def save_all_reports(report: dict, base: str) -> None:
     """List outputs produced by this run, even if an optional export failed."""
     from raveneye_pkg.config_io import _safe_domain_filename
 
-    tr = partial(translate, _language())
+    tr = partial(translate, current_language())
     files: list[tuple[str, str]] = []
 
     def failed(kind: str, exc: Exception) -> None:
@@ -1127,7 +1129,7 @@ def _offer_open_report(txt_path: str) -> None:
     """Preview sanitized text, without passing a report path to a shell or pager."""
     from raveneye.cli.log_viewer import _safe_log_line
 
-    language = _language()
+    language = current_language()
     tr = partial(translate, language)
     yes = {"pt": "s", "es": "s", "ru": "д", "en": "y"}
     try:
