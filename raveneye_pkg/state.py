@@ -198,12 +198,9 @@ def check_dependencies() -> None:
     headless crawl is requested. It must not block the CLI or the
     static crawler merely because Firefox or WebKit is not installed.
     """
-    from raveneye_pkg.doctor import REQUIRED_DEPENDENCIES, _available
+    from raveneye_pkg.doctor import _available, runtime_dependencies
 
-    modules = list(REQUIRED_DEPENDENCIES)
-    if sys.platform == "linux":
-        modules.append("uvloop")
-    missing = [name for name in modules if not _available(name)]
+    missing = [name for name in runtime_dependencies() if not _available(name)]
     if missing:
         language = config.get("language", "pt")
         message = translate(language, "Missing packages: {names}").format(names=", ".join(missing))

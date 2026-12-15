@@ -58,6 +58,17 @@ REQUIRED_PLAYWRIGHT_BROWSERS: tuple[str, ...] = ()
 OPTIONAL_PLAYWRIGHT_BROWSERS = ("chromium",)
 
 
+def _termux() -> bool:
+    return "com.termux" in os.environ.get("PREFIX", "")
+
+
+def runtime_dependencies() -> tuple[str, ...]:
+    """Keep the platform-specific import list identical in startup and doctor."""
+    if sys.platform == "linux" and not _termux():
+        return (*REQUIRED_DEPENDENCIES, "uvloop")
+    return REQUIRED_DEPENDENCIES
+
+
 def _available(name: str) -> bool:
     try:
         return importlib.util.find_spec(name) is not None
@@ -139,7 +150,7 @@ def _log_status(config: dict) -> bool | None:
         path = log_path(config)
         if path is None:
             return None
-        info = check_destination(path, writing=False)
+        info = check_destination(path)
         parent = path.parent
         if installed():
             while parent != parent.parent and not parent.exists():
@@ -166,7 +177,7 @@ def _database_status(config: dict | None) -> tuple[bool, bool]:
                 parent = parent.parent
         writable = parent.is_dir() and _access(parent, os.W_OK | os.X_OK)
         # Keep doctor available on systems without the optional sqlite3 module.
-        entries = {suffix: check_destination(Path(str(path) + suffix), writing=False)
+        entries = {suffix: check_destination(Path(str(path) + suffix))
                    for suffix in ("", "-wal", "-shm", "-journal")}
         ready = not any(entries.values()) or (
             entries[""] is not None and all(
@@ -189,9 +200,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         settings_ok = config is None or not config.get("_config_unreadable")
     parent_writable, database_ready = _database_status(cfg) if settings_ok else (False, False)
     log_ready = _log_status(cfg) if settings_ok else False
-    dependencies = {name: _available(name) for name in REQUIRED_DEPENDENCIES}
-    if sys.platform == "linux":
-        dependencies["uvloop"] = _available("uvloop")
+    dependencies = {name: _available(name) for name in runtime_dependencies()}
     browsers = _browser_inventory()
     headless_configured = (cfg.get("headless_rendering") is True) or (
         os.environ.get("RAVENEYE_HEADLESS_RENDERING", "").strip().lower()
@@ -205,7 +214,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         },
         "environment": {
             "effective_uid": effective_uid(),
-            "termux": bool(os.environ.get("TERMUX_VERSION") or "com.termux" in os.environ.get("PREFIX", "")),
+            "termux": bool(os.environ.get("TERMUX_VERSION") or _termux()),
             "venv": bool(os.environ.get("VIRTUAL_ENV")),
             "executable": sys.executable,
         },
