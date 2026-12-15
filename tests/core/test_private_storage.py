@@ -187,3 +187,28 @@ def test_persistent_but_inactive_journal(tmp_path):
     assert before["persist.db-journal"][:8] == bytes(8)
     assert database.check_existing_database(path)
     assert before == {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+
+
+@pytest.mark.parametrize("language,expected", [
+    ("en", "Settings changed"), ("pt", "As configurações mudaram"),
+    ("es", "La configuración cambió"), ("ru", "Настройки изменились"),
+])
+def test_settings_edit_of_same_size_within_one_second_is_preserved(monkeypatch, capsys, language, expected):
+    settings = Path(CONFIG_FILE)
+    settings.write_text('{"language":"en"}')
+    tick = 1_700_000_000_000_000_000
+    os.utime(settings, ns=(tick, tick))
+    before = settings.stat()
+    sync = os.fsync
+
+    def concurrent_edit(fd):
+        sync(fd)
+        settings.write_text('{"language":"es"}')
+        os.utime(settings, ns=(tick, tick + 300_000_000))
+        assert before.st_mtime_ns != settings.stat().st_mtime_ns
+
+    monkeypatch.setattr(config_io.os, "fsync", concurrent_edit)
+    assert not config_io.save_config({"language": language})
+    assert expected in capsys.readouterr().err
+    assert settings.read_text() == '{"language":"es"}'
+    assert list(Path(".").iterdir()) == [settings]

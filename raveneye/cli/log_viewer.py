@@ -1,6 +1,7 @@
 from __future__ import annotations
 import asyncio
 import csv
+import errno
 import json
 import os
 import pathlib
@@ -12,6 +13,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 from raveneye_pkg.i18n import LocalDisplayError, current_language, translate
 from raveneye.core import json_safety
+from raveneye.core.private_files import check_destination, file_version, prepare_parent, private_open
 from raveneye.core.logger import redact_data, redact_text
 from raveneye.reports.local import new_export, read_saved_report, redact_event
 
@@ -318,23 +320,75 @@ def safe_delete(path: str, trash: str = '.raveneye_trash', confirmation: str = '
         raise PermissionError('Confirmation must be exactly SIM')
     src = pathlib.Path(path).expanduser()
     trash_dir = pathlib.Path(trash).expanduser()
-    if not src.exists():
-        raise FileNotFoundError(src)
-    if src.is_symlink():
-        raise PermissionError(f'Refusing to move a symbolic link: {src}')
-    if not src.is_file():
+    if src.is_dir() and not src.is_symlink():
         raise IsADirectoryError(src)
-    if trash_dir.is_symlink():
-        raise PermissionError(f'Refusing to use a symbolic link as trash: {trash_dir}')
-    src_resolved = src.resolve()
-    trash_resolved = trash_dir.resolve()
-    if src_resolved == trash_resolved or trash_resolved in src_resolved.parents:
-        raise PermissionError('Refusing to delete from the RavenEye trash directory')
+    original = check_destination(src)
+    if original is None:
+        raise FileNotFoundError(src)
+    if trash_dir.resolve() in src.resolve().parents:
+        raise PermissionError("Refusing to move a file already in the trash")
     stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
-    trash_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     dst = trash_dir / f'{stamp}_{uuid4().hex}_{src.name}'
-    shutil.move(str(src), str(dst))
+    prepare_parent(dst)
+    flags = os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW
+    source_dir = os.open(src.parent, flags)
+    try:
+        target_dir = os.open(trash_dir, flags)
+        try:
+            private = os.fstat(target_dir)
+            if private.st_uid != original.st_uid or private.st_mode & 0o077:
+                raise PermissionError("Expected a private trash directory")
+            _move_to_trash(src, dst, source_dir, target_dir, original)
+        finally:
+            os.close(target_dir)
+    finally:
+        os.close(source_dir)
     return dst
+
+
+def _move_to_trash(src: pathlib.Path, dst: pathlib.Path, source_dir: int, target_dir: int,
+                   original: os.stat_result) -> None:
+    def source_stat():
+        return os.stat(src.name, dir_fd=source_dir, follow_symlinks=False)
+
+    def verify_copy():
+        if file_version(source_stat()) != file_version(original):
+            raise PermissionError("Source changed during copy")
+
+    # A same-device link keeps concurrent writes on the same inode and cannot
+    # overwrite an existing trash entry. Keep both directories open throughout.
+    try:
+        os.link(src.name, dst.name, src_dir_fd=source_dir, dst_dir_fd=target_dir,
+                follow_symlinks=False)
+    except OSError as exc:
+        if exc.errno != errno.EXDEV:
+            raise
+        # A cross-device move must publish a complete snapshot before unlinking.
+        with new_export(dst) as staged:
+            with private_open(src, "rb") as reader, staged.open("xb") as writer:
+                shutil.copyfileobj(reader, writer)
+            verify_copy()
+            if staged.stat().st_size != original.st_size:
+                raise OSError("Incomplete copy")
+            copy = staged.lstat()
+        if not os.path.samestat(copy, os.stat(dst.name, dir_fd=target_dir, follow_symlinks=False)):
+            raise PermissionError("Trash location changed")
+        verify_copy()
+        os.unlink(src.name, dir_fd=source_dir)
+        return
+
+    linked = os.stat(dst.name, dir_fd=target_dir, follow_symlinks=False)
+    if not os.path.samestat(original, linked) or not os.path.samestat(original, source_stat()):
+        raise PermissionError("Source changed during move")
+    try:
+        os.unlink(src.name, dir_fd=source_dir)
+    except OSError:
+        # Undo only our link, and only if the original still exists.
+        current = os.stat(dst.name, dir_fd=target_dir, follow_symlinks=False)
+        if os.path.samestat(original, current) and os.path.samestat(original, source_stat()):
+            os.unlink(dst.name, dir_fd=target_dir)
+        raise
+
 
 EXPORT_FORMATS = {
     "1": ("csv", ".csv"),

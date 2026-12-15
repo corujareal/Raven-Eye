@@ -16,6 +16,11 @@ CATALOG = {
     "Local database initialized.": ("Banco local inicializado.", "Base de datos local inicializada.", "Локальная база данных инициализирована."),
     "Local database unavailable ({error}).": ("Banco local indisponível ({error}).", "Base de datos local no disponible ({error}).", "Локальная база данных недоступна ({error})."),
     "Permission denied when opening the local database.": ("Permissão negada ao abrir o banco local.", "Permiso denegado al abrir la base de datos local.", "Доступ запрещён при открытии локальной базы данных."),
+    "Settings changed while saving. The newer file was preserved.": (
+        "As configurações mudaram durante a gravação. O arquivo mais recente foi preservado.",
+        "La configuración cambió mientras se guardaba. Se conservó el archivo más reciente.",
+        "Настройки изменились во время сохранения. Более новая версия файла сохранена.",
+    ),
     "Permission denied when saving settings.": ("Permissão negada ao salvar as configurações.", "Permiso denegado al guardar la configuración.", "Доступ запрещён при сохранении настроек."),
     "Using an alternate report folder: {folder}": ("Usando outra pasta para os relatórios: {folder}", "Se usará otra carpeta para los informes: {folder}", "Для отчётов используется другая папка: {folder}"),
     "Permission denied when creating the report folder.": ("Permissão negada ao criar a pasta de relatórios.", "Permiso denegado al crear la carpeta de informes.", "Доступ запрещён при создании папки отчётов."),

@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 from raveneye.core import json_safety
-from raveneye.core.private_files import prepare_parent
+from raveneye.core.private_files import check_destination, file_version, prepare_parent, private_open
 from raveneye_pkg.local_settings import report_directory
 from raveneye.reports.local import (
     finite_number as _finite_number, new_export, new_text_file, read_saved_report,
@@ -967,6 +967,10 @@ def _publish_pdf_for_easy_access(filename: str, target_dir: str | None = None) -
                             for p in (dest, latest, index)):
         raise PermissionError("Invalid PDF destination")
 
+    # The index is read back into a new file. Reject indirect inputs before
+    # publishing either copy, even when the linked file is owned by this user.
+    previous_index = check_destination(index)
+
     # Keep named copies immutable. Only the two managed pointers are refreshed.
     if src != dest:
         for number in range(1000):
@@ -985,18 +989,12 @@ def _publish_pdf_for_easy_access(filename: str, target_dir: str | None = None) -
 
     with tempfile.TemporaryDirectory(dir=dest_dir) as folder:
         staging = Path(folder)
-        if src != latest:
-            temporary = staging / "copy.pdf"
-            shutil.copyfile(dest, temporary)
-            temporary.chmod(0o600)
-            os.replace(temporary, latest)
-
         entry = f"{datetime.datetime.now().astimezone().isoformat(timespec='seconds')} | {dest.name}"
         lines = [entry]
-        if index.is_file():
-            with index.open(encoding="utf-8", errors="replace") as stream:
-                for line in stream:
-                    line = line.rstrip("\n")
+        if previous_index is not None:
+            with private_open(index, "rb") as stream:
+                for raw in stream:
+                    line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
                     if line.strip() and not line.endswith(f"| {dest.name}"):
                         lines.append(line)
                     if len(lines) == 200:
@@ -1004,6 +1002,14 @@ def _publish_pdf_for_easy_access(filename: str, target_dir: str | None = None) -
         staged_index = staging / "index.txt"
         staged_index.write_text("\n".join(lines) + "\n", encoding="utf-8")
         staged_index.chmod(0o600)
+        if file_version(check_destination(index)) != file_version(previous_index):
+            raise PermissionError("PDF index changed during publication")
+        if src != latest:
+            temporary = staging / "copy.pdf"
+            shutil.copyfile(dest, temporary)
+            temporary.chmod(0o600)
+            os.replace(temporary, latest)
+
         os.replace(staged_index, index)
     return str(dest)
 

@@ -14,7 +14,7 @@ from pathlib import Path
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
 from raveneye_pkg.i18n import normalize_language, translate
-from raveneye.core.private_files import check_destination, prepare_parent
+from raveneye.core.private_files import check_destination, file_version, prepare_parent
 from raveneye_pkg.local_settings import installed, read_settings, settings_path
 from raveneye_pkg.constants import CONFIG_FILE, DEFAULT_CONFIG
 
@@ -211,8 +211,10 @@ def save_config(cfg: dict) -> bool:
             json.dump(out, stream, indent=2, ensure_ascii=False, allow_nan=False)
             stream.flush()
             os.fsync(stream.fileno())
-        if before != check_destination(destination):
-            raise PermissionError("Settings changed while saving")
+        if file_version(before) != file_version(check_destination(destination)):
+            warning = translate(cfg.get("language"), "Settings changed while saving. The newer file was preserved.")
+            print(warning, file=sys.stderr)
+            return False
         if before is None:
             os.link(temporary, destination, follow_symlinks=False)
         else:
