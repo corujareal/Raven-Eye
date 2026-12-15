@@ -24,7 +24,7 @@ python-dotenv = ">=1.0,<2"
 dnspython = ">=2.6,<3"
 python-whois = ">=0.9,<1"
 tqdm = ">=4.66,<5"
-reportlab = ">=4.0,<5"
+reportlab = ">=4.0,<6"
 Pillow = ">=13.0.0,<14"
 uvloop = {version = ">=0.19,<1", markers = "sys_platform == 'linux'"}
 shodan = ">=1.31,<2"
