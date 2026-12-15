@@ -38,6 +38,20 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m pip install . 'pytest>=8,<9' 'pytest-asyncio>=0.23,<2'
       - run: python -m pip check
+      - name: Install PDF test tools on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends poppler-utils fonts-dejavu-core
+      - name: Install PDF test tools on macOS
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: brew install poppler
+      - name: Verify the PDF tests can extract Cyrillic text
+        run: |
+          command -v pdftotext
+          python -c "from raveneye.reports.pdf import _font_pair; assert _font_pair()[0] != 'Helvetica'"
       - name: Check local storage, diagnostics and data preservation
         run: >-
           python -m pytest -ra
