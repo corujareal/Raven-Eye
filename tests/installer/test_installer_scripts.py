@@ -780,3 +780,107 @@ def test_uninstall_rejects_indirect_or_escaping_inventory(tmp_path):
     manifest.symlink_to(outside)
     assert _run("uninstall.sh", env, "-y").returncode != 0
     assert outside.read_text() == "keep"
+
+
+@pytest.mark.parametrize("key", ["RAVENEYE_BIN_DIR", "RAVENEYE_LIB_DIR", "RAVENEYE_SYSTEM_BIN_DIR"])
+@pytest.mark.parametrize("kind", ["parent", "trailing", "repeated", "file"])
+def test_install_preview_rejects_ambiguous_destinations(tmp_path, key, kind):
+    env = _env(tmp_path)
+    real = tmp_path / "existing"
+    real.mkdir()
+    original = real / "keep"
+    original.write_bytes(b"untouched")
+    shortcut = tmp_path / "shortcut"
+    shortcut.symlink_to(real, target_is_directory=True)
+    env[key] = {"parent": f"{shortcut}/missing/sub", "trailing": f"{shortcut}/",
+                "repeated": f"{real}//sub", "file": str(original)}[kind]
+    result = _run("install.sh", env, "--dry-run")
+    assert result.returncode == 1 and result.stderr
+    assert list(real.iterdir()) == [original] and original.read_bytes() == b"untouched"
+    assert not Path(env["SUDO_LOG"]).exists()
+
+
+@pytest.mark.parametrize("entry", ["git-file", "git-directory", "orphan", "folder"])
+def test_install_preview_preserves_source_and_unrelated_sidecars(tmp_path, entry):
+    env = _env(tmp_path)
+    root = Path(env["RAVENEYE_LIB_DIR"])
+    command = Path(env["RAVENEYE_BIN_DIR"])
+    if entry.startswith("git"):
+        (root / "raveneye_pkg").mkdir(parents=True)
+        (root / "raveneye_pkg/constants.py").touch()
+        (root / "RavenEye.py").write_text("local edits")
+        (root / ".raveneye-install").write_text("RavenEye 6.6.6\n")
+        if entry == "git-file":
+            (root / ".git").write_text("gitdir: elsewhere\n")
+        else:
+            (root / ".git").mkdir()
+    else:
+        command.mkdir(parents=True)
+        if entry == "orphan":
+            (command / "raven.home").write_text("local edits")
+        else:
+            (command / "raven").write_text("RAVENEYE_LAUNCHER=1\n")
+            (command / "raven.home").mkdir()
+    result = _run("install.sh", env, "--dry-run")
+    assert result.returncode == 1 and result.stderr
+    assert not Path(env["SUDO_LOG"]).exists()
+    if entry.startswith("git"):
+        assert (root / "RavenEye.py").read_text() == "local edits"
+    elif entry == "orphan":
+        assert (command / "raven.home").read_text() == "local edits"
+    else:
+        assert (command / "raven.home").is_dir()
+
+
+@pytest.mark.parametrize("language,usage,preview,unsafe,unknown", [
+    ("pt", "Uso", "Modo dry-run", "link simbólico", "Opção desconhecida"),
+    ("en", "Usage", "Dry run", "symbolic link", "Unknown option"),
+    ("es", "Uso", "Simulación", "enlace simbólico", "Opción desconocida"),
+    ("ru", "Использование", "Предварительная проверка", "символическ", "Неизвестный параметр"),
+])
+def test_local_install_preview_in_four_languages(tmp_path, language, usage, preview, unsafe, unknown):
+    env = _env(tmp_path)
+    env["RAVENEYE_LANG"] = language
+    help_result = _run("install.sh", env, "--help")
+    assert help_result.returncode == 0 and usage in help_result.stdout
+    invalid = _run("install.sh", env, "--PRIVATE=untrusted")
+    assert invalid.returncode == 2 and unknown in invalid.stderr and "PRIVATE" not in invalid.stderr
+    result = _run("install.sh", env, "--dry-run")
+    assert result.returncode == 0 and preview in result.stdout
+    if language != "pt":
+        assert "Gerenciador detectado" not in result.stdout and "nenhuma ação" not in result.stdout
+        assert "Variáveis de ambiente" not in help_result.stdout
+    shortcut = tmp_path / "shortcut"
+    shortcut.symlink_to(tmp_path, target_is_directory=True)
+    env["RAVENEYE_LIB_DIR"] = str(shortcut / "package")
+    refused = _run("install.sh", env, "--dry-run")
+    assert refused.returncode == 1 and unsafe in refused.stderr
+    assert not Path(env["SUDO_LOG"]).exists() and not Path(env["HOME"]).exists()
+
+
+def test_installed_preview_distinguishes_checkout_and_install(tmp_path):
+    env = _env(tmp_path)
+    root = Path(env["RAVENEYE_LIB_DIR"])
+    (root / "installer").mkdir(parents=True)
+    (root / "raveneye_pkg").mkdir()
+    (root / "RavenEye.py").touch()
+    (root / "raveneye_pkg/constants.py").touch()
+    script = root / "installer/install.sh"
+    shutil.copyfile(ROOT / "installer/install.sh", script)
+    assert _run(script, env, "--dry-run").returncode == 1
+    marker = root / ".raveneye-install"
+    marker.write_text("RavenEye 6.6.6\n")
+    assert _run(script, env, "--dry-run").returncode == 0
+    assert marker.read_text() == "RavenEye 6.6.6\n"
+
+
+@pytest.mark.parametrize("text", ["not RavenEye\n", "RavenEye 6.6.6\nkeep this folder\n"])
+def test_unrecognized_marker_does_not_authorize_replacement(tmp_path, text):
+    env = _env(tmp_path)
+    root = Path(env["RAVENEYE_LIB_DIR"])
+    root.mkdir(parents=True)
+    marker = root / ".raveneye-install"
+    marker.write_text(text)
+    result = _run("install.sh", env, "--dry-run")
+    assert result.returncode == 1 and marker.read_text() == text
+    assert not Path(env["SUDO_LOG"]).exists()

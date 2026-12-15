@@ -17,11 +17,15 @@ O projeto usa Python 3.11 a 3.14. Na raiz da cópia local, confira os destinos e
 
 O campo `filesystem.database_path_ready` de `raven doctor --json` indica se o caminho configurado parece utilizável. O diagnóstico não cria pastas. Para conferir um banco existente, use `raven database --integrity`. A verificação abre o SQLite em modo de somente leitura e retorna `integrity=OK` em caso de sucesso. Se o arquivo estiver ausente, vazio ou ilegível, o comando retorna `integrity=FAILED` sem criar ou reinicializar o banco. A verificação do banco usa apenas a biblioteca padrão do Python com suporte a SQLite.
 
-O menu inicial e o `doctor` mostram o UID efetivo da sessão quando o sistema fornece essa informação. No JSON, `environment.effective_uid` identifica a conta usada pelo processo. O campo `filesystem.settings_readable` indica se foi possível carregar as configurações ou usar os padrões na ausência do arquivo. Quando esse campo é verdadeiro, `filesystem.log_path_ready` estima se é possível gravar e rotacionar o log. O valor `null` indica que o log está desativado. Essas verificações não alteram permissões. Os erros do inicializador e os avisos finais sobre o comando global usam `RAVENEYE_LANG` (pt, en, es, ru).
+O menu inicial e o `doctor` mostram o UID efetivo da sessão quando o sistema fornece essa informação. No JSON, `environment.effective_uid` identifica a conta usada pelo processo. O campo `filesystem.settings_readable` indica se foi possível carregar as configurações ou usar os padrões na ausência do arquivo. Quando esse campo é verdadeiro, `filesystem.log_path_ready` estima se é possível gravar e rotacionar o log. O valor `null` indica que o log está desativado. Essas verificações não alteram permissões.
+
+A ajuda e a prévia do instalador, os erros do inicializador e os avisos finais sobre o comando global usam `RAVENEYE_LANG` (`pt`, `en`, `es`, `ru`). Para conferir os destinos em português, use `RAVENEYE_LANG=pt sh installer/install.sh --dry-run`.
+
+Use caminhos absolutos, sem links simbólicos, barras duplicadas nem barra final. O instalador preserva as pastas de trabalho Git e recusa um arquivo `raven.home` sem o comando correspondente. Se houver uma recusa, confira os destinos antes de tentar novamente.
 
 ## Idioma e preferências
 
-Abra **2 → 33**. Escolha **1** para inglês, **2** para português, **3** para espanhol ou **4** para russo. **00** cancela. Use **32** para gravar a configuração. A saída normal também tenta salvar e informa o resultado. O idioma muda imediatamente nos menus traduzidos. Os nomes dos comandos e as chaves dos arquivos estruturados permanecem estáveis.
+Abra **2 → 33**. Escolha **1** para inglês, **2** para português, **3** para espanhol ou **4** para russo. **00** cancela. Use **32** para gravar a configuração. A saída normal também tenta salvar e informa o resultado. Na mesma sessão, a ajuda, a versão, os diagnósticos, o leitor de logs e os PDFs já usam o idioma escolhido. Um novo processo usa a preferência salva. O `doctor` verifica os caminhos gravados em disco, mesmo quando a sessão mostra o resultado em outro idioma. Os nomes dos comandos e as chaves dos arquivos estruturados permanecem estáveis.
 
 ## Relatórios e logs
 

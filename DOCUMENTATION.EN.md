@@ -17,11 +17,15 @@ Use Python 3.11 through 3.14. From the source directory, run `sh installer/insta
 
 In `raven doctor --json`, `filesystem.database_path_ready` indicates whether the configured path appears usable. The diagnostic creates no directories. To check an existing database, use `raven database --integrity`. It opens SQLite in read-only mode and returns `integrity=OK` on success. A missing, empty or unreadable file returns `integrity=FAILED` without creating or reinitializing the database. The database check only requires the Python standard library with SQLite support.
 
-The main menu and `doctor` show the effective user ID when the system provides it. The JSON field `environment.effective_uid` identifies the account running the process. `filesystem.settings_readable` indicates whether the settings could be loaded or defaults used for a missing file. When this is true, `filesystem.log_path_ready` estimates whether the log can be written and rotated. A value of `null` means logging is off. These checks leave permissions unchanged. Launcher errors and final notices about the system command use `RAVENEYE_LANG` (pt, en, es, ru).
+The main menu and `doctor` show the effective user ID when the system provides it. The JSON field `environment.effective_uid` identifies the account running the process. `filesystem.settings_readable` indicates whether the settings could be loaded or defaults used for a missing file. When this is true, `filesystem.log_path_ready` estimates whether the log can be written and rotated. A value of `null` means logging is off. These checks leave permissions unchanged.
+
+Installer help and previews, launcher errors and final system command notices use `RAVENEYE_LANG` (`pt`, `en`, `es`, `ru`). To check the installation paths in English, run `RAVENEYE_LANG=en sh installer/install.sh --dry-run`.
+
+Use absolute paths without symbolic links, repeated slashes or a trailing slash. The installer preserves Git checkouts and refuses a `raven.home` file without a matching command. If the check fails, review the destinations before retrying.
 
 ## Language and preferences
 
-Open **2 → 33**. Choose **1** for English, **2** for Portuguese, **3** for Spanish or **4** for Russian. **00** cancels. Press **32** to save. A normal exit also attempts to save and reports the result. Translated menus change immediately. Commands and structured file keys remain stable.
+Open **2 → 33**. Choose **1** for English, **2** for Portuguese, **3** for Spanish or **4** for Russian. **00** cancels. Press **32** to save. A normal exit also attempts to save and reports the result. Help, version output, diagnostics, the log viewer and PDFs use your choice immediately in the same session. A new process uses the saved preference. The `doctor` command checks paths stored on disk even when the session displays results in a different language. Commands and structured file keys remain stable.
 
 ## Reports and logs
 

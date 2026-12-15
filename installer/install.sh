@@ -65,32 +65,44 @@ coverage>=7,<8
 testcontainers>=4,<5
 '
 
+# Literal strings only. Help and preview must work without Python.
+notice() {
+  case "${RAVENEYE_LANG:-pt}" in
+    en) printf '%s\n' "$2" ;;
+    es) printf '%s\n' "$3" ;;
+    ru) printf '%s\n' "$4" ;;
+    *)  printf '%s\n' "$1" ;;
+  esac
+}
+
 usage() {
-  cat <<'EOF'
-Uso: sh installer/install.sh [--dry-run] [-h]
-
-Sem opções: instala o pacote COMPLETO (core + full + protocolos) em modo
-usuário (~/.local) e tenta copiar o comando global. Essa cópia pode pedir
-autorização e não valida privilégios de execução. O headless é opcional:
-em Termux e outros Unix, o runtime estático pode ser instalado quando o
-driver/browser Playwright não for compatível. Em Linux, tenta Chromium nativo
-com o gerenciador detectado e valida renderização local quando disponível.
-
-Variáveis de ambiente:
-  RAVENEYE_BIN_DIR, RAVENEYE_LIB_DIR, RAVENEYE_SYSTEM_BIN_DIR
-                                        Sobrescrevem os diretórios de destino.
-  PYTHON                                Interpretador a usar (padrão: python3).
-  RAVENEYE_LANG                         Idioma dos avisos sobre o comando global
-                                        e de erros do launcher (pt, en, es, ru).
-
-Opções:
-  --dry-run                              Mostra ambiente e ações sem alterar arquivos,
-                                        instalar pacotes ou chamar sudo.
-  -h, --help                             Mostra esta ajuda.
-
-Depois de instalado: raven --help
-Para desinstalar:     sh installer/uninstall.sh
-EOF
+  notice 'Uso' 'Usage' 'Uso' 'Использование'
+  printf '  sh installer/install.sh [--dry-run] [-h]\n\n'
+  notice 'Instala o pacote completo para o usuário. A cópia do comando global pode pedir autorização.' \
+    'Install the complete package for this user. Copying the system command may require approval.' \
+    'Instala el paquete completo para este usuario. Copiar el comando global puede requerir autorización.' \
+    'Установка полного пакета для текущего пользователя. Копирование системной команды может потребовать разрешения.'
+  notice 'O navegador é opcional. O Termux usa o runtime estático.' \
+    'The browser is optional. Termux uses the static runtime.' \
+    'El navegador es opcional. Termux usa el entorno estático.' \
+    'Браузер необязателен. В Termux используется статический режим.'
+  printf '\n'
+  notice 'Opções' 'Options' 'Opciones' 'Параметры'
+  printf '  --dry-run   '
+  notice 'Mostra o plano sem alterar arquivos, instalar pacotes ou chamar sudo.' \
+    'Preview changes without modifying files, installing packages or calling sudo.' \
+    'Muestra el plan sin modificar archivos, instalar paquetes ni ejecutar sudo.' \
+    'Показать план без изменения файлов, установки пакетов или вызова sudo.'
+  printf '  -h, --help  '
+  notice 'Mostra esta ajuda.' 'Show this help.' 'Muestra esta ayuda.' 'Показать эту справку.'
+  printf '\n'
+  notice 'Variáveis de ambiente' 'Environment variables' 'Variables de entorno' 'Переменные окружения'
+  printf '  RAVENEYE_BIN_DIR, RAVENEYE_LIB_DIR, RAVENEYE_SYSTEM_BIN_DIR\n'
+  printf '  PYTHON      '
+  notice 'Interpretador (padrão python3).' 'Interpreter (default python3).' \
+    'Intérprete (python3 por defecto).' 'Интерпретатор (по умолчанию python3).'
+  printf '  RAVENEYE_LANG  (pt, en, es, ru)\n\n'
+  printf '  raven --help\n  sh installer/uninstall.sh\n'
 }
 
 DRY_RUN=0
@@ -98,7 +110,7 @@ for arg in "$@"; do
   case "$arg" in
     -h|--help) usage; exit 0 ;;
     --dry-run) DRY_RUN=1 ;;
-    *) echo "Opção desconhecida: $arg" >&2; usage >&2; exit 2 ;;
+    *) notice 'Opção desconhecida' 'Unknown option' 'Opción desconocida' 'Неизвестный параметр' >&2; usage >&2; exit 2 ;;
   esac
 done
 
@@ -218,14 +230,23 @@ detect_environment() {
   DISTRO_ID=$(read_os_release_field ID)
   DISTRO_LIKE=$(read_os_release_field ID_LIKE)
   PACKAGE_MANAGER=$(detect_package_manager)
-  if [ "$(id -u)" -eq 0 ]; then PRIVILEGE_MODE=root; else PRIVILEGE_MODE=sem-root; fi
-  printf 'Ambiente: %s' "$DISTRO"
+  if [ "$(id -u)" -eq 0 ]; then
+    PRIVILEGE_MODE=root
+  else
+    PRIVILEGE_MODE=$(notice 'sem-root' 'regular user' 'usuario normal' 'обычный пользователь')
+  fi
+  printf '%s: %s' "$(notice 'Ambiente' 'Environment' 'Entorno' 'Среда')" "$DISTRO"
   [ -z "$DISTRO_ID" ] || printf ' (ID=%s)' "$DISTRO_ID"
-  printf '\nPrivilégio: %s\nGerenciador detectado: %s\n' "$PRIVILEGE_MODE" "$PACKAGE_MANAGER"
+  printf '\n%s: %s\n' "$(notice 'Privilégio' 'Privileges' 'Privilegios' 'Права')" "$PRIVILEGE_MODE"
+  display_manager=$PACKAGE_MANAGER
+  if [ "$display_manager" = 'não detectado' ]; then
+    display_manager=$(notice 'não detectado' 'not detected' 'no detectado' 'не определён')
+  fi
+  printf '%s: %s\n' "$(notice 'Gerenciador detectado' 'Package manager' 'Gestor de paquetes' 'Менеджер пакетов')" "$display_manager"
   if command -v "${PYTHON:-python3}" >/dev/null 2>&1; then
     printf 'Python: %s\n' "$(command -v "${PYTHON:-python3}")"
   else
-    printf 'Python: não encontrado\n'
+    notice 'Python: não encontrado' 'Python: not found' 'Python: no encontrado' 'Python: не найден'
   fi
 }
 
@@ -387,59 +408,95 @@ launcher_is_raveneye() {
   grep -F 'RAVENEYE_LAUNCHER=1' "$candidate" >/dev/null 2>&1 || grep -F 'RAVENEYE_HOME=' "$candidate" >/dev/null 2>&1
 }
 
+# Match the uninstaller's path checks before packaging or creating directories.
+validate_directory() {
+  directory_label=$1
+  component=$2
+  case "$component" in
+    /|"$HOME"|"${PREFIX:-/non-termux}")
+      printf '%s: ' "$directory_label" >&2
+      notice 'Diretório protegido.' 'Protected directory.' 'Directorio protegido.' 'Защищённый каталог.' >&2
+      return 1 ;;
+    *//*|*/../*|*/..|*/./*|*/.|*/|*'
+'*) ;;
+    /*)
+      while [ -n "$component" ] && [ "$component" != / ]; do
+        if [ -L "$component" ]; then
+          printf '%s: ' "$directory_label" >&2
+          notice 'O caminho contém um link simbólico.' 'The path contains a symbolic link.' \
+            'La ruta contiene un enlace simbólico.' 'В пути есть символическая ссылка.' >&2
+          return 1
+        fi
+        if [ -e "$component" ] && [ ! -d "$component" ]; then
+          printf '%s: ' "$directory_label" >&2
+          notice 'O caminho contém um arquivo onde deveria haver uma pasta.' 'A path component is not a directory.' \
+            'Un componente de la ruta no es un directorio.' 'Один из компонентов пути не является каталогом.' >&2
+          return 1
+        fi
+        component=${component%/*}
+      done
+      return 0 ;;
+  esac
+  printf '%s: ' "$directory_label" >&2
+  notice 'Use um caminho absoluto, sem pontos isolados, quebras de linha ou barras duplicadas ou finais.' \
+    'Use an absolute path without dot segments, newlines, repeated slashes or a trailing slash.' \
+    'Usa una ruta absoluta sin segmentos de punto, saltos de línea ni barras repetidas o finales.' \
+    'Укажите абсолютный путь без сегментов с точками, переводов строки, двойных или завершающих косых черт.' >&2
+  return 1
+}
+
 validate_install_paths() {
-  for candidate in "$BIN_DIR" "$LIB_DIR" "${RAVENEYE_SYSTEM_BIN_DIR:-/usr/local/bin}"; do
-    case "$candidate" in
-      /*) ;;
-      *) echo "Caminho de instalação precisa ser absoluto: $candidate" >&2; return 1 ;;
-    esac
-    case "$candidate" in */../*|*/..|*/./*|*/.)
-      echo "Caminho de instalação não pode conter componentes '.' ou '..': $candidate" >&2
-      return 1
-      ;;
-    esac
-    case "$candidate" in *'
-'*) echo "Caminho de instalação não pode conter quebra de linha." >&2; return 1 ;; esac
-  done
-  case "$LIB_DIR" in
-    /|"$HOME"|"$HOME/"|"${PREFIX:-/non-termux}"|"${PREFIX:-/non-termux}/")
-      echo "RAVENEYE_LIB_DIR aponta para um diretório protegido; escolha uma pasta dedicada ao RavenEye." >&2
-      return 1
-      ;;
-  esac
-  case "$SYSTEM_BIN_DIR" in /|"$HOME"|"${PREFIX:-/non-termux}"|"${PREFIX:-/non-termux}/")
-    echo "RAVENEYE_SYSTEM_BIN_DIR aponta para um diretório protegido: $SYSTEM_BIN_DIR" >&2
-    return 1
-    ;;
-  esac
-  [ "$BIN_DIR" != "$LIB_DIR" ] || { echo "BIN_DIR e LIB_DIR não podem ser iguais." >&2; return 1; }
-  [ "$SYSTEM_BIN_DIR" != "$BIN_DIR" ] || { echo "SYSTEM_BIN_DIR e BIN_DIR não podem ser iguais." >&2; return 1; }
-  [ ! -L "$LIB_DIR" ] || { echo "RAVENEYE_LIB_DIR não pode ser link simbólico." >&2; return 1; }
-  [ ! -L "$BIN_DIR" ] || { echo "RAVENEYE_BIN_DIR não pode ser link simbólico." >&2; return 1; }
-  case "$BIN_DIR" in /|"$HOME"|"${PREFIX:-/non-termux}"|"${PREFIX:-/non-termux}/")
-    echo "RAVENEYE_BIN_DIR aponta para um diretório protegido: $BIN_DIR" >&2
-    return 1
-    ;;
-  esac
-  case "$BIN_DIR/" in "$LIB_DIR/"*) echo "BIN_DIR não pode conter LIB_DIR." >&2; return 1 ;; esac
-  case "$LIB_DIR/" in "$BIN_DIR/"*) echo "LIB_DIR não pode conter BIN_DIR." >&2; return 1 ;; esac
-  if { [ -e "$LIB_DIR/.raveneye-install" ] || [ -L "$LIB_DIR/.raveneye-install" ]; } &&
-     { [ ! -f "$LIB_DIR/.raveneye-install" ] || [ -L "$LIB_DIR/.raveneye-install" ]; }; then
-    echo "O marcador de instalação existente não é um arquivo regular confiável: $LIB_DIR/.raveneye-install" >&2
+  validate_directory RAVENEYE_BIN_DIR "$BIN_DIR" || return 1
+  validate_directory RAVENEYE_LIB_DIR "$LIB_DIR" || return 1
+  validate_directory RAVENEYE_SYSTEM_BIN_DIR "$SYSTEM_BIN_DIR" || return 1
+  if [ -e "$LIB_DIR/.git" ] || [ -L "$LIB_DIR/.git" ] ||
+     { [ "$LIB_DIR" = "$ROOT" ] && [ ! -f "$LIB_DIR/.raveneye-install" ]; }; then
+    notice 'A pasta de código-fonte será preservada. Escolha outro destino.' \
+      'Source checkout preserved. Choose a different destination.' \
+      'Se conserva el código fuente. Elige otro destino.' \
+      'Исходный код сохранён. Выберите другой каталог.' >&2
     return 1
   fi
-  [ ! -L "$BIN_DIR/raven" ] || { echo "O launcher de destino é link simbólico; não será substituído." >&2; return 1; }
-  [ ! -L "$BIN_DIR/raven.home" ] || { echo "O arquivo lateral do launcher é link simbólico; não será substituído." >&2; return 1; }
-  if [ -e "$BIN_DIR/raven" ] && ! launcher_is_raveneye "$BIN_DIR/raven"; then
-    echo "Já existe um comando 'raven' que não pertence ao RavenEye em $BIN_DIR; nada foi sobrescrito." >&2
+  if [ "$SYSTEM_BIN_DIR" = "$BIN_DIR" ] || [ "$LIB_DIR" = "$SYSTEM_BIN_DIR" ]; then
+    notice 'Escolha diretórios diferentes para a instalação e os comandos.' \
+      'Use separate directories for the installation and commands.' \
+      'Usa directorios distintos para la instalación y los comandos.' \
+      'Для установки и команд нужны отдельные каталоги.' >&2
+    return 1
+  fi
+  case "$BIN_DIR/" in "$LIB_DIR/"*) overlap=1 ;; *) overlap=0 ;; esac
+  case "$LIB_DIR/" in "$BIN_DIR/"*) overlap=1 ;; esac
+  if [ "$overlap" = 1 ]; then
+    notice 'Os diretórios do comando e do pacote não podem se sobrepor.' \
+      'The command and package directories must not overlap.' \
+      'Los directorios del comando y del paquete no deben solaparse.' \
+      'Каталоги команды и пакета не должны быть вложены друг в друга.' >&2
+    return 1
+  fi
+  for file in "$LIB_DIR/.raveneye-install" "$BIN_DIR/raven" "$BIN_DIR/raven.home"; do
+    if [ -L "$file" ] || { [ -e "$file" ] && [ ! -f "$file" ]; }; then
+      printf '%s: ' "${file##*/}" >&2
+      notice 'Esperava um arquivo regular. Destino preservado.' 'Expected a regular file. Destination preserved.' \
+        'Se esperaba un archivo normal. Se conserva el destino.' 'Ожидался обычный файл. Содержимое сохранено.' >&2
+      return 1
+    fi
+  done
+  if { [ -e "$BIN_DIR/raven" ] || [ -e "$BIN_DIR/raven.home" ]; } && ! launcher_is_raveneye "$BIN_DIR/raven"; then
+    notice 'Os arquivos existentes não pertencem a um comando RavenEye reconhecido. Nada foi substituído.' \
+      'Existing command files do not match a RavenEye installation. No files were replaced.' \
+      'Los archivos existentes no corresponden a RavenEye. No se sustituyó ningún archivo.' \
+      'Файлы команды не относятся к известной установке RavenEye. Файлы не заменены.' >&2
     return 1
   fi
   if [ -d "$LIB_DIR" ] && has_entries "$LIB_DIR"; then
     marker_ok=0
-    if [ -f "$LIB_DIR/.raveneye-install" ] && [ ! -L "$LIB_DIR/.raveneye-install" ] &&
-       grep -F 'RavenEye' "$LIB_DIR/.raveneye-install" >/dev/null 2>&1; then marker_ok=1; fi
-    legacy_ok=0
-    if [ -f "$LIB_DIR/RavenEye.py" ] && [ -f "$LIB_DIR/raveneye_pkg/constants.py" ]; then legacy_ok=1; fi
+    # Older installs can have a named release or no marker at all.
+    if [ -f "$LIB_DIR/.raveneye-install" ]; then
+      if [ "$(sed -n '$=' "$LIB_DIR/.raveneye-install")" = 1 ] &&
+         grep -Eq '^RavenEye [[:alnum:]][[:alnum:].+_-]*$' "$LIB_DIR/.raveneye-install"; then marker_ok=1; fi
+    elif [ -f "$LIB_DIR/RavenEye.py" ] && [ -f "$LIB_DIR/raveneye_pkg/constants.py" ]; then
+      marker_ok=1
+    fi
     partial_empty_vendor=0
     if [ -d "$LIB_DIR/_vendor" ] && [ ! -L "$LIB_DIR/_vendor" ] && ! has_entries "$LIB_DIR/_vendor"; then
       partial_empty_vendor=1
@@ -448,8 +505,9 @@ validate_install_paths() {
         [ "$existing_entry" = "$LIB_DIR/_vendor" ] || { partial_empty_vendor=0; break; }
       done
     fi
-    if [ "$marker_ok" != 1 ] && [ "$legacy_ok" != 1 ] && [ "$partial_empty_vendor" != 1 ]; then
-      echo "O diretório de destino já contém dados que não foram identificados como RavenEye: $LIB_DIR" >&2
+    if [ "$marker_ok" != 1 ] && [ "$partial_empty_vendor" != 1 ]; then
+      notice 'Dados desconhecidos no destino. Arquivos preservados.' 'Unrecognized destination contents. Files preserved.' \
+        'Contenido desconocido en el destino. Se conservan los archivos.' 'В каталоге есть неизвестные данные. Файлы сохранены.' >&2
       return 1
     fi
   fi
@@ -457,7 +515,7 @@ validate_install_paths() {
 }
 
 if [ -z "${HOME:-}" ]; then
-  echo "HOME não está definido; não é possível escolher o destino da instalação." >&2
+  notice 'HOME não está definido.' 'HOME is unset.' 'HOME no está definido.' 'Переменная HOME не задана.' >&2
   exit 1
 fi
 BIN_DIR="${RAVENEYE_BIN_DIR:-$HOME/.local/bin}"
@@ -474,18 +532,31 @@ detect_environment
 validate_install_paths || exit 1
 
 if [ "$DRY_RUN" = "1" ]; then
-  echo "Modo dry-run: nenhuma ação foi executada."
-  echo "Destino do comando: $BIN_DIR/raven"
-  echo "Destino do código/dependências: $LIB_DIR"
-  echo "Dependências: instalar runtime completo; usar Chromium nativo ou baixar o Chromium Playwright em diretório temporário; validar antes de ativar."
-  echo "Ações: instalar dependências do navegador com o gerenciador detectado quando necessário, criar diretórios, copiar fontes e verificar 'raven --version'."
+  notice 'Modo dry-run. Nenhuma ação foi executada.' 'Dry run. No changes were made.' \
+    'Simulación. No se realizó ningún cambio.' 'Предварительная проверка. Файлы не изменены.'
+  printf '%s: %s\n' "$(notice 'Destino do comando' 'Command path' 'Ruta del comando' 'Путь к команде')" "$BIN_DIR/raven"
+  printf '%s: %s\n' "$(notice 'Código e dependências' 'Code and dependencies' 'Código y dependencias' 'Код и зависимости')" "$LIB_DIR"
+  notice 'O instalador prepara as dependências em uma pasta temporária, verifica os arquivos e testa a versão.' \
+    'The installer stages dependencies in a temporary directory, checks the files and tests the version.' \
+    'El instalador prepara las dependencias en un directorio temporal, comprueba los archivos y verifica la versión.' \
+    'Установщик готовит зависимости во временном каталоге, проверяет файлы и версию.'
   if [ "$IS_TERMUX" = "1" ]; then
-    echo "Termux: instalar toolchain para compilar dependências Python; headless é opcional e será ignorado."
-    echo "Wrapper global: ignorado no Termux."
-  elif command -v sudo >/dev/null 2>&1; then
-    echo "Wrapper global: solicitar sudo para copiar o launcher em $SYSTEM_BIN_DIR (nenhuma chamada será feita no dry-run)."
+    notice 'O Termux usa o runtime estático e o comando local. As dependências podem exigir compilação.' \
+      'Termux uses the static runtime and local command. Dependencies may require compilation.' \
+      'Termux usa el entorno estático y el comando local. Algunas dependencias pueden requerir compilación.' \
+      'Termux использует статический режим и локальную команду. Зависимостям может потребоваться компиляция.'
   else
-    echo "Wrapper global: ignorado porque sudo não está instalado."
+    notice 'O navegador opcional pode exigir pacotes do sistema ou o download do Chromium.' \
+      'The optional browser may require system packages or a Chromium download.' \
+      'El navegador opcional puede requerir paquetes del sistema o la descarga de Chromium.' \
+      'Для дополнительного браузера могут понадобиться системные пакеты или загрузка Chromium.'
+    if command -v sudo >/dev/null 2>&1; then
+      printf '%s: %s\n' "$(notice 'Comando global sujeito a autorização' 'System command subject to approval' \
+        'Comando global sujeto a autorización' 'Системная команда может потребовать разрешения')" "$SYSTEM_BIN_DIR/raven"
+    else
+      notice 'Comando global ignorado por falta de sudo.' 'System command skipped because sudo is unavailable.' \
+        'Se omite el comando global porque sudo no está disponible.' 'Системная команда пропущена, так как sudo недоступен.'
+    fi
   fi
   exit 0
 fi
@@ -549,7 +620,9 @@ INVENTORY_TMP=
 RESTORE_FAILED=0
 rollback_error() {
   RESTORE_FAILED=1
-  printf '%s\n' "Falha ao restaurar a instalação. Backup preservado em $1" >&2
+  notice 'Falha ao restaurar a instalação. Backup preservado em' 'Restore failed. Backup retained at' \
+    'No se pudo restaurar la instalación. Copia de seguridad guardada en' 'Восстановление не удалось. Резервная копия сохранена в' >&2
+  printf '%s\n' "$1" >&2
 }
 cleanup_temp() {
   # A failed restore must not skip the remaining restores or discard backups.
@@ -1013,15 +1086,6 @@ else
 fi
 
 # A cópia do comando global e a identidade de uma sessão são independentes.
-global_notice() {
-  case "${RAVENEYE_LANG:-pt}" in
-    en) printf '%s\n' "$2" ;;
-    es) printf '%s\n' "$3" ;;
-    ru) printf '%s\n' "$4" ;;
-    *)  printf '%s\n' "$1" ;;
-  esac
-}
-
 configure_sudo_wrapper() {
   [ ! -L "$SYSTEM_BIN_DIR" ] || { echo "Diretório global de comandos é link simbólico: $SYSTEM_BIN_DIR" >&2; return 1; }
   if [ -e "$SYSTEM_BIN_DIR/raven" ] && ! launcher_is_raveneye "$SYSTEM_BIN_DIR/raven"; then
@@ -1042,29 +1106,29 @@ configure_sudo_wrapper() {
 
 if [ "$IS_TERMUX" != "1" ]; then
   if command -v sudo >/dev/null 2>&1; then
-    global_notice 'A cópia do comando global pode pedir autorização.' \
+    notice 'A cópia do comando global pode pedir autorização.' \
       'Copying the system command may require approval.' \
       'La copia del comando global puede requerir autorización.' \
       'Для копирования системной команды может потребоваться разрешение.'
     if configure_sudo_wrapper && "$SYSTEM_BIN_DIR/raven" --version >/dev/null 2>&1; then
-      global_notice 'O comando global respondeu a --version. Os privilégios administrativos não foram testados.' \
+      notice 'O comando global respondeu a --version. Os privilégios administrativos não foram testados.' \
         'The system command responded to --version. Administrative privileges were not tested.' \
         'El comando global respondió a --version. No se comprobaron los permisos de administrador.' \
         'Системная команда ответила на --version. Права администратора не проверялись.'
     else
-      global_notice 'Não foi possível confirmar a instalação do comando global.' \
+      notice 'Não foi possível confirmar a instalação do comando global.' \
         'Could not verify the system command installation.' \
         'No se pudo verificar la instalación del comando global.' \
         'Не удалось проверить установку системной команды.' >&2
     fi
   else
-    global_notice 'Comando global ignorado. O sistema não tem sudo.' \
+    notice 'Comando global ignorado. O sistema não tem sudo.' \
       'System command skipped. sudo is unavailable.' \
       'Se omitió el comando global. sudo no está disponible.' \
       'Установка системной команды пропущена. sudo недоступен.'
   fi
 else
-  global_notice 'Termux usa o comando local.' 'Termux uses the local command.' \
+  notice 'Termux usa o comando local.' 'Termux uses the local command.' \
     'Termux usa el comando local.' 'Termux использует локальную команду.'
 fi
 echo "Para desinstalar:"
