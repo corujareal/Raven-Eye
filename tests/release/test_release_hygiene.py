@@ -10,3 +10,38 @@ def test_release_builder_excludes_runtime_artifacts():
     assert "__pycache__" in builder
     assert ".pyc" in builder
     assert "raven_eye_config.json" in builder
+
+
+def test_packaging_omits_personal_data_and_preserves_existing_artifacts(tmp_path):
+    import shutil
+    import subprocess
+    import sys
+    import zipfile
+
+    project = tmp_path / "source"
+    scripts = project / "scripts"
+    scripts.mkdir(parents=True)
+    builder = scripts / "build_release.py"
+    shutil.copyfile(ROOT / "scripts" / builder.name, builder)
+    private = ["output/log.jsonl", ".raveneye_trash/file", "raveneye.db-wal",
+               ".env.local", "app.log.1", "data/settings.db", "reports/a.pdf",
+               ".raveneye-files.json", "_vendor/example.py", ".git/config"]
+    for name in private:
+        path = project / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("private")
+    (project / "alias.txt").symlink_to(project / ".env.local")
+    (project / "RavenEye.py").write_text("# fixture")
+    (project / ".env.example").write_text("PUBLIC=")
+    prior = tmp_path / ".preview_build"
+    prior.mkdir()
+    (prior / "keep").write_text("work in progress")
+    target = tmp_path / "release.zip"
+    cmd = [sys.executable, str(builder), "preview", "--output", str(target)]
+    subprocess.run(cmd, check=True)
+    with zipfile.ZipFile(target) as archive:
+        assert set(archive.namelist()) == {"RavenEye.py", "scripts/build_release.py", ".env.example"}
+    target.write_bytes(b"previous")
+    assert subprocess.run(cmd, capture_output=True).returncode != 0
+    assert target.read_bytes() == b"previous"
+    assert (prior / "keep").read_text() == "work in progress"

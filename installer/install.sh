@@ -10,6 +10,7 @@
 # Todas as dependências ficam embutidas neste script: não há
 # requirements*.txt separado para manter em sincronia.
 set -eu
+umask 077
 
 # ==================================================================
 # DEPENDÊNCIAS EMBUTIDAS
@@ -26,7 +27,7 @@ python-dotenv>=1.0,<2
 dnspython>=2.6,<3
 python-whois>=0.9,<1
 tqdm>=4.66,<5
-requests[socks]>=2.32,<3
+requests[socks]>=2.33.0,<3
 PySocks>=1.7,<2
 shodan>=1.31,<2
 '
@@ -538,12 +539,22 @@ LAUNCHER_TMP=
 HOME_TMP=
 LAUNCHER_BACKUP_DIR=
 SOURCE_ACTIVATED=0
+SOURCE_BACKUP_CREATED=0
 VENDOR_ACTIVATED=0
 BROWSER_ACTIVATED=0
 LAUNCHER_ACTIVATED=0
 MARKER_ACTIVATED=0
 INSTALL_COMMITTED=0
+INVENTORY_TMP=
+RESTORE_FAILED=0
+rollback_error() {
+  RESTORE_FAILED=1
+  printf '%s\n' "Falha ao restaurar a instalação. Backup preservado em $1" >&2
+}
 cleanup_temp() {
+  # A failed restore must not skip the remaining restores or discard backups.
+  set +e
+  [ -z "$INVENTORY_TMP" ] || rm -f "$INVENTORY_TMP"
   [ -z "$ARCHIVE" ] || rm -f "$ARCHIVE"
   [ -z "$REQ" ] || rm -f "$REQ"
   [ -z "$MARKER_TMP" ] || rm -f "$MARKER_TMP"
@@ -558,41 +569,43 @@ cleanup_temp() {
         source_name=${staged_path##*/}
         rm -rf "$LIB_DIR/$source_name"
         if [ -e "$SOURCE_BACKUP/$source_name" ] || [ -L "$SOURCE_BACKUP/$source_name" ]; then
-          mv "$SOURCE_BACKUP/$source_name" "$LIB_DIR/$source_name" || true
+          mv "$SOURCE_BACKUP/$source_name" "$LIB_DIR/$source_name" || rollback_error "$SOURCE_BACKUP"
         fi
       done
     fi
     if [ "$MARKER_ACTIVATED" = "1" ]; then
       rm -f "$LIB_DIR/.raveneye-install"
-      if [ -e "$MARKER_BACKUP" ]; then mv "$MARKER_BACKUP" "$LIB_DIR/.raveneye-install" || true; fi
+      if [ -e "$MARKER_BACKUP" ]; then mv "$MARKER_BACKUP" "$LIB_DIR/.raveneye-install" || rollback_error "$MARKER_BACKUP"; fi
     fi
     if [ "$BROWSER_ACTIVATED" = "1" ]; then
       rm -rf "$LIB_DIR/.playwright-browsers"
       if [ -n "$BROWSER_BACKUP" ] && [ -d "$BROWSER_BACKUP" ]; then
-        mv "$BROWSER_BACKUP" "$LIB_DIR/.playwright-browsers" || true
+        mv "$BROWSER_BACKUP" "$LIB_DIR/.playwright-browsers" || rollback_error "$BROWSER_BACKUP"
       fi
     fi
     if [ "$VENDOR_ACTIVATED" = "1" ]; then
       rm -rf "$LIB_DIR/_vendor"
       if [ -n "$VENDOR_BACKUP" ] && [ -d "$VENDOR_BACKUP" ]; then
-        mv "$VENDOR_BACKUP" "$LIB_DIR/_vendor" || true
+        mv "$VENDOR_BACKUP" "$LIB_DIR/_vendor" || rollback_error "$VENDOR_BACKUP"
       fi
     fi
     if [ "$LAUNCHER_ACTIVATED" = "1" ]; then
       rm -f "$BIN_DIR/raven" "$BIN_DIR/raven.home"
       if [ -n "$LAUNCHER_BACKUP_DIR" ] && [ -d "$LAUNCHER_BACKUP_DIR" ]; then
-        if [ -e "$LAUNCHER_BACKUP_DIR/raven" ]; then cp -p "$LAUNCHER_BACKUP_DIR/raven" "$BIN_DIR/raven" || true; fi
-        if [ -e "$LAUNCHER_BACKUP_DIR/raven.home" ]; then cp -p "$LAUNCHER_BACKUP_DIR/raven.home" "$BIN_DIR/raven.home" || true; fi
+        if [ -e "$LAUNCHER_BACKUP_DIR/raven" ]; then cp -p "$LAUNCHER_BACKUP_DIR/raven" "$BIN_DIR/raven" || rollback_error "$LAUNCHER_BACKUP_DIR"; fi
+        if [ -e "$LAUNCHER_BACKUP_DIR/raven.home" ]; then cp -p "$LAUNCHER_BACKUP_DIR/raven.home" "$BIN_DIR/raven.home" || rollback_error "$LAUNCHER_BACKUP_DIR"; fi
       fi
     fi
   fi
   if [ -n "$SOURCE_STAGE" ] && [ -d "$SOURCE_STAGE" ]; then rm -rf "$SOURCE_STAGE"; fi
-  if [ -n "$VENDOR_BACKUP" ] && [ -d "$VENDOR_BACKUP" ]; then rm -rf "$VENDOR_BACKUP"; fi
-  if [ -n "$BROWSER_BACKUP" ] && [ -d "$BROWSER_BACKUP" ]; then rm -rf "$BROWSER_BACKUP"; fi
-  if [ -n "$SOURCE_BACKUP" ] && [ -d "$SOURCE_BACKUP" ]; then rm -rf "$SOURCE_BACKUP"; fi
-  if [ -n "$LAUNCHER_BACKUP_DIR" ] && [ -d "$LAUNCHER_BACKUP_DIR" ]; then rm -rf "$LAUNCHER_BACKUP_DIR"; fi
-  if [ "$INSTALL_COMMITTED" = "1" ] && [ -n "$MARKER_BACKUP" ] && [ -e "$MARKER_BACKUP" ]; then
-    rm -f "$MARKER_BACKUP"
+  if [ "$INSTALL_COMMITTED" = 1 ]; then
+    [ -z "$VENDOR_BACKUP" ] || rm -rf "$VENDOR_BACKUP"
+    [ -z "$BROWSER_BACKUP" ] || rm -rf "$BROWSER_BACKUP"
+    [ -z "$MARKER_BACKUP" ] || rm -f "$MARKER_BACKUP"
+  fi
+  if [ "$RESTORE_FAILED" = 0 ]; then
+    [ "$SOURCE_BACKUP_CREATED" = 0 ] || rm -rf "$SOURCE_BACKUP"
+    [ -z "$LAUNCHER_BACKUP_DIR" ] || rm -rf "$LAUNCHER_BACKUP_DIR"
   fi
   if [ "${LOCK_HELD:-0}" = "1" ]; then rmdir "$LOCK_DIR" 2>/dev/null || true; fi
 }
@@ -616,6 +629,7 @@ if case "$TAR_HELP" in *--warning*) true ;; *) false ;; esac; then
   tar --warning=no-timestamp -C "$ROOT" \
     --exclude='./.git' --exclude='./venv' --exclude='./.venv' --exclude='__pycache__' --exclude='*.pyc' \
     --exclude='./.pytest_cache' --exclude='./output' --exclude='./data' \
+    --exclude='./.raveneye-*' --exclude='./_vendor' --exclude='./.playwright-browsers' --exclude='./raveneye.db*' \
     --exclude='./reports' --exclude='.env' --exclude='./raven_eye_config.json' \
     --exclude='*.log' --exclude='*.log.*' --exclude='./RavenEye_dorks_*.txt' \
     --exclude='./RavenEye_dorks_resultados_*.txt' --exclude='./raveneye_audit_log.txt' \
@@ -627,6 +641,7 @@ else
   tar -C "$ROOT" \
     --exclude='./.git' --exclude='./venv' --exclude='./.venv' --exclude='__pycache__' --exclude='*.pyc' \
     --exclude='./.pytest_cache' --exclude='./output' --exclude='./data' \
+    --exclude='./.raveneye-*' --exclude='./_vendor' --exclude='./.playwright-browsers' --exclude='./raveneye.db*' \
     --exclude='./reports' --exclude='.env' --exclude='./raven_eye_config.json' \
     --exclude='*.log' --exclude='*.log.*' --exclude='./RavenEye_dorks_*.txt' \
     --exclude='./RavenEye_dorks_resultados_*.txt' --exclude='./raveneye_audit_log.txt' \
@@ -728,6 +743,7 @@ fi
     exit 1
   fi
   mkdir "$SOURCE_BACKUP" || { echo "Não foi possível preparar backup do código atual." >&2; exit 1; }
+  SOURCE_BACKUP_CREATED=1
   for staged_path in "$SOURCE_STAGE"/* "$SOURCE_STAGE"/.[!.]* "$SOURCE_STAGE"/..?*; do
     [ -e "$staged_path" ] || [ -L "$staged_path" ] || continue
     source_name=${staged_path##*/}
@@ -748,7 +764,7 @@ fi
       BROWSER_STAGE=
       BROWSER_ACTIVATED=1
     else
-      [ ! -d "$BROWSER_BACKUP" ] || mv "$BROWSER_BACKUP" "$BROWSER_DIR" || true
+      [ ! -d "$BROWSER_BACKUP" ] || mv "$BROWSER_BACKUP" "$BROWSER_DIR" || rollback_error "$BROWSER_BACKUP"
       echo "Não foi possível ativar os browsers novos; os atuais foram preservados." >&2
       exit 1
     fi
@@ -761,7 +777,7 @@ fi
     VENDOR_STAGE=
     VENDOR_ACTIVATED=1
   else
-    if [ -d "$VENDOR_BACKUP" ] && [ ! -e "$VENDOR_DIR" ]; then mv "$VENDOR_BACKUP" "$VENDOR_DIR"; fi
+    if [ -d "$VENDOR_BACKUP" ] && [ ! -e "$VENDOR_DIR" ]; then mv "$VENDOR_BACKUP" "$VENDOR_DIR" || rollback_error "$VENDOR_BACKUP"; fi
     echo "Não foi possível ativar as dependências novas; o conjunto anterior foi restaurado." >&2
     exit 1
   fi
@@ -953,6 +969,39 @@ install_launcher "$BIN_DIR" || exit 1
   echo "O launcher foi criado, mas não passou no teste local de inicialização." >&2
   exit 1
 }
+# Record only files supplied by this install. Never inventory user data.
+INVENTORY_TMP=$(mktemp "$LIB_DIR/.raveneye-inventory.XXXXXX") || exit 1
+"$PYTHON" -IS - "$SOURCE_STAGE" "$LIB_DIR" "$BROWSER_ACTIVATED" > "$INVENTORY_TMP" <<'PYTHON' || exit 1
+import hashlib
+import json
+from itertools import chain
+from pathlib import Path
+import sys
+
+source, library = map(Path, sys.argv[1:3])
+entries = {}
+def inventory(root, base):
+    for path in chain([root], root.rglob("*")):
+        if path == base or path.is_symlink():
+            continue
+        name = path.relative_to(base).as_posix()
+        if path.is_dir():
+            entries[name] = None
+        elif path.is_file():
+            with path.open("rb") as f:
+                entries[name] = hashlib.file_digest(f, "sha256").hexdigest()
+
+inventory(source, source)
+inventory(library / "_vendor", library)
+if sys.argv[3] == "1":
+    inventory(library / ".playwright-browsers", library)
+if "RavenEye.py" not in entries:
+    raise SystemExit(1)
+json.dump(entries, sys.stdout)
+PYTHON
+[ ! -L "$LIB_DIR/.raveneye-files.json" ] && [ ! -d "$LIB_DIR/.raveneye-files.json" ] || exit 1
+mv -f "$INVENTORY_TMP" "$LIB_DIR/.raveneye-files.json" || exit 1
+INVENTORY_TMP=
 INSTALL_COMMITTED=1
 case ":$PATH:" in *":$BIN_DIR:"*) ;; *) echo "Instalado. Adicione $BIN_DIR ao PATH para usar 'raven' em novos terminais." ;; esac
 echo "RavenEye instalado em modo usuário com o pacote completo (core + full + protocolos)."

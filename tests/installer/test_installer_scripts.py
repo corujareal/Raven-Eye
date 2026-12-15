@@ -718,3 +718,65 @@ def test_upgrade_removes_only_obsolete_distribution_files(tmp_path):
     assert result.returncode == 0, result.stderr
     assert not retired.exists()
     assert custom.read_text(encoding="utf-8") == "# previous installation"
+
+
+def test_uninstall_only_removes_unmodified_distribution_files(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    root = Path(env["RAVENEYE_LIB_DIR"])
+    paths = ["raven_eye_config.json", "reports/saved.txt", "data/db.sqlite", "raveneye.log",
+             "raveneye/core/personal.py", "README.md", "raveneye.db", ".env"]
+    for name in paths:
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"user data")
+    result = _run("uninstall.sh", env, "-y")
+    assert result.returncode == 0, result.stderr
+    assert all((root / name).read_bytes() == b"user data" for name in paths)
+    assert not (root / "RavenEye.py").exists()
+    assert str(root) in result.stdout
+    assert _run("uninstall.sh", env, "-y").returncode == 0
+
+
+def test_failed_restore_keeps_backup_and_identifies_it(tmp_path):
+    env = _env(tmp_path)
+    lib_dir = Path(env["RAVENEYE_LIB_DIR"])
+    vendor = lib_dir / "_vendor"
+    vendor.mkdir(parents=True)
+    (vendor / "old.txt").write_text("previous installation")
+    (lib_dir / ".raveneye-install").write_text("RavenEye 6.6.6\n")
+    python = Path(env["PYTHON"])
+    original = python.read_text()
+    python.write_text(original.replace(
+        "#!/bin/sh\n",
+        '#!/bin/sh\nif [ "$1" = "$RAVENEYE_LIB_DIR/RavenEye.py" ]; then exit 41; fi\n', 1))
+    wrapper = tmp_path / "fake-bin" / "mv"
+    wrapper.write_text(
+        '#!/bin/sh\ncase "$1" in */.raveneye-vendor-backup.*) exit 42 ;; esac\n'
+        'exec "$REAL_MV" "$@"\n'
+    )
+    wrapper.chmod(0o755)
+    env["REAL_MV"] = shutil.which("mv")
+    result = _run("install.sh", env)
+    assert result.returncode != 0
+    backups = list(lib_dir.glob(".raveneye-vendor-backup.*"))
+    assert len(backups) == 1 and (backups[0] / "old.txt").read_text() == "previous installation"
+    assert str(backups[0]) in result.stderr
+    assert not (lib_dir / ".raveneye-install.lock").exists()
+
+
+def test_uninstall_rejects_indirect_or_escaping_inventory(tmp_path):
+    env = _env(tmp_path)
+    assert _run("install.sh", env).returncode == 0
+    lib = Path(env["RAVENEYE_LIB_DIR"])
+    manifest = lib / ".raveneye-files.json"
+    outside = lib.parent / "outside"
+    outside.write_text("keep")
+    manifest.write_text('{"../outside": "invalid"}')
+    assert _run("uninstall.sh", env, "-y").returncode != 0
+    assert (lib / "RavenEye.py").is_file()
+    assert (Path(env["RAVENEYE_BIN_DIR"]) / "raven").is_file()
+    manifest.unlink()
+    manifest.symlink_to(outside)
+    assert _run("uninstall.sh", env, "-y").returncode != 0
+    assert outside.read_text() == "keep"
