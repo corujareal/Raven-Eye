@@ -22,7 +22,7 @@ _INVALID_UTF8 = re.compile(r"[\udc80-\udcff]")
 
 
 def _decode_errors(path: pathlib.Path) -> str:
-    return "surrogateescape" if path.suffix.lower() == ".jsonl" else "replace"
+    return "surrogateescape" if path.suffix.lower() in {".json", ".jsonl"} else "replace"
 
 
 def _parse_record(line: str):

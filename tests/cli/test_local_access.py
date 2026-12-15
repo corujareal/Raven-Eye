@@ -175,3 +175,15 @@ def test_report_folder_error_does_not_recommend_recursive_owner_changes(local_on
     output = capsys.readouterr().out
     assert "Доступ запрещён" in output and "текущий каталог" in output
     assert "PRIVATE" not in output and "chown" not in output
+
+
+def test_doctor_survives_inaccessible_current_directory(local_only, monkeypatch):
+    def denied(cls):
+        raise PermissionError("PRIVATE")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "cwd", classmethod(denied))
+        result = doctor.run_doctor({})
+    assert result["ok"] is False
+    assert result["filesystem"]["cwd_writable"] is False
+    assert "PRIVATE" not in json.dumps(result)

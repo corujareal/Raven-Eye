@@ -125,6 +125,14 @@ def _access(path: Path, mode: int) -> bool:
     return os.access(path, mode)
 
 
+def _cwd_writable() -> bool:
+    # On macOS even getcwd() can fail without search permission.
+    try:
+        return _access(Path.cwd(), os.W_OK | os.X_OK)
+    except OSError:
+        return False
+
+
 def _log_status(config: dict) -> bool | None:
     """Rotation needs directory access as well as write access to the log."""
     try:
@@ -213,7 +221,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         },
         "system_chromium": system_chromium_executable(),
         "filesystem": {
-            "cwd_writable": _access(Path.cwd(), os.W_OK | os.X_OK),
+            "cwd_writable": _cwd_writable(),
             "settings_readable": settings_ok,
             "log_path_ready": log_ready,
             "database_parent_writable": parent_writable,

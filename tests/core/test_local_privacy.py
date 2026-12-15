@@ -124,3 +124,19 @@ def test_pdf_conversion_uses_unsaved_language(tmp_path, monkeypatch):
     if shutil.which("pdftotext"):
         text = subprocess.check_output(["pdftotext", "-layout", str(out), "-"], encoding="utf-8")
         assert "Сводка" in text and "Привет.test" in text and "Executive summary" not in text
+
+
+@pytest.mark.parametrize("value", ["\tfield", "\rfield", "\nfield", "  =1", "\u00a0+1", "\x1c-1", " @x"])
+def test_csv_rejects_formula_prefixes_including_leading_whitespace(value):
+    assert reports._csv_safe_cell(value) == "'" + value
+    assert reports._csv_safe_cell("ordinary value") == "ordinary value"
+
+
+def test_invalid_utf8_in_json_key_cannot_expose_private_value(tmp_path):
+    original = tmp_path / "source.json"
+    original.write_bytes(b'{"api_ke\xffy":"PRIVATE"}')
+    with pytest.raises(LocalDisplayError):
+        logs.export_report_file(original, tmp_path / "copy", "csv", language="en")
+    with pytest.raises(LocalDisplayError):
+        logs.read_log_lines(original, language="en")
+    assert list(tmp_path.iterdir()) == [original]

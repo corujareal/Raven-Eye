@@ -269,7 +269,7 @@ def _markdown_escape(value: object) -> str:
 def _csv_safe_cell(value: object) -> str:
     """Prevent search-controlled text from being interpreted as a spreadsheet formula."""
     text = "" if value is None else str(value)
-    if text.lstrip().startswith(("=", "+", "-", "@", "\t", "\r")):
+    if text.startswith(("\t", "\r", "\n")) or text.lstrip().startswith(("=", "+", "-", "@")):
         return "'" + text
     return text
 
