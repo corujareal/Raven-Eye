@@ -37,6 +37,8 @@ In **2 → 31**, the terminal hides API keys as you type. If hidden input is una
 
 In **1 → 6**, type `export` to select the source, format and destination. To convert a saved Raven Eye JSON report to HTML, run `raven report result.json -f html -o summary.html`. Choose a new output file. Conversion runs offline. The reader accepts `grep`, `head`, `tail`, `watch` and `delete`. Entering the exact confirmation `SIM` moves a file to `.raveneye_trash/`.
 
+Use `watch` with a regular file owned by your account, without symbolic links or extra hard links. The reader reports an error if the file is missing at startup. During rotation it waits for the replacement file. In text logs the reader hides lines with invalid UTF-8. An export stops at the first affected line and reports its number without publishing a partial file.
+
 The trash directory must belong to your account and be accessible only to you. Raven Eye rejects files with multiple hard links and paths containing symbolic links. When moving a file between filesystems, it first verifies that the copy is complete and the original is unchanged.
 
 Choose a new filename when exporting logs to CSV, JSONL or PDF. Raven Eye preserves existing files and restricts access to the new file to its owner. PDFs generated from the menu use the current language, even before you save your settings. Copying an existing PDF preserves its contents.

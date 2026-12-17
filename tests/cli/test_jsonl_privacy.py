@@ -102,3 +102,41 @@ def test_plain_log_keeps_text_but_hides_unfinished_object(tmp_path):
     path.write_text('[INFO] ready\n{"api_key":"PRIVATE"\n')
     lines = logs.read_log_lines(path, language="en")
     assert lines == ["[INFO] ready", "[Invalid JSONL record hidden]"]
+
+
+@pytest.mark.parametrize("language,notice,failure", [
+    ("en", "Invalid UTF-8", "line 2"),
+    ("pt", "UTF-8 inválido", "linha 2"),
+    ("es", "UTF-8 no válido", "línea 2"),
+    ("ru", "Некорректный UTF-8", "строка 2"),
+])
+def test_invalid_bytes_in_plain_log_never_expose_a_damaged_key(
+    tmp_path, monkeypatch, capsys, language, notice, failure
+):
+    from raveneye_pkg import state
+    monkeypatch.chdir(tmp_path)
+    Path(CONFIG_FILE).write_text('{"language":"es"}' if language == "en" else '{"language":"en"}')
+    monkeypatch.setattr(state, "config", {"language": language})
+    source = Path("events.log")
+    data = b'{"category":"local","id":1}\napi_ke\xffy=PRIVATE\nfinished\n'
+    source.write_bytes(data)
+    preview = logs.read_log_lines(source, language=language)
+
+    async def stop(_):
+        raise StopAsyncIteration
+
+    monkeypatch.setattr(logs.asyncio, "sleep", stop)
+    with pytest.raises(StopAsyncIteration):
+        asyncio.run(logs.watch(source))
+    watched = capsys.readouterr().out
+    assert preview == watched.splitlines()
+    assert "PRIVATE" not in watched and notice in preview[1] and preview[2] == "finished"
+    for fmt in ("csv", "jsonl", "pdf"):
+        out = tmp_path / ("copy." + fmt)
+        for export, args in ((logs.export_report_file, (out, fmt)),
+                             (logs.export_category, ("local", out))):
+            with pytest.raises(LocalDisplayError, match=failure) as exc:
+                export(source, *args)
+            assert "PRIVATE" not in str(exc.value)
+            assert not out.exists()
+    assert source.read_bytes() == data

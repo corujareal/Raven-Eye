@@ -2,6 +2,7 @@ from __future__ import annotations
 import asyncio
 import csv
 import errno
+from hashlib import sha256
 import json
 import os
 import pathlib
@@ -23,8 +24,9 @@ from raveneye.reports.local import new_export, read_saved_report, redact_event
 _INVALID_UTF8 = re.compile(r"[\udc80-\udcff]")
 
 
-def _decode_errors(path: pathlib.Path) -> str:
-    return "surrogateescape" if path.suffix.lower() in {".json", ".jsonl"} else "replace"
+def _invalid_encoding(language, number):
+    message = translate(current_language(language), "Invalid UTF-8 at line {line}. Export cancelled.")
+    return LocalDisplayError(message.format(line=number))
 
 
 def _parse_record(line: str):
@@ -69,6 +71,8 @@ def _safe_log_line(line: str, *, language: str | None = None, jsonl: bool = Fals
     except (ValueError, RecursionError):
         if (jsonl and line.strip()) or line.lstrip().startswith(("{", "[{")):
             return translate(language, "[Invalid JSONL record hidden]") + "\n"
+        if _INVALID_UTF8.search(line):
+            return translate(language, "[Invalid UTF-8. Line hidden.]") + "\n"
         return _terminal_text(redact_text(line.rstrip("\r\n"))) + "\n"
 
 
@@ -166,7 +170,7 @@ def _read_document(raw: str, language: str | None):
 def read_log_lines(path: pathlib.Path, *, language: str) -> list[str]:
     """Redact complete JSON documents before splitting them for the pager."""
     jsonl = path.suffix.lower() == ".jsonl"
-    with path.open(encoding="utf-8-sig", errors=_decode_errors(path)) as stream:
+    with path.open(encoding="utf-8-sig", errors="surrogateescape") as stream:
         if path.suffix.lower() == ".json":
             document = _read_document(stream.read(), language)
             if document is not None:
@@ -261,9 +265,57 @@ def run_watch(path: str, *, language: str | None = None) -> None:
         previous = signal.signal(signal.SIGINT, signal.default_int_handler)
     try:
         asyncio.run(watch(path, language=language))
+    except PermissionError:
+        raise LocalDisplayError(translate(
+            current_language(language), "Permission denied when opening the log file."
+        )) from None
+    except FileNotFoundError:
+        raise LocalDisplayError(translate(
+            current_language(language), "The log file is missing or unreadable."
+        )) from None
     finally:
         if main_thread:
             signal.signal(signal.SIGINT, previous)
+
+
+def _watch_lines(stream, checkpoint, *, language, jsonl):
+    # Truncating and rewriting a file between polls may keep the inode and
+    # increase the size. Never resume partway through a new sensitive field.
+    window = 4096
+    tail = bytearray()
+    position = 0
+    if checkpoint is not None:
+        offset, length, digest = checkpoint
+        stream.seek(offset - length)
+        sample = stream.read(length)
+        if len(sample) == length and sha256(sample).digest() == digest:
+            position = offset
+            tail.extend(sample)
+        else:
+            stream.seek(0)
+
+    for raw in stream:
+        if not jsonl and not raw.endswith(b"\n"):
+            break  # Wait for the rest of the field, including split UTF-8.
+        line = raw.decode("utf-8-sig", errors="surrogateescape")
+        if not raw.endswith(b"\n"):
+            try:
+                _parse_record(line)
+            except ValueError:
+                break
+        # A complete final JSON record can be displayed before its newline.
+        delimiter = jsonl and bool(tail) and not tail.endswith(b"\n") and raw in (b"\n", b"\r\n")
+        if not delimiter:
+            print(_safe_log_line(line, language=language, jsonl=jsonl), end="")
+        position = stream.tell()
+        tail.extend(raw[-window:])
+        if len(tail) > 2 * window:
+            del tail[:-window]
+
+    if position:
+        # Retain only a bounded fingerprint between polls, never raw log data.
+        return position, min(len(tail), window), sha256(tail[-window:]).digest()
+    return None
 
 
 async def watch(path: str, interval: float = .5, *, language: str | None = None):
@@ -272,15 +324,16 @@ async def watch(path: str, interval: float = .5, *, language: str | None = None)
         raise ValueError("interval must be > 0")
     language = current_language(language)
     p = pathlib.Path(path)
-    pos = 0
+    checkpoint = None
     previous = None
+    opened = False
     suffix = p.suffix.lower()
-    errors = _decode_errors(p)
     while True:
         try:
-            with p.open("rb") as stream:
+            with private_open(p, "rb") as stream:
+                opened = True
                 stat = os.fstat(stream.fileno())
-                current = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns)
+                current = file_version(stat)
                 if current != previous:
                     if suffix == ".json":
                         # Rewritten snapshots may keep their size. Never print a
@@ -292,25 +345,16 @@ async def watch(path: str, interval: float = .5, *, language: str | None = None)
                         else:
                             print(_display_record(document, language=language, indent=2), end="")
                     else:
-                        if previous and (current[:2] != previous[:2] or stat.st_size <= previous[2]):
-                            pos = 0
-                        stream.seek(pos)
-                        for raw in stream:
-                            if suffix != ".jsonl" and not raw.endswith(b"\n"):
-                                # A split byte or field name must be redacted as one line.
-                                break
-                            line = raw.decode("utf-8-sig", errors=errors)
-                            if not raw.endswith(b"\n") and (suffix == ".jsonl" or line.lstrip().startswith(("{", "["))):
-                                try:
-                                    _parse_record(line)
-                                except (ValueError, RecursionError):
-                                    break  # Re-read the unfinished record on the next append.
-                            print(_safe_log_line(line, language=language, jsonl=suffix == ".jsonl"), end="")
-                            pos = stream.tell()
+                        if previous and (current[:2] != previous[:2] or stat.st_size < previous[2]):
+                            checkpoint = None
+                        checkpoint = _watch_lines(stream, checkpoint, language=language,
+                                                  jsonl=suffix == ".jsonl")
                     previous = current
         except FileNotFoundError:
+            if not opened:
+                raise  # A missing initial path is not a rotation gap.
             previous = None
-            pos = 0
+            checkpoint = None
         await asyncio.sleep(interval)
 
 
@@ -396,8 +440,8 @@ EXPORT_FORMATS = {
     "3": ("pdf", ".pdf"),
 }
 
-def format_menu(*, heading: str = "Formatos disponíveis:") -> None:
-    print(heading)
+def format_menu(*, heading: str | None = None) -> None:
+    print(translate(current_language(), "Available formats:") if heading is None else heading)
     print("  1 - CSV   (.csv)")
     print("  2 - JSONL (.jsonl)")
     print("  3 - PDF   (.pdf)")
@@ -474,6 +518,8 @@ def _export_records(lines, language, *, strict: bool):
             if strict:
                 message = translate(current_language(language), "Invalid JSONL record at line {line}. Export cancelled.")
                 raise LocalDisplayError(message.format(line=number)) from None
+            if _INVALID_UTF8.search(line):
+                raise _invalid_encoding(language, number) from None
             continue
         yield value
 
@@ -494,7 +540,7 @@ def export_category(path: str, category: str, output: str, fmt: str | None = Non
     aliases = {"md": "markdown", "json": "jsonl", "jsonlines": "jsonl"}
     requested = aliases.get(requested, requested)
     out = _export_destination(src, output, requested, language)
-    with src.open(encoding="utf-8-sig", errors=_decode_errors(src)) as f:
+    with src.open(encoding="utf-8-sig", errors="surrogateescape") as f:
         records = _export_records(f, language, strict=src.suffix.lower() == ".jsonl")
         rows = (redact_event(obj) for obj in records if isinstance(obj, dict) and _matches_category(obj, category))
         return _write_export(out, requested, rows if requested == "jsonl" else list(rows),
@@ -541,12 +587,15 @@ def export_report_file(path: str, output: str, fmt: str, *, language=None):
         raise _ExportInputError(language, "A PDF can only be copied to another PDF.")
 
     if src.suffix.lower() == ".jsonl":
-        with src.open(encoding="utf-8-sig", errors=_decode_errors(src)) as stream:
+        with src.open(encoding="utf-8-sig", errors="surrogateescape") as stream:
             records = _jsonl_rows(stream, language)
             return _write_export(out, requested, records if requested == "jsonl" else list(records),
                                  src.name, language=language)
 
-    raw = src.read_text(encoding="utf-8-sig", errors=_decode_errors(src))
+    raw = src.read_text(encoding="utf-8-sig", errors="surrogateescape")
+    damaged = _INVALID_UTF8.search(raw)
+    if damaged and src.suffix.lower() != ".json":
+        raise _invalid_encoding(language, raw.count("\n", 0, damaged.start()) + 1)
     rows = []
     saved_report = None
     if src.suffix.lower() == ".json":
