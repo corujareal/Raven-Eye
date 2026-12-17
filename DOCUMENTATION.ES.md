@@ -49,7 +49,11 @@ Los títulos de TXT, HTML, Markdown y PDF usan el idioma de la sesión o la pref
 
 La aplicación instalada guarda `raven_eye_config.json` en `~/.config/raveneye/`, `raveneye.db` y `reports/` en `~/.local/share/raveneye/` y el registro en `~/.local/state/raveneye/`. Las rutas absolutas de `XDG_CONFIG_HOME`, `XDG_DATA_HOME` y `XDG_STATE_HOME` sustituyen las bases correspondientes. El código fuente usa el directorio de trabajo. Las claves se guardan en Base64 sin cifrado. Es preferible usar [variables de entorno](docs/api-integrations.md).
 
-La aplicación instalada usa directorios XDG. Para seguir usando datos del directorio de trabajo anterior, define `RAVENEYE_PORTABLE=1` en ese directorio. La actualización conserva los archivos en su ubicación original.
+Cuando un directorio depende de `HOME`, la aplicación exige una ruta absoluta. Si la variable no está definida, consulta el directorio personal de la cuenta. Si está vacía o contiene una ruta relativa, la aplicación rechaza las rutas que dependen de ella. El campo `filesystem.invalid_home` de `raven doctor --json` indica este problema.
+
+Usa rutas distintas para la configuración, la base de datos y el registro. Reserva también los sufijos `-wal`, `-shm` y `-journal` de SQLite y las copias `.1`, `.2` y `.3` del registro. Si `filesystem.storage_paths_conflict` vale `true`, corrige las rutas antes de escribir. El valor `null` indica que no se pudo completar la comparación.
+
+Para seguir usando datos del directorio de trabajo anterior, define `RAVENEYE_PORTABLE=1` en ese directorio. La actualización conserva los archivos en su ubicación original.
 
 La comprobación de SQLite usa una copia temporal privada de la base y del WAL. Reserva espacio para ambos archivos. La comprobación puede fallar si la base cambia durante la copia o necesita recuperación. El desinstalador conserva los archivos adicionales o modificados. Si falta el inventario, se conserva la carpeta.
 

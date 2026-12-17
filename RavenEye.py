@@ -270,7 +270,7 @@ if __name__ == "__main__":
 
 
 from raveneye_pkg import state
-from raveneye_pkg.local_settings import StorageConflict, log_path
+from raveneye_pkg.local_settings import InvalidHome, StorageConflict, log_path
 from raveneye_pkg.state import set_verbose, _setup_logger, logger, check_dependencies
 from raveneye_pkg.config_io import load_config, get_api_key
 from raveneye_pkg.database import initialize as initialize_database, integrity_check as database_integrity_check
@@ -462,6 +462,8 @@ def main(args=None) -> None:
             raise SystemExit(_t("The output file already exists. Choose another name.")) from None
         except LocalDisplayError as exc:
             raise SystemExit(str(exc)) from None
+        except InvalidHome:
+            raise SystemExit(_t(InvalidHome.message)) from None
         except (OSError, ValueError, TypeError, RuntimeError, sqlite3.Error) as exc:
             raise SystemExit(_t("Could not read or write the file ({error}).").format(error=type(exc).__name__)) from None
         finally:
@@ -473,6 +475,8 @@ def main(args=None) -> None:
         raise SystemExit(_t("Cannot read settings. File paths could not be verified."))
     try:
         log_file = getattr(args, "legacy_log_file", None) or log_path(state.config)
+    except InvalidHome:
+        raise SystemExit(_t(InvalidHome.message)) from None
     except (OSError, ValueError, RuntimeError) as exc:
         raise SystemExit(_t("Could not open the log file ({error}).").format(error=type(exc).__name__)) from None
     if log_file:
@@ -481,8 +485,8 @@ def main(args=None) -> None:
         initialize_database(state.config)
         if not database_integrity_check():
             raise SystemExit(_t("The SQLite integrity check failed."))
-    except StorageConflict:
-        raise SystemExit(_t(StorageConflict.message)) from None
+    except (InvalidHome, StorageConflict) as exc:
+        raise SystemExit(_t(exc.message)) from None
     except PermissionError:
         raise SystemExit(_t("Permission denied when opening the local database.")) from None
     except Exception as exc:

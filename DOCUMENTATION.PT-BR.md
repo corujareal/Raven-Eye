@@ -49,7 +49,11 @@ Os títulos de TXT, HTML, Markdown e PDF seguem o idioma da sessão ou a prefer�
 
 A instalação guarda `raven_eye_config.json` em `~/.config/raveneye/`, o banco `raveneye.db` e `reports/` em `~/.local/share/raveneye/` e o log em `~/.local/state/raveneye/`. Caminhos absolutos em `XDG_CONFIG_HOME`, `XDG_DATA_HOME` e `XDG_STATE_HOME` substituem as bases correspondentes. A execução pelo código-fonte usa a pasta de trabalho. O arquivo de configuração usa Base64 para chaves salvas, sem criptografia. Prefira [variáveis de ambiente](docs/api-integrations.md).
 
-A instalação usa pastas XDG. Se você já tem dados na pasta de trabalho, use `RAVENEYE_PORTABLE=1` nessa pasta para continuar com os caminhos anteriores. A atualização não move arquivos automaticamente.
+Quando uma pasta depende de `HOME`, o aplicativo exige um caminho absoluto. Se a variável estiver ausente, ele consulta a pasta pessoal da conta. Se estiver vazia ou contiver um caminho relativo, o aplicativo recusa os caminhos que dependem dela. O campo `filesystem.invalid_home` em `raven doctor --json` indica esse problema.
+
+Use caminhos distintos para as configurações, o banco e o log. Reserve também os sufixos `-wal`, `-shm` e `-journal` do SQLite e as cópias `.1`, `.2` e `.3` do log. Se `filesystem.storage_paths_conflict` for `true`, corrija os caminhos antes de gravar. O valor `null` indica que a comparação não foi concluída.
+
+Se você já tem dados na pasta de trabalho, use `RAVENEYE_PORTABLE=1` nessa pasta para continuar com os caminhos anteriores. A atualização não move arquivos automaticamente.
 
 A verificação do SQLite usa uma cópia temporária privada do banco e do WAL. Reserve espaço para os dois arquivos. Se o banco mudar durante a cópia ou precisar de recuperação, a verificação pode falhar. A desinstalação preserva arquivos extras ou modificados. Sem inventário, a pasta é mantida.
 

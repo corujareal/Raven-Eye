@@ -12,6 +12,15 @@ SQLITE_SUFFIXES = ("", "-wal", "-shm", "-journal")
 LOG_BACKUPS = 3
 
 
+class InvalidHome(OSError):
+    """The selected location needs a home directory that cannot be trusted."""
+
+    message = "Cannot locate this profile. HOME must be an absolute path."
+
+    def __init__(self) -> None:
+        super().__init__(self.message)
+
+
 class StorageConflict(ValueError):
     """Two local writers would use the same file or a file as a directory."""
 
@@ -36,11 +45,33 @@ def installed() -> bool:
     return packaged and os.environ.get("RAVENEYE_PORTABLE") != "1"
 
 
+def home_directory() -> Path:
+    """Use the account directory only when HOME is absent. An empty HOME
+    expands to / on POSIX and a relative one depends on the launch directory.
+    """
+    raw = os.environ.get("HOME")
+    try:
+        home = Path.home() if raw is None else Path(raw)
+    except (OSError, RuntimeError):
+        raise InvalidHome from None
+    if not home.is_absolute():
+        raise InvalidHome
+    return home
+
+
+def expand_local_path(value: str | Path) -> Path:
+    """Expand the current user's tilde only against an absolute home directory."""
+    path = Path(value)
+    if path.parts and path.parts[0] == "~":
+        return home_directory().joinpath(*path.parts[1:])
+    return path.expanduser()
+
+
 def _base(kind: str) -> Path:
     fallback = {"CONFIG": ".config", "DATA": ".local/share", "STATE": ".local/state"}
     root = Path(os.environ.get(f"XDG_{kind}_HOME", ""))
     if not root.is_absolute():
-        root = Path.home() / fallback[kind]
+        root = home_directory() / fallback[kind]
     return root / "raveneye"
 
 
@@ -73,7 +104,7 @@ def diagnostic_database_path(config: dict | None = None) -> Path:
     raw = settings.get("database_path", DEFAULT_CONFIG["database_path"])
     if not isinstance(raw, str) or not raw.strip() or "\0" in raw:
         raise ValueError("Invalid database path")
-    path = Path(raw).expanduser()
+    path = expand_local_path(raw)
     if path.is_absolute():
         return path
     if installed():
@@ -87,7 +118,7 @@ def log_path(config: dict) -> Path | None:
         return None
     if not isinstance(raw, str) or not raw.strip() or "\0" in raw:
         raise ValueError("Invalid log path")
-    path = Path(raw).expanduser()
+    path = expand_local_path(raw)
     return _base("STATE") / path if installed() and not path.is_absolute() else path
 
 

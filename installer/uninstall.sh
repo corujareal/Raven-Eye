@@ -7,9 +7,14 @@ language=${RAVENEYE_LANG:-}
 settings=raven_eye_config.json
 case "${XDG_CONFIG_HOME:-}" in
   /*) profile="$XDG_CONFIG_HOME/raveneye/$settings" ;;
-  *) profile="${HOME:-}/.config/raveneye/$settings" ;;
+  *) case "${HOME:-}" in
+       /*) profile="$HOME/.config/raveneye/$settings" ;;
+       *) profile="" ;;
+     esac ;;
 esac
-if [ "${RAVENEYE_PORTABLE:-0}" != 1 ] && [ -f "$profile" ]; then settings=$profile; fi
+if [ "${RAVENEYE_PORTABLE:-0}" != 1 ]; then
+  if [ -z "$profile" ] || [ -f "$profile" ]; then settings=$profile; fi
+fi
 if [ -z "$language" ] && [ -f "$settings" ] && [ ! -L "$settings" ] &&
    command -v python3 >/dev/null 2>&1; then
   language=$(python3 -IS -c '

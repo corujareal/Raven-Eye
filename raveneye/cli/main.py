@@ -7,6 +7,7 @@ from rich.console import Console
 
 from raveneye_pkg.constants import TOOL_VERSION
 from raveneye_pkg.i18n import LocalDisplayError, current_language, translate
+from raveneye_pkg.local_settings import InvalidHome
 from ..core.config import load_config
 from ..crawler.engine import Crawler
 from ..crawler.filters import Scope
@@ -128,6 +129,8 @@ class _LogCommand(_LocalHelp, click.Command):
             raise _LocalFailure(_t("The output file already exists. Choose another name.")) from None
         except LocalDisplayError as exc:
             raise _LocalFailure(str(exc)) from None
+        except InvalidHome:
+            raise _LocalFailure(_t(InvalidHome.message)) from None
         except (OSError, ValueError, RuntimeError) as exc:
             message = _t("Could not read or write the file ({error}).")
             raise _LocalFailure(message.format(error=type(exc).__name__)) from None
