@@ -19,9 +19,11 @@ def excluded(path: Path) -> bool:
     name = path.name
     return (path.is_symlink() or rel.parts[0] in RUNTIME_DIRS or name in EXCLUDED_NAMES
             or name in EXCLUDED_FILES or name.startswith(".raveneye-")
-            or (name.startswith(".env.") and name != ".env.example")
-            or name.endswith((".pyc", ".pyo", ".log", ".db", ".sqlite", ".sqlite3", ".zip"))
-            or any(part in name for part in (".log.", ".db-", ".sqlite-", ".sqlite3-"))
+            or name.startswith(("raven_eye_config.json", "raveneye_audit_log.txt"))
+            or name == ".env~" or (name.startswith(".env.") and rel.parts != (".env.example",))
+            or name.endswith((".pyc", ".pyo", ".log", ".jsonl", ".db", ".sqlite", ".sqlite3", ".zip"))
+            or any(part in name for part in (".log.", ".jsonl.", ".db-", ".sqlite-", ".sqlite3-",
+                                              ".db.", ".sqlite.", ".sqlite3."))
             or (len(rel.parts) == 1 and name.startswith("RavenEye_")))
 
 

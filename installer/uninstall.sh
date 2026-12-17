@@ -230,6 +230,19 @@ entries = json.loads(inventory.read_text(encoding="utf-8"))
 if not isinstance(entries, dict) or "RavenEye.py" not in entries:
     raise SystemExit(1)
 files, directories = [], []
+
+def private_data(relative):
+    # Older inventories included local files. A matching digest only proves
+    # the file is unchanged, not that it was part of the distribution.
+    name = relative.name
+    return (relative.parts[0] in {"reports", "data", "output", ".raveneye_trash"}
+            or name in {".env", ".env~"}
+            or (name.startswith(".env.") and relative.parts != (".env.example",))
+            or name.startswith(("raven_eye_config.json", "raveneye_audit_log.txt"))
+            or name.endswith((".log", ".jsonl", ".db", ".sqlite", ".sqlite3"))
+            or any(part in name for part in (".log.", ".jsonl.", ".db-", ".sqlite-", ".sqlite3-",
+                                              ".db.", ".sqlite.", ".sqlite3.")))
+
 for name, digest in entries.items():
     relative = Path(name)
     if (not relative.parts or relative.is_absolute() or ".." in relative.parts
@@ -238,10 +251,12 @@ for name, digest in entries.items():
     path = root / relative
     if path.resolve() != path or path.is_symlink():
         raise SystemExit(1)
+    if digest is not None and (not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest)):
+        raise SystemExit(1)
+    if private_data(relative):
+        continue
     if digest is None:
         directories.append(path)
-    elif not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
-        raise SystemExit(1)
     elif path.is_file() and path.stat().st_nlink == 1:
         with path.open("rb") as f:
             if hashlib.file_digest(f, "sha256").hexdigest() == digest:

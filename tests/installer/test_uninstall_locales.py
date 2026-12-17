@@ -1,8 +1,10 @@
 """Only operate on isolated fake installation trees."""
+import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 
 import pytest
 
@@ -10,7 +12,8 @@ SCRIPT = Path(__file__).resolve().parents[2] / "installer" / "uninstall.sh"
 
 
 def run(root, *args, language=None, response="", directory=None):
-    env = {"PATH": os.defpath, "HOME": str(root), "RAVENEYE_BIN_DIR": str(root / "bin"),
+    env = {"PATH": os.defpath, "PYTHON": sys.executable, "HOME": str(root),
+           "RAVENEYE_BIN_DIR": str(root / "bin"),
            "RAVENEYE_LIB_DIR": str(directory or root / "lib"),
            "RAVENEYE_SYSTEM_BIN_DIR": str(root / "system")}
     if language:
@@ -67,6 +70,28 @@ def test_symlinked_parent_and_trailing_slash_do_not_bypass_checks(tmp_path):
     for path in [str(parent / "lib"), str(parent / "lib") + "/"]:
         assert run(tmp_path, "-y", directory=path).returncode != 0
         assert marker.is_file()
+
+
+def test_legacy_inventory_cannot_authorize_removing_private_data(tmp_path):
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    (lib / ".raveneye-install").write_text("RavenEye 6.6.6\n")
+    private = ["raven_eye_config.json", "raven_eye_config.json.bak", ".env.local", ".env~",
+               "raveneye_audit_log.txt.1", "records.jsonl", "logs/events.jsonl.1",
+               "cache.sqlite", "cache.sqlite-shm", "custom.db", "custom.db-wal",
+               "personal.sqlite3.bak", "data/notes.txt", "reports/saved.pdf", "app.log.1"]
+    supplied = ["RavenEye.py", ".env.example", "raveneye/reports/pdf.py"]
+    entries = {}
+    for name in private + supplied:
+        path = lib / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"unchanged")
+        entries[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    (lib / ".raveneye-files.json").write_text(json.dumps(entries))
+    result = run(tmp_path, "-y")
+    assert result.returncode == 0, result.stderr
+    assert all((lib / name).read_bytes() == b"unchanged" for name in private)
+    assert not any((lib / name).exists() for name in supplied)
 
 
 def test_language_override_and_invalid_config_do_not_execute_input(tmp_path):

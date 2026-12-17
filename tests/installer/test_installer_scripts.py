@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import re
@@ -592,12 +593,54 @@ def test_installer_archive_excludes_runtime_secrets_and_dork_files():
     script = (ROOT / "installer" / "install.sh").read_text(encoding="utf-8")
     for excluded in (
         "--exclude='.env'",
-        "--exclude='./raven_eye_config.json'",
+        "--exclude='raven_eye_config.json*'",
         "--exclude='*.log'",
         "--exclude='./RavenEye_dorks_*.txt'",
         "--exclude='./RavenEye_dorks_resultados_*.txt'",
     ):
-        assert script.count(excluded) == 2
+        assert script.count(excluded) == 1  # Both tar modes use archive_source.
+
+
+@pytest.mark.parametrize("tar_mode", ["native", "portable"])
+def test_upgrade_excludes_private_files_from_source_and_inventory(tmp_path, tar_mode):
+    """Exercise both archive commands against a disposable source and installation."""
+    env = _env(tmp_path)
+    _previous_install(env)
+    source = tmp_path / "source"
+    shutil.copytree(ROOT / "installer", source / "installer")
+    (source / "RavenEye.py").write_text("# fixture")
+    (source / ".env.example").write_text("PUBLIC=")
+    if tar_mode == "portable":
+        tar = tmp_path / "fake-bin" / "tar"
+        tar.write_text('#!/bin/sh\nif [ "$1" = --help ]; then exit 0; fi\n'
+                       'exec "$SYSTEM_TAR" "$@"\n')
+        tar.chmod(0o755)
+        env["SYSTEM_TAR"] = shutil.which("bsdtar") or str(tmp_path / "system-tools" / "tar")
+    root = Path(env["RAVENEYE_LIB_DIR"])
+    private = [".env.local", ".env.production", ".env~", "raven_eye_config.json.bak",
+               "raven_eye_config.json~", "raveneye_audit_log.txt.1", "events.jsonl",
+               "events.jsonl.1", "session/records.jsonl.gz", "cache.sqlite", "cache.sqlite-wal",
+               "db.sqlite3-journal", "personal.sqlite3.bak", "custom.db", "custom.db-shm"]
+    for name in private:
+        for directory, content in ((source, b"checkout"), (root, b"previous")):
+            path = directory / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(content)
+    (source / ".env.test").write_bytes(b"source only")
+    result = subprocess.run(["sh", str(source / "installer/install.sh")], env=env,
+                            cwd=source, text=True, capture_output=True, timeout=90)
+    assert result.returncode == 0, result.stderr
+    inventory = json.loads((root / ".raveneye-files.json").read_text())
+    assert (root / ".env.example").read_text() == "PUBLIC="
+    assert ".env.example" in inventory
+    assert not set(private).intersection(inventory)
+    assert not (root / ".env.test").exists()
+    assert all((root / name).read_bytes() == b"previous" for name in private)
+    result = _run("uninstall.sh", env, "-y")
+    assert result.returncode == 0, result.stderr
+    assert not (root / ".env.example").exists()
+    assert all((root / name).read_bytes() == b"previous" for name in private)
+    assert all((source / name).read_bytes() == b"checkout" for name in private)
 
 
 def test_installer_includes_every_declared_dependency_and_chromium_smoke():
