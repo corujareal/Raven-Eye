@@ -7,6 +7,7 @@ import datetime
 import asyncio
 import json
 import csv
+import getpass
 import glob
 from fnmatch import fnmatchcase
 from itertools import chain
@@ -19,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import time
+import warnings
 from contextlib import suppress
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -812,7 +814,15 @@ def menu_api_keys() -> None:
         }
         if op in providers:
             provider, prompt = providers[op]
-            set_api_key(provider, input(prompt).strip())
+            try:
+                with warnings.catch_warnings():
+                    # getpass otherwise falls back to a visible terminal read.
+                    warnings.simplefilter("error", getpass.GetPassWarning)
+                    value = getpass.getpass(prompt)
+            except (getpass.GetPassWarning, OSError, EOFError):
+                print(_t("Secret input unavailable; no changes made."))
+                continue
+            set_api_key(provider, value.strip())
             print(_t("Key updated. Use 9 to save."))
             print(_t("Environment variables, when set, still take priority."))
         elif op == "4":

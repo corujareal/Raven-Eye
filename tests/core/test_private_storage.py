@@ -212,3 +212,113 @@ def test_settings_edit_of_same_size_within_one_second_is_preserved(monkeypatch, 
     assert expected in capsys.readouterr().err
     assert settings.read_text() == '{"language":"es"}'
     assert list(Path(".").iterdir()) == [settings]
+
+
+@pytest.mark.parametrize("language,warning", [
+    ("en", "Settings changed outside"), ("pt", "As configurações mudaram fora"),
+    ("es", "La configuración cambió fuera"), ("ru", "Настройки изменились вне"),
+])
+def test_stale_session_cannot_replace_another_sessions_settings(language, warning, capsys):
+    path = Path(CONFIG_FILE)
+    path.write_text('{"language":"en"}')
+    first, second = config_io.load_config(), config_io.load_config()
+    first["language"] = "ru"
+    assert config_io.save_config(first)
+    latest = path.read_bytes()
+    second["language"] = language
+    assert not config_io.save_config(second)
+    assert warning in capsys.readouterr().err
+    assert path.read_bytes() == latest
+    assert second["language"] == language
+    assert list(Path(".").iterdir()) == [path]
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_settings_snapshot_survives_saves_but_never_resurrects_deleted_data(existing):
+    path = Path(CONFIG_FILE)
+    if existing:
+        path.write_text("{}")
+    cfg = config_io.load_config()
+    for language in ("ru", "pt", "es"):
+        cfg["language"] = language
+        assert config_io.save_config(cfg)
+        saved = json.loads(path.read_text())
+        assert saved["language"] == language
+        assert not any(key.startswith("_") for key in saved)
+        assert path.stat().st_mode & 0o077 == 0
+    path.unlink()
+    assert not config_io.save_config(cfg)
+    assert not list(Path(".").iterdir())
+
+
+def test_session_loaded_without_file_preserves_new_external_settings():
+    cfg = config_io.load_config()
+    path = Path(CONFIG_FILE)
+    path.write_text('{"language":"es"}')
+    assert not config_io.save_config(cfg)
+    assert path.read_text() == '{"language":"es"}'
+
+
+def test_settings_are_never_copied_to_another_profile(monkeypatch, tmp_path):
+    cfg = config_io.load_config()
+    other = tmp_path / "other"
+    other.mkdir()
+    monkeypatch.chdir(other)
+    assert not config_io.save_config(cfg)
+    assert not list(other.iterdir())
+
+
+def test_settings_changed_during_read_cannot_be_saved(monkeypatch):
+    path = Path(CONFIG_FILE)
+    path.write_text('{"language":"en"}')
+    read = config_io.read_settings
+
+    def edited_during_load(source):
+        settings = read(source)
+        path.write_text('{"language":"ru", "verbose":1}')
+        return settings
+
+    monkeypatch.setattr(config_io, "read_settings", edited_during_load)
+    cfg = config_io.load_config()
+    assert not config_io.save_config(cfg)
+    assert json.loads(path.read_text())["language"] == "ru"
+
+
+def test_another_writer_cannot_publish_between_check_and_replace(monkeypatch):
+    """Model two writers that both finished staging before the first rename."""
+    path = Path(CONFIG_FILE)
+    path.write_text('{"language":"en"}')
+    first, second = config_io.load_config(), config_io.load_config()
+    first["language"], second["language"] = "es", "pt"
+    replace = os.replace
+    concurrent = []
+
+    def publish(source, target):
+        monkeypatch.setattr(os, "replace", replace)
+        concurrent.append(config_io.save_config(second))
+        replace(source, target)
+
+    monkeypatch.setattr(os, "replace", publish)
+    assert config_io.save_config(first)
+    assert concurrent == [False]
+    assert json.loads(path.read_text())["language"] == "es"
+    assert list(Path(".").iterdir()) == [path]
+
+
+@pytest.mark.parametrize("invalid", ["secret", "nesting"])
+def test_unserializable_preference_preserves_previous_settings(invalid, capsys):
+    path = Path(CONFIG_FILE)
+    path.write_text('{"language":"pt"}')
+    cfg = config_io.load_config()
+    if invalid == "secret":
+        cfg["_vt_decoded"] = "PRIVATE\udcff"
+    else:
+        nested = "PRIVATE"
+        for _ in range(3000):
+            nested = [nested]
+        cfg["extras"] = nested
+    assert not config_io.save_config(cfg)
+    warning = capsys.readouterr().err
+    assert "Não foi possível salvar" in warning and "PRIVATE" not in warning
+    assert path.read_text() == '{"language":"pt"}'
+    assert list(Path(".").iterdir()) == [path]

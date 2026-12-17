@@ -16,6 +16,16 @@ CATALOG = {
     "Local database initialized.": ("Banco local inicializado.", "Base de datos local inicializada.", "Локальная база данных инициализирована."),
     "Local database unavailable ({error}).": ("Banco local indisponível ({error}).", "Base de datos local no disponible ({error}).", "Локальная база данных недоступна ({error})."),
     "Permission denied when opening the local database.": ("Permissão negada ao abrir o banco local.", "Permiso denegado al abrir la base de datos local.", "Доступ запрещён при открытии локальной базы данных."),
+    "Settings changed outside this session. Restart RavenEye to reload them.": (
+        "As configurações mudaram fora desta sessão. Reinicie o RavenEye para recarregá-las.",
+        "La configuración cambió fuera de esta sesión. Reinicia RavenEye para volver a cargarla.",
+        "Настройки изменились вне этого сеанса. Перезапустите RavenEye, чтобы загрузить их заново.",
+    ),
+    "Another session is saving settings. Try again.": (
+        "Outra sessão está salvando as configurações. Tente novamente.",
+        "Otra sesión está guardando la configuración. Vuelve a intentarlo.",
+        "Другой сеанс сохраняет настройки. Попробуйте ещё раз.",
+    ),
     "Settings changed while saving. The newer file was preserved.": (
         "As configurações mudaram durante a gravação. O arquivo mais recente foi preservado.",
         "La configuración cambió mientras se guardaba. Se conservó el archivo más reciente.",

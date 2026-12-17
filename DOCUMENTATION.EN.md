@@ -29,6 +29,10 @@ If an update fails or receives `TERM` before it finishes, the installer tries to
 
 Open **2 → 33**. Choose **1** for English, **2** for Portuguese, **3** for Spanish or **4** for Russian. **00** cancels. Press **32** to save. A normal exit also attempts to save and reports the result. Help, version output, diagnostics, the log viewer and PDFs use your choice immediately in the same session. A new process uses the saved preference. The `doctor` command checks paths stored on disk even when the session displays results in a different language. Commands and structured file keys remain stable.
 
+If another session changes or deletes the settings file, Raven Eye cancels the save. Unsaved changes last only until you exit. Restart the program to load the current settings, then reapply any changes you still want. If another session is saving, wait for it to finish before trying again.
+
+In **2 → 31**, the terminal hides API keys as you type. If hidden input is unavailable, the current key remains unchanged. Pressing Enter in an empty field clears the preference. Use **9** to save. Environment variables still take priority.
+
 ## Reports and logs
 
 In **1 → 6**, type `export` to select the source, format and destination. To convert a saved Raven Eye JSON report to HTML, run `raven report result.json -f html -o summary.html`. Choose a new output file. Conversion runs offline. The reader accepts `grep`, `head`, `tail`, `watch` and `delete`. Entering the exact confirmation `SIM` moves a file to `.raveneye_trash/`.

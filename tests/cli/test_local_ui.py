@@ -1,11 +1,16 @@
 """Offline regression coverage for common menus, diagnostics and local data."""
 import ast
+import getpass
 import json
+import os
 from pathlib import Path
+import select
 import sqlite3
 from string import Formatter
 import subprocess
 import sys
+import time
+import warnings
 
 import pytest
 
@@ -104,6 +109,71 @@ def test_environment_key_never_written_to_disk(monkeypatch, tmp_path):
     cfg = config_io.load_config()
     assert config_io.save_config(cfg)
     assert not json.loads(Path(CONFIG_FILE).read_text())["shodan_api_key"]
+
+
+@pytest.mark.parametrize("language,expected", [
+    ("en", "Secret input unavailable"), ("pt", "Entrada secreta indisponível"),
+    ("es", "Entrada secreta no disponible"), ("ru", "Скрытый ввод недоступен"),
+])
+def test_key_entry_refuses_visible_fallback_in_session_language(monkeypatch, tmp_path, capsys, language, expected):
+    monkeypatch.chdir(tmp_path)
+    Path(CONFIG_FILE).write_text('{"language":"pt"}' if language == "en" else '{"language":"en"}')
+    monkeypatch.setattr(state, "config", {"language": language})
+    monkeypatch.setattr(menus, "get_api_key", lambda _: "PRIVATE_PREVIOUS")
+    monkeypatch.setattr(menus, "get_google_cse_id", lambda: "")
+    changes = []
+    monkeypatch.setattr(menus, "set_api_key", lambda *args: changes.append(args))
+    choices = iter(["1", "2", "3", "5", "6", "7", "00"])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(choices) if prompt == "> " else "VISIBLE")
+
+    def would_echo(prompt):
+        warnings.warn("PRIVATE_WARNING", getpass.GetPassWarning)
+        return "VISIBLE"
+
+    monkeypatch.setattr(getpass, "getpass", would_echo)
+    menus.menu_api_keys()
+    output = capsys.readouterr()
+    assert not changes
+    assert (output.out + output.err).count(expected) == 6
+    assert "PRIVATE" not in output.out + output.err
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Requires a POSIX pseudo-terminal")
+def test_local_api_key_is_not_echoed_in_a_terminal(tmp_path):
+    import pty
+    master, slave = pty.openpty()
+    program = """
+import sys
+sys.path.insert(0, sys.argv[1])
+from raveneye_pkg import menus, state
+state.config = {"language": "en"}
+menus.get_api_key = lambda _: ""
+menus.get_google_cse_id = lambda: ""
+updates = []
+menus.set_api_key = lambda key, value: updates.append(value)
+menus.menu_api_keys()
+assert updates == ["FAKE_PRIVATE_KEY", ""]
+"""
+    with os.fdopen(master, "rb+", buffering=0) as terminal, os.fdopen(slave, "rb+", buffering=0) as child:
+        proc = subprocess.Popen([sys.executable, "-u", "-c", program, str(ROOT)], cwd=tmp_path,
+                                stdin=child, stdout=child, stderr=child, start_new_session=True)
+        try:
+            transcript = bytearray()
+            deadline = time.monotonic() + 20
+            for prompt, answer in [(b"> ", b"1"), (b"Enter to remove): ", b"FAKE_PRIVATE_KEY"),
+                                   (b"> ", b"1"), (b"Enter to remove): ", b""), (b"> ", b"00")]:
+                offset = len(transcript)
+                while prompt not in transcript[offset:]:
+                    assert select.select([terminal], [], [], max(0, deadline - time.monotonic()))[0]
+                    transcript.extend(terminal.read(8192))
+                terminal.write(answer + b"\n")
+            assert proc.wait(timeout=5) == 0
+            assert b"FAKE_PRIVATE_KEY" not in transcript
+            assert not list(tmp_path.iterdir())
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
 
 
 def test_local_database_switch_preserves_last_good_connection(tmp_path):

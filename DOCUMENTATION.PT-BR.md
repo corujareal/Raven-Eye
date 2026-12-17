@@ -29,6 +29,10 @@ Se uma atualização falhar ou receber `TERM` antes de concluir, o instalador te
 
 Abra **2 → 33**. Escolha **1** para inglês, **2** para português, **3** para espanhol ou **4** para russo. **00** cancela. Use **32** para gravar a configuração. A saída normal também tenta salvar e informa o resultado. Na mesma sessão, a ajuda, a versão, os diagnósticos, o leitor de logs e os PDFs já usam o idioma escolhido. Um novo processo usa a preferência salva. O `doctor` verifica os caminhos gravados em disco, mesmo quando a sessão mostra o resultado em outro idioma. Os nomes dos comandos e as chaves dos arquivos estruturados permanecem estáveis.
 
+Se outra sessão alterar ou apagar o arquivo de configuração, o Raven Eye cancela a gravação. As alterações pendentes valem só até você sair. Reinicie o programa para carregar a configuração atual e refaça as alterações que deseja manter. Se outra sessão estiver salvando, espere a conclusão antes de tentar novamente.
+
+Em **2 → 31**, o terminal oculta as chaves de API durante a digitação. Se a entrada oculta estiver indisponível, a chave atual é preservada. Pressionar Enter com o campo vazio limpa a preferência. Use **9** para salvar. As variáveis de ambiente continuam tendo prioridade.
+
 ## Relatórios e logs
 
 Em **1 → 6**, use `export` para escolher um arquivo, o formato e o destino. Para converter um JSON do Raven Eye em HTML, use `raven report resultado.json -f html -o resumo.html`. Escolha um arquivo de saída novo. A conversão não faz requisições de rede. O leitor reconhece `grep`, `head`, `tail`, `watch` e `delete`. A confirmação literal `SIM` move o arquivo para `.raveneye_trash/`.
