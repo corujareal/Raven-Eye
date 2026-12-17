@@ -344,6 +344,11 @@ CATALOG = {
     "Current directory writable: {status}": ("Diretório atual gravável: {status}", "Directorio actual escribible: {status}", "Текущий каталог доступен для записи: {status}"),
     "Database parent writable: {status}": ("Diretório pai do banco gravável: {status}", "Directorio padre de la base de datos escribible: {status}", "Родительский каталог базы данных доступен для записи: {status}"),
     "Database path ready: {status}": ("Caminho do banco pronto: {status}", "Ruta de la base de datos preparada: {status}", "Путь к базе данных готов: {status}"),
+    "SQLite file permissions allow access by the group or other users.": (
+        "As permissões dos arquivos SQLite permitem acesso pelo grupo ou outros usuários.",
+        "Los permisos de los archivos SQLite permiten el acceso del grupo u otros usuarios.",
+        "Права доступа к файлам SQLite допускают доступ для группы или других пользователей.",
+    ),
     "NO": ("NÃO", "NO", "НЕТ"),
     "Browser cache: {paths}": ("Cache de browsers: {paths}", "Caché de navegadores: {paths}", "Кэш браузеров: {paths}"),
     "configured": ("configurada", "configurada", "настроено"),
