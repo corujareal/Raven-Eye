@@ -73,6 +73,7 @@ jobs:
           tests/reports/test_pdf_accessibility.py
           tests/reports/test_private_writers.py tests/reports/test_local_conversion.py
           tests/release/test_release_hygiene.py tests/installer/test_uninstall_locales.py
+          tests/installer/test_launcher_notices.py
       - name: Test installer rollback with isolated fixtures
         if: runner.os == 'Linux'
         run: python -m pytest tests/installer/test_installer_scripts.py

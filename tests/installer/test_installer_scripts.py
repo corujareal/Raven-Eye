@@ -48,6 +48,8 @@ def _env(tmp_path: Path) -> dict[str, str]:
     env = os.environ.copy()
     env.update({
         "HOME": str(tmp_path / "home"),
+        # Existing assertions check Portuguese. Exercise the default separately.
+        "RAVENEYE_LANG": "pt",
         # Keep package managers out of the default fake environment so tests
         # can never alter the host OS. Individual cases add a fake manager.
         "PATH": str(fake_bin) + os.pathsep + str(tools_bin),
@@ -964,6 +966,94 @@ def _assert_restored(env, previous):
     assert set(root.glob(".raveneye-*")) == {root / ".raveneye-install", root / ".raveneye-files.json"}
     assert not list(command.glob(".raveneye-*"))
     assert not Path(env["SUDO_LOG"]).exists()
+
+
+def test_first_install_help_defaults_to_english_without_python(tmp_path):
+    env = _env(tmp_path)
+    env.pop("RAVENEYE_LANG", None)
+    env["PYTHON"] = "unavailable-interpreter"
+    for script in ("install.sh", "uninstall.sh"):
+        result = _run(script, env, "--help")
+        assert result.returncode == 0 and "Usage" in result.stdout
+    result = _run("install.sh", env)
+    assert result.returncode == 1 and "Python not found" in result.stderr
+    assert not Path(env["HOME"]).exists()
+    assert not Path(env["SUDO_LOG"]).exists()
+
+
+@pytest.mark.parametrize("language,missing,version,lock", [
+    ("en", "Python not found", "requires Python 3.11", "Another RavenEye installation"),
+    ("pt", "Python não encontrado", "requer Python 3.11", "Outra instalação RavenEye"),
+    ("es", "No se encontró Python", "requiere Python 3.11", "Otra instalación de RavenEye"),
+    ("ru", "Python не найден", "требуется Python 3.11", "Другая установка RavenEye"),
+])
+def test_install_failure_messages_follow_language(tmp_path, language, missing, version, lock):
+    env = _env(tmp_path)
+    env["RAVENEYE_LANG"] = language
+    previous = _previous_install(env)
+    for interpreter, expected in (("missing-python", missing), ("/bin/false", version)):
+        result = _run("install.sh", dict(env, PYTHON=interpreter))
+        assert result.returncode == 1 and expected in result.stderr
+        if language != "pt":
+            assert "Instale Python" not in result.stderr
+        _assert_restored(env, previous)
+    directory = Path(env["RAVENEYE_LIB_DIR"]) / ".raveneye-install.lock"
+    directory.mkdir()
+    result = _run("install.sh", env)
+    assert result.returncode == 1 and lock in result.stderr
+    assert str(directory) in result.stderr and directory.is_dir()
+    directory.rmdir()
+    _assert_restored(env, previous)
+
+
+@pytest.mark.parametrize("language,warning", [
+    ("en", "Unexpected symbolic link"), ("pt", "Link simbólico inesperado"),
+    ("es", "Enlace simbólico inesperado"), ("ru", "Неожиданная символическая ссылка"),
+])
+def test_recovery_message_preserves_link_and_previous_files(tmp_path, language, warning):
+    env = _env(tmp_path)
+    env["RAVENEYE_LANG"] = language
+    previous = _previous_install(env)
+    outside = tmp_path / "unrelated"
+    outside.mkdir()
+    note = outside / "sample_report.pdf"
+    note.write_bytes(b"keep")
+    alias = Path(env["RAVENEYE_LIB_DIR"]) / "examples"
+    alias.symlink_to(outside, target_is_directory=True)
+    result = _run("install.sh", env)
+    assert result.returncode == 1
+    _assert_restored(env, previous)
+    assert note.read_bytes() == b"keep" and alias.is_symlink()
+    assert warning in result.stderr and str(alias) in result.stderr
+
+
+@pytest.mark.parametrize("language,failure,success,removal", [
+    ("en", "Could not install dependencies", "RavenEye installed", "To uninstall"),
+    ("pt", "Não foi possível instalar as dependências", "RavenEye instalado", "Para desinstalar"),
+    ("es", "No se pudieron instalar las dependencias", "RavenEye se instaló", "Para desinstalar"),
+    ("ru", "Не удалось установить зависимости", "RavenEye установлен", "Удаление"),
+])
+def test_install_updates_keep_localized_notices_and_protect_data(tmp_path, language, failure, success, removal):
+    env = _env(tmp_path)
+    env["RAVENEYE_LANG"] = language
+    previous = _previous_install(env)
+    broken = tmp_path / "fail-local-stage"
+    broken.write_text('#!/bin/sh\nif [ "$1" = "-m" ] && [ "$2" = pip ]; then exit 1; fi\n'
+                      'exec "$PYTHON_STUB" "$@"\n')
+    broken.chmod(0o755)
+    result = _run("install.sh", dict(env, PYTHON_STUB=env["PYTHON"], PYTHON=str(broken)))
+    assert result.returncode == 1 and failure in result.stderr
+    _assert_restored(env, previous)
+    result = _run("install.sh", env)
+    assert result.returncode == 0, result.stderr
+    assert success in result.stdout and removal in result.stdout
+    if language != "pt":
+        for fragment in ("não detectado", "Instalado.", "instalado em modo", "Sem argumentos",
+                         "Bibliotecas nativas", "em novos terminais", "Renderização headless"):
+            assert fragment not in result.stdout + result.stderr
+    root = Path(env["RAVENEYE_LIB_DIR"])
+    for name in ("raven_eye_config.json", "raveneye.log", "data/db.sqlite", "reports/note.txt"):
+        assert (root / name).read_bytes() == previous[0][root / name]
 
 
 @pytest.mark.parametrize("cut", [

@@ -67,7 +67,7 @@ testcontainers>=4,<5
 
 # Literal strings only. Help and preview must work without Python.
 notice() {
-  case "${RAVENEYE_LANG:-pt}" in
+  case "${RAVENEYE_LANG:-en}" in
     en) printf '%s\n' "$2" ;;
     es) printf '%s\n' "$3" ;;
     ru) printf '%s\n' "$4" ;;
@@ -117,11 +117,17 @@ done
 SCRIPT_PATH=$0
 case "$SCRIPT_PATH" in -*) SCRIPT_PATH=./$SCRIPT_PATH ;; esac
 SCRIPT_DIR=$(CDPATH= cd -P "$(dirname "$SCRIPT_PATH")" 2>/dev/null && pwd -P) || {
-  echo "Não foi possível localizar a pasta do instalador." >&2
+  notice "Não foi possível localizar a pasta do instalador." \
+    "Could not locate the installer directory." \
+    "No se pudo localizar el directorio del instalador." \
+    "Не удалось найти каталог установщика." >&2
   exit 1
 }
 ROOT=$(CDPATH= cd -P "$SCRIPT_DIR/.." 2>/dev/null && pwd -P) || {
-  echo "Não foi possível localizar a raiz do RavenEye." >&2
+  notice "Não foi possível localizar a raiz do RavenEye." \
+    "Could not locate the RavenEye root directory." \
+    "No se pudo localizar el directorio raíz de RavenEye." \
+    "Не удалось найти корневой каталог RavenEye." >&2
   exit 1
 }
 
@@ -250,25 +256,44 @@ detect_environment() {
   fi
 }
 
+# Keep example commands as data. Only translate the surrounding message.
+python_hint() {
+  notice 'Instale Python e pip pelo gerenciador de pacotes do sistema. Exemplo' \
+    'Install Python and pip with the system package manager. Example' \
+    'Instala Python y pip con el gestor de paquetes del sistema. Ejemplo' \
+    'Установите Python и pip через системный менеджер пакетов. Пример'
+  printf '  %s\n' "$1"
+}
+
+python_manager_hint() {
+  notice "Instale Python e pip pelo gerenciador $display_manager." \
+    "Install Python and pip with $display_manager." \
+    "Instala Python y pip con $display_manager." \
+    "Установите Python и pip через $display_manager."
+}
+
 dependency_help() {
   case "$PACKAGE_MANAGER" in
-    'pkg (Termux)') echo "Instale Python/pip no Termux com: pkg install python" ;;
-    apt-get) echo "Instale Python/pip com o gerenciador da distro, por exemplo: sudo apt-get install python3 python3-pip" ;;
-    dnf) echo "Instale Python/pip com o gerenciador da distro, por exemplo: sudo dnf install python3 python3-pip" ;;
-    yum) echo "Instale Python/pip com o gerenciador da distro, por exemplo: sudo yum install python3 python3-pip" ;;
-    pacman) echo "Instale Python/pip com o gerenciador da distro, por exemplo: sudo pacman -S python python-pip" ;;
-    zypper) echo "Instale Python/pip com o gerenciador da distro, por exemplo: sudo zypper install python3 python3-pip" ;;
-    apk) echo "Instale Python/pip com o gerenciador da distro, por exemplo: doas apk add python3 py3-pip" ;;
-    xbps-install) echo "Instale Python/pip com: sudo xbps-install -S python3 python3-pip" ;;
-    emerge) echo "Instale Python/pip com emerge e os pacotes disponíveis nesta versão do Gentoo." ;;
-    eopkg) echo "Instale Python/pip com eopkg e os pacotes disponíveis nesta versão do Solus." ;;
-    swupd) echo "Instale Python/pip usando os bundles swupd desta versão do Clear Linux." ;;
-    brew) echo "Instale Python com: brew install python" ;;
-    'pkg (FreeBSD)') echo "Instale Python/pip com: sudo pkg install python3 py311-pip" ;;
-    pkg_add) echo "Instale Python/pip com pkg_add e os pacotes disponíveis nesta versão do OpenBSD." ;;
-    pkgin) echo "Instale Python/pip com pkgin e os pacotes disponíveis nesta versão do NetBSD." ;;
-    pkg) echo "Instale Python e pip usando o gerenciador pkg desta plataforma." ;;
-    *) echo "Instale Python 3.11+ e pip pelo gerenciador de pacotes desta plataforma e tente novamente." ;;
+    'pkg (Termux)') python_hint 'pkg install python' ;;
+    apt-get) python_hint 'sudo apt-get install python3 python3-pip' ;;
+    dnf) python_hint 'sudo dnf install python3 python3-pip' ;;
+    yum) python_hint 'sudo yum install python3 python3-pip' ;;
+    pacman) python_hint 'sudo pacman -S python python-pip' ;;
+    zypper) python_hint 'sudo zypper install python3 python3-pip' ;;
+    apk) python_hint 'doas apk add python3 py3-pip' ;;
+    xbps-install) python_hint 'sudo xbps-install -S python3 python3-pip' ;;
+    emerge) python_manager_hint ;;
+    eopkg) python_manager_hint ;;
+    swupd) python_manager_hint ;;
+    brew) python_hint 'brew install python' ;;
+    'pkg (FreeBSD)') python_hint 'sudo pkg install python3 py311-pip' ;;
+    pkg_add) python_manager_hint ;;
+    pkgin) python_manager_hint ;;
+    pkg) python_manager_hint ;;
+    *) notice 'Instale Python 3.11+ e pip pelo gerenciador de pacotes desta plataforma e tente novamente.' \
+         'Install Python 3.11 or later and pip with the system package manager, then try again.' \
+         'Instala Python 3.11 o posterior y pip con el gestor de paquetes del sistema y vuelve a intentarlo.' \
+         'Установите Python 3.11 или новее и pip через системный менеджер пакетов и повторите попытку.' ;;
   esac
 }
 
@@ -280,7 +305,10 @@ run_with_privilege() {
   elif command -v doas >/dev/null 2>&1; then
     doas "$@"
   else
-    echo "Instalar bibliotecas do Chromium exige root, sudo ou doas." >&2
+    notice "Instalar bibliotecas do Chromium exige root, sudo ou doas." \
+      "Installing the Chromium libraries requires root, sudo or doas." \
+      "La instalación de las bibliotecas de Chromium requiere root, sudo o doas." \
+      "Для установки библиотек Chromium требуется root, sudo или doas." >&2
     return 1
   fi
 }
@@ -288,7 +316,10 @@ run_with_privilege() {
 install_termux_build_dependencies() {
   [ "$IS_TERMUX" = "1" ] || return 0
   if ! command -v pkg >/dev/null 2>&1; then
-    echo "Termux detectado, mas o comando pkg não está disponível." >&2
+    notice "Termux detectado, mas o comando pkg não está disponível." \
+      "Termux detected, but the pkg command is unavailable." \
+      "Se detectó Termux, pero el comando pkg no está disponible." \
+      "Обнаружен Termux, но команда pkg недоступна." >&2
     return 1
   fi
   # Termux has no manylinux wheels for several native Python packages in the
@@ -315,7 +346,10 @@ system_chromium_available() {
 install_browser_system_dependencies() {
   [ "$(uname -s 2>/dev/null || true)" = "Linux" ] || return 0
   if system_chromium_available; then
-    echo "Chromium nativo encontrado; não será necessário instalar pacotes de navegador no sistema."
+    notice "Chromium nativo encontrado; não será necessário instalar pacotes de navegador no sistema." \
+      "System Chromium found. No additional system browser packages are needed." \
+      "Se encontró Chromium en el sistema. No se necesitan más paquetes del navegador." \
+      "В системе найден Chromium. Дополнительные пакеты браузера не нужны."
     return 0
   fi
   case "$PACKAGE_MANAGER" in
@@ -350,7 +384,10 @@ install_browser_system_dependencies() {
       return 0
       ;;
     *)
-      echo "Bibliotecas nativas não instaladas automaticamente para '$PACKAGE_MANAGER'; verificando Chromium instalado." >&2
+      notice "Bibliotecas nativas não instaladas automaticamente para '$display_manager'; verificando Chromium instalado." \
+        "Native libraries were not installed automatically ($display_manager). Checking the installed Chromium." \
+        "Las bibliotecas nativas no se instalaron automáticamente ($display_manager). Comprobando Chromium." \
+        "Системные библиотеки не установлены автоматически ($display_manager). Проверяем установленный Chromium." >&2
       return 0
       ;;
   esac
@@ -562,36 +599,60 @@ if [ "$DRY_RUN" = "1" ]; then
 fi
 
 if ! command -v "$PYTHON" >/dev/null 2>&1; then
-  echo "Python não encontrado." >&2
+  notice "Python não encontrado." \
+    "Python not found." \
+    "No se encontró Python." \
+    "Python не найден." >&2
   dependency_help >&2
   exit 1
 fi
 if ! "$PYTHON" -c 'import sys; raise SystemExit(sys.version_info < (3, 11))' >/dev/null 2>&1; then
-  echo "O RavenEye requer Python 3.11 ou superior." >&2
+  notice "O RavenEye requer Python 3.11 ou superior." \
+    "RavenEye requires Python 3.11 or later." \
+    "RavenEye requiere Python 3.11 o posterior." \
+    "Для RavenEye требуется Python 3.11 или новее." >&2
   dependency_help >&2
   exit 1
 fi
 if ! "$PYTHON" -c 'import pip' >/dev/null 2>&1; then
-  echo "O Python selecionado não tem pip." >&2
+  notice "O Python selecionado não tem pip." \
+    "The selected Python interpreter does not have pip." \
+    "El intérprete de Python seleccionado no tiene pip." \
+    "В выбранном интерпретаторе Python нет pip." >&2
   dependency_help >&2
-  echo "Nenhum pacote do sistema será instalado automaticamente." >&2
+  notice "Nenhum pacote do sistema será instalado automaticamente." \
+    "No system packages will be installed automatically." \
+    "No se instalarán paquetes del sistema automáticamente." \
+    "Системные пакеты не будут установлены автоматически." >&2
   exit 1
 fi
 for required_tool in tar mktemp; do
   if ! command -v "$required_tool" >/dev/null 2>&1; then
-    echo "Ferramenta necessária não encontrada: $required_tool. Instale-a pelo gerenciador $PACKAGE_MANAGER e tente novamente." >&2
+    notice "Ferramenta necessária não encontrada: $required_tool. Instale-a pelo gerenciador $display_manager e tente novamente." \
+      "Required tool missing: $required_tool. Install it with your package manager ($display_manager) and try again." \
+      "Falta la herramienta $required_tool. Instálala con el gestor de paquetes ($display_manager) y vuelve a intentarlo." \
+      "Отсутствует утилита $required_tool. Установите её через менеджер пакетов ($display_manager) и повторите попытку." >&2
     exit 1
   fi
 done
 if ! install_termux_build_dependencies; then
-  echo "Falha ao preparar o toolchain de compilação do Termux; nenhuma alteração do RavenEye foi ativada." >&2
+  notice "Falha ao preparar o toolchain de compilação do Termux; nenhuma alteração do RavenEye foi ativada." \
+    "Could not prepare the Termux build tools. RavenEye was left unchanged." \
+    "No se pudieron preparar las herramientas de compilación de Termux. RavenEye se mantuvo sin cambios." \
+    "Не удалось подготовить средства сборки Termux. Установка RavenEye не изменена." >&2
   exit 1
 fi
 mkdir -p "$BIN_DIR" "$LIB_DIR"
 LOCK_DIR="$LIB_DIR/.raveneye-install.lock"
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
-  echo "Outra instalação RavenEye está ativa ou deixou um lock em $LOCK_DIR." >&2
-  echo "Depois de confirmar que não há instalador rodando, remova esse diretório e tente novamente." >&2
+  notice "Outra instalação RavenEye está ativa ou deixou um lock em $LOCK_DIR." \
+    "Another RavenEye installation is running or left a lock at $LOCK_DIR." \
+    "Otra instalación de RavenEye está en curso o dejó un bloqueo en $LOCK_DIR." \
+    "Другая установка RavenEye ещё выполняется или оставила каталог блокировки $LOCK_DIR." >&2
+  notice "Depois de confirmar que não há instalador rodando, remova esse diretório e tente novamente." \
+    "Remove this directory only after confirming that no installer is running, then try again." \
+    "Elimina este directorio solo después de comprobar que no hay otro instalador en ejecución y vuelve a intentarlo." \
+    "Прежде чем удалить каталог и повторить попытку, убедитесь, что другой установщик не запущен." >&2
   exit 1
 fi
 LOCK_HELD=1
@@ -701,13 +762,19 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 ARCHIVE=$(mktemp "${TMPDIR:-/tmp}/raveneye-install.XXXXXX") || {
-  echo "Não foi possível criar um arquivo temporário para a instalação." >&2
+  notice "Não foi possível criar um arquivo temporário para a instalação." \
+    "Could not create a temporary installation file." \
+    "No se pudo crear un archivo temporal para la instalación." \
+    "Не удалось создать временный файл установки." >&2
   exit 1
 }
 
 SYMLINK_IN_SOURCE=$(find "$ROOT" \( -path "$ROOT/venv" -o -path "$ROOT/.venv" \) -prune -o -type l -print -quit)
 if [ -n "$SYMLINK_IN_SOURCE" ]; then
-  echo "A origem contém um link simbólico e não será empacotada: $SYMLINK_IN_SOURCE" >&2
+  notice "A origem contém um link simbólico e não será empacotada: $SYMLINK_IN_SOURCE" \
+    "Source contains a symbolic link. Packaging cancelled: $SYMLINK_IN_SOURCE" \
+    "El origen contiene un enlace simbólico. Empaquetado cancelado: $SYMLINK_IN_SOURCE" \
+    "Упаковка отменена из-за символической ссылки в исходном каталоге: $SYMLINK_IN_SOURCE" >&2
   exit 1
 fi
 # Use the same exclusions for GNU tar and other implementations. Files
@@ -757,58 +824,103 @@ archive_source || {
 # substitui o código, vendor ou browsers que já estejam ativos.
 VENDOR_DIR="$LIB_DIR/_vendor"
 if [ -L "$VENDOR_DIR" ] || { [ -e "$VENDOR_DIR" ] && [ ! -d "$VENDOR_DIR" ]; }; then
-  echo "O destino de dependências não é um diretório seguro: $VENDOR_DIR" >&2
+  notice "O destino de dependências não é um diretório seguro: $VENDOR_DIR" \
+    "Unsafe dependency directory: $VENDOR_DIR" \
+    "Directorio de dependencias inseguro: $VENDOR_DIR" \
+    "Небезопасный каталог зависимостей: $VENDOR_DIR" >&2
   exit 1
 fi
   REQ=$(build_requirements_file)
   VENDOR_STAGE=$(mktemp -d "$LIB_DIR/.raveneye-vendor.XXXXXX") || {
-    echo "Não foi possível preparar o diretório temporário de dependências em $LIB_DIR." >&2
+    notice "Não foi possível preparar o diretório temporário de dependências em $LIB_DIR." \
+      "Could not prepare the temporary dependency directory in $LIB_DIR." \
+      "No se pudo preparar el directorio temporal de dependencias en $LIB_DIR." \
+      "Не удалось подготовить временный каталог зависимостей в $LIB_DIR." >&2
     exit 1
   }
   "$PYTHON" -m pip install --disable-pip-version-check --upgrade --target "$VENDOR_STAGE" -r "$REQ" || {
-    echo "Não foi possível instalar as dependências em $VENDOR_DIR." >&2
-    echo "Verifique a rede e o gerenciador de pacotes Python e tente novamente." >&2
+    notice "Não foi possível instalar as dependências em $VENDOR_DIR." \
+      "Could not install dependencies in $VENDOR_DIR." \
+      "No se pudieron instalar las dependencias en $VENDOR_DIR." \
+      "Не удалось установить зависимости в $VENDOR_DIR." >&2
+    notice "Verifique a rede e o gerenciador de pacotes Python e tente novamente." \
+      "Check the network and the Python package manager, then try again." \
+      "Comprueba la red y el gestor de paquetes de Python y vuelve a intentarlo." \
+      "Проверьте соединение и менеджер пакетов Python, затем повторите попытку." >&2
     exit 1
   }
   PYTHONPATH="$VENDOR_STAGE${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON" -c 'import os, requests, colorama, aiohttp, httpx, rich, click, dotenv, socks, dns, whois, tqdm, shodan, pydantic, pydantic_settings, yaml, lxml, reportlab, PIL, playwright, asyncssh, aioftp, aiosmtplib, motor, asyncpg, aiomysql, smbprotocol; import sys; __import__("uvloop") if sys.platform == "linux" and "com.termux" not in os.environ.get("PREFIX", "") else None' >/dev/null 2>&1 || {
-    echo "O conjunto temporário não contém todas as dependências runtime obrigatórias; a instalação anterior foi mantida." >&2
+    notice "O conjunto temporário não contém todas as dependências runtime obrigatórias; a instalação anterior foi mantida." \
+      "The staged files lack required dependencies. The previous installation was kept." \
+      "Faltan dependencias obligatorias en los archivos temporales. Se conservó la instalación anterior." \
+      "Во временном каталоге отсутствуют обязательные зависимости. Предыдущая установка сохранена." >&2
     exit 1
   }
   BROWSER_DIR="$LIB_DIR/.playwright-browsers"
   if [ -L "$BROWSER_DIR" ] || { [ -e "$BROWSER_DIR" ] && [ ! -d "$BROWSER_DIR" ]; }; then
-    echo "O diretório dos navegadores Playwright não é seguro: $BROWSER_DIR" >&2
+    notice "O diretório dos navegadores Playwright não é seguro: $BROWSER_DIR" \
+      "Unsafe Playwright browser directory: $BROWSER_DIR" \
+      "Directorio de navegadores de Playwright inseguro: $BROWSER_DIR" \
+      "Небезопасный каталог браузеров Playwright: $BROWSER_DIR" >&2
     exit 1
   fi
   BROWSER_STAGE=$(mktemp -d "$LIB_DIR/.raveneye-browsers.XXXXXX") || {
-    echo "Não foi possível preparar o diretório temporário dos navegadores." >&2
+    notice "Não foi possível preparar o diretório temporário dos navegadores." \
+      "Could not prepare the temporary browser directory." \
+      "No se pudo preparar el directorio temporal de los navegadores." \
+      "Не удалось подготовить временный каталог браузеров." >&2
     exit 1
   }
   if [ "$IS_TERMUX" = "1" ]; then
-    echo "Termux não usa o Chromium Linux do Playwright; mantendo a instalação sem headless." >&2
+    notice "Termux não usa o Chromium Linux do Playwright; mantendo a instalação sem headless." \
+      "Termux does not use the Linux build of Chromium from Playwright. Headless rendering will remain unavailable." \
+      "Termux no usa la versión de Chromium para Linux de Playwright. La instalación continuará sin renderizado en segundo plano." \
+      "Termux не использует сборку Chromium для Linux из Playwright. Установка продолжится без фонового рендеринга." >&2
   elif is_debian_apt_env; then
     if ! install_playwright_chromium_with_deps; then
-      echo "Playwright --with-deps falhou; tentando baixar o Chromium sem instalar dependências do sistema." >&2
+      notice "Playwright --with-deps falhou; tentando baixar o Chromium sem instalar dependências do sistema." \
+        "Playwright --with-deps failed. Retrying the Chromium download without installing system dependencies." \
+        "Falló Playwright --with-deps. Se volverá a descargar Chromium sin instalar dependencias del sistema." \
+        "Ошибка Playwright --with-deps. Повторная загрузка Chromium без установки системных зависимостей." >&2
       if ! install_playwright_chromium; then
-        echo "Não foi possível baixar o Chromium Playwright; a renderização headless ficará indisponível se nenhum browser existente iniciar." >&2
+        notice "Não foi possível baixar o Chromium Playwright; a renderização headless ficará indisponível se nenhum browser existente iniciar." \
+          "Could not download Chromium from Playwright. Headless rendering requires a working browser." \
+          "No se pudo descargar Chromium de Playwright. El renderizado en segundo plano requiere un navegador que funcione." \
+          "Не удалось загрузить Chromium из Playwright. Для фонового рендеринга требуется работающий браузер." >&2
       fi
     fi
   else
     if ! install_browser_system_dependencies; then
-      echo "Não foi possível instalar Chromium nativo pelo gerenciador $PACKAGE_MANAGER; tentando o Chromium do Playwright." >&2
+      notice "Não foi possível instalar Chromium nativo pelo gerenciador $display_manager; tentando o Chromium do Playwright." \
+        "Could not install Chromium with $display_manager. Trying the Playwright build." \
+        "No se pudo instalar Chromium con $display_manager. Se probará la versión de Playwright." \
+        "Не удалось установить Chromium через $display_manager. Проверяем версию из Playwright." >&2
     fi
     if system_chromium_available; then
-      echo "Usando Chromium fornecido pela distro; Playwright manterá o driver Python no runtime do RavenEye."
+      notice "Usando Chromium fornecido pela distro; Playwright manterá o driver Python no runtime do RavenEye." \
+        "Using the system Chromium and the Playwright Python driver included with RavenEye." \
+        "Se usa Chromium del sistema y el controlador de Python de Playwright incluido en RavenEye." \
+        "Используются системный Chromium и драйвер Playwright для Python из поставки RavenEye."
     elif ! install_playwright_chromium; then
-      echo "Não foi possível baixar Chromium Playwright; a renderização headless ficará indisponível se nenhum browser existente iniciar." >&2
+      notice "Não foi possível baixar Chromium Playwright; a renderização headless ficará indisponível se nenhum browser existente iniciar." \
+        "Could not download Chromium from Playwright. Headless rendering requires a working browser." \
+        "No se pudo descargar Chromium de Playwright. El renderizado en segundo plano requiere un navegador que funcione." \
+        "Не удалось загрузить Chromium из Playwright. Для фонового рендеринга требуется работающий браузер." >&2
     fi
   fi
 
   SOURCE_STAGE=$(mktemp -d "$LIB_DIR/.raveneye-source.XXXXXX") || {
-    echo "Não foi possível preparar a cópia temporária do código." >&2
+    notice "Não foi possível preparar a cópia temporária do código." \
+      "Could not prepare a temporary copy of the source code." \
+      "No se pudo preparar una copia temporal del código fuente." \
+      "Не удалось подготовить временную копию исходного кода." >&2
     exit 1
   }
   tar -C "$SOURCE_STAGE" -xf "$ARCHIVE" || {
-    echo "Falha ao validar a cópia temporária do código." >&2
+    notice "Falha ao validar a cópia temporária do código." \
+      "Could not verify the temporary source copy." \
+      "No se pudo verificar la copia temporal del código." \
+      "Не удалось проверить временную копию исходного кода." >&2
     exit 1
   }
   HEADLESS_AVAILABLE=0
@@ -818,19 +930,31 @@ fi
   elif run_chromium_smoke_test "$SOURCE_STAGE" "$VENDOR_STAGE" "$BROWSER_STAGE"; then
     HEADLESS_AVAILABLE=1
   elif [ -d "$BROWSER_DIR" ] && run_chromium_smoke_test "$SOURCE_STAGE" "$VENDOR_STAGE" "$BROWSER_DIR"; then
-    echo "O Chromium novo falhou; mantendo o browser ativo que passou no smoke test." >&2
+    notice "O Chromium novo falhou; mantendo o browser ativo que passou no smoke test." \
+      "The new Chromium failed the local check. Keeping the working browser." \
+      "El nuevo Chromium no superó la comprobación local. Se conserva el navegador que funciona." \
+      "Новый Chromium не прошёл локальную проверку. Сохранён рабочий браузер." >&2
     rm -rf "$BROWSER_STAGE"
     BROWSER_STAGE=
     HEADLESS_AVAILABLE=1
   else
-    echo "Nenhum Chromium headless passou no fixture local; a instalação seguirá sem renderização JS." >&2
-    echo "Crawler estático e outros módulos continuam disponíveis; 'raven doctor' mostrará essa capacidade como opcional." >&2
+    notice "Nenhum Chromium headless passou no fixture local; a instalação seguirá sem renderização JS." \
+      "No headless browser passed the local check. Installation will continue without JavaScript rendering." \
+      "Ningún navegador sin interfaz superó la prueba local. La instalación continuará sin renderizado de JavaScript." \
+      "Ни один фоновый браузер не прошёл локальную проверку. Установка продолжится без рендеринга JavaScript." >&2
+    notice "Crawler estático e outros módulos continuam disponíveis; 'raven doctor' mostrará essa capacidade como opcional." \
+      "The other modules remain available. The local diagnostic lists browser rendering as optional." \
+      "Los demás módulos siguen disponibles. El diagnóstico local muestra el renderizado como opcional." \
+      "Остальные модули доступны. В локальной диагностике рендеринг отмечен как необязательный." >&2
     rm -rf "$BROWSER_STAGE"
     BROWSER_STAGE=
   fi
   PYTHONPATH="$SOURCE_STAGE:$VENDOR_STAGE${PYTHONPATH:+:$PYTHONPATH}" PLAYWRIGHT_BROWSERS_PATH="$BROWSER_STAGE" \
     "$PYTHON" "$SOURCE_STAGE/RavenEye.py" --version >/dev/null 2>&1 || {
-      echo "O código novo não passou na verificação local de inicialização; a instalação ativa foi preservada." >&2
+      notice "O código novo não passou na verificação local de inicialização; a instalação ativa foi preservada." \
+        "The new code failed the local startup check. The current installation was kept." \
+        "El código nuevo no superó la comprobación local de inicio. Se conservó la instalación actual." \
+        "Новый код не прошёл локальную проверку запуска. Текущая установка сохранена." >&2
       exit 1
     }
 
@@ -840,17 +964,26 @@ fi
   if [ -e "$VENDOR_BACKUP" ] || [ -L "$VENDOR_BACKUP" ] ||
      [ -e "$BROWSER_BACKUP" ] || [ -L "$BROWSER_BACKUP" ] ||
      [ -e "$SOURCE_BACKUP" ] || [ -L "$SOURCE_BACKUP" ]; then
-    echo "Diretório temporário de backup já existe; instalação bloqueada." >&2
+    notice "Diretório temporário de backup já existe; instalação bloqueada." \
+      "The temporary backup directory already exists. Installation stopped." \
+      "El directorio temporal de respaldo ya existe. Se detuvo la instalación." \
+      "Временный каталог резервной копии уже существует. Установка остановлена." >&2
     exit 1
   fi
-  mkdir "$SOURCE_BACKUP" || { echo "Não foi possível preparar backup do código atual." >&2; exit 1; }
+  mkdir "$SOURCE_BACKUP" || { notice "Não foi possível preparar backup do código atual." \
+    "Could not back up the current code." \
+    "No se pudo guardar una copia del código actual." \
+    "Не удалось создать резервную копию текущего кода." >&2; exit 1; }
   SOURCE_BACKUP_CREATED=1
   for staged_path in "$SOURCE_STAGE"/* "$SOURCE_STAGE"/.[!.]* "$SOURCE_STAGE"/..?*; do
     [ -e "$staged_path" ] || [ -L "$staged_path" ] || continue
     source_name=${staged_path##*/}
     if [ -e "$LIB_DIR/$source_name" ] || [ -L "$LIB_DIR/$source_name" ]; then
       cp -a "$LIB_DIR/$source_name" "$SOURCE_BACKUP/$source_name" || {
-        echo "Não foi possível preservar $source_name; instalação cancelada." >&2
+        notice "Não foi possível preservar $source_name; instalação cancelada." \
+          "Could not preserve $source_name. Installation cancelled." \
+          "No se pudo conservar $source_name. Instalación cancelada." \
+          "Не удалось сохранить $source_name. Установка отменена." >&2
         exit 1
       }
     fi
@@ -860,7 +993,10 @@ fi
   if [ -n "$BROWSER_STAGE" ]; then
     BROWSER_SWAPPING=1
     if [ -d "$BROWSER_DIR" ]; then
-      mv "$BROWSER_DIR" "$BROWSER_BACKUP" || { echo "Não foi possível preservar os browsers ativos." >&2; exit 1; }
+      mv "$BROWSER_DIR" "$BROWSER_BACKUP" || { notice "Não foi possível preservar os browsers ativos." \
+        "Could not back up the active browsers." \
+        "No se pudo guardar una copia de los navegadores activos." \
+        "Не удалось создать резервную копию используемых браузеров." >&2; exit 1; }
     fi
     if ! mv "$BROWSER_STAGE" "$BROWSER_DIR"; then
       notice 'Falha ao substituir os arquivos do navegador.' 'Could not replace the browser files.' \
@@ -871,7 +1007,10 @@ fi
 
   VENDOR_SWAPPING=1
   if [ -e "$VENDOR_DIR" ]; then
-    mv "$VENDOR_DIR" "$VENDOR_BACKUP" || { echo "Não foi possível preservar as dependências atuais." >&2; exit 1; }
+    mv "$VENDOR_DIR" "$VENDOR_BACKUP" || { notice "Não foi possível preservar as dependências atuais." \
+      "Could not back up the current dependencies." \
+      "No se pudo guardar una copia de las dependencias actuales." \
+      "Не удалось создать резервную копию текущих зависимостей." >&2; exit 1; }
   fi
   if ! mv "$VENDOR_STAGE" "$VENDOR_DIR"; then
     notice 'Falha ao substituir as dependências.' 'Could not replace the dependencies.' \
@@ -993,14 +1132,25 @@ for directory, files in retired.items():
         continue
     parent = installed / directory
     if parent.resolve() != parent:
-        raise SystemExit(f"Unexpected symbolic link: {parent}")
+        from os import environ
+        labels = {
+            "en": "Unexpected symbolic link",
+            "pt": "Link simbólico inesperado",
+            "es": "Enlace simbólico inesperado",
+            "ru": "Неожиданная символическая ссылка",
+        }
+        label = labels.get(environ.get("RAVENEYE_LANG") or "en", labels["pt"])
+        raise SystemExit(f"{label}: {parent}")
     for name in files:
         old = parent / name
         if not (staged / directory / name).exists() and old.is_file() and not old.is_symlink():
             old.unlink()
 PYTHON
   tar -C "$LIB_DIR" -xf "$ARCHIVE" || {
-    echo "Falha ao ativar o código novo; o instalador restaurará a versão anterior." >&2
+    notice "Falha ao ativar o código novo; o instalador restaurará a versão anterior." \
+      "Could not activate the new code. The installer will try to restore the previous version." \
+      "No se pudo activar el código nuevo. El instalador intentará restaurar la versión anterior." \
+      "Не удалось активировать новый код. Установщик попытается восстановить предыдущую версию." >&2
     exit 1
   }
   # Snapshot the marker and inventory together before publishing either.
@@ -1015,16 +1165,25 @@ PYTHON
     fi
   done
   MARKER_TMP=$(mktemp "$LIB_DIR/.raveneye-install.XXXXXX") || {
-    echo "Não foi possível criar o marcador de instalação." >&2
+    notice "Não foi possível criar o marcador de instalação." \
+      "Could not create the installation marker." \
+      "No se pudo crear el marcador de instalación." \
+      "Не удалось создать маркер установки." >&2
     exit 1
   }
   printf 'RavenEye 6.6.6\n' > "$MARKER_TMP"
   chmod 600 "$MARKER_TMP"
   mv -f "$MARKER_TMP" "$LIB_DIR/.raveneye-install"
 PYTHONPATH="$VENDOR_DIR${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON" -c 'import bs4' >/dev/null 2>&1 || {
-  echo "A instalação não tem a dependência obrigatória beautifulsoup4 (bs4)." >&2
+  notice "A instalação não tem a dependência obrigatória beautifulsoup4 (bs4)." \
+    "Required dependency beautifulsoup4 (bs4) is missing." \
+    "Falta la dependencia obligatoria beautifulsoup4 (bs4)." \
+    "Отсутствует обязательная зависимость beautifulsoup4 (bs4)." >&2
   dependency_help >&2
-  echo "Execute novamente o instalador com uma conexão disponível para instalar o pacote completo." >&2
+  notice "Execute novamente o instalador com uma conexão disponível para instalar o pacote completo." \
+    "Run the installer again when a connection is available to complete the installation." \
+    "Ejecuta el instalador de nuevo cuando tengas conexión para completar la instalación." \
+    "Для завершения установки повторно запустите установщик при наличии соединения." >&2
   exit 1
 }
 
@@ -1032,15 +1191,24 @@ install_launcher() {
   destination_dir=$1
   destination="$destination_dir/raven"
   destination_home="$destination.home"
-  [ ! -L "$destination_home" ] || { echo "O arquivo lateral do launcher é link simbólico: $destination_home" >&2; return 1; }
+  [ ! -L "$destination_home" ] || { notice "O arquivo lateral do launcher é link simbólico: $destination_home" \
+    "The location file is a symbolic link: $destination_home" \
+    "El archivo de ubicación es un enlace simbólico: $destination_home" \
+    "Файл пути является символической ссылкой: $destination_home" >&2; return 1; }
   if [ -e "$destination_home" ] && ! launcher_is_raveneye "$destination"; then
-    echo "O arquivo lateral já existe sem um launcher RavenEye correspondente: $destination_home" >&2
+    notice "O arquivo lateral já existe sem um launcher RavenEye correspondente: $destination_home" \
+      "A location file already exists without a matching RavenEye command: $destination_home" \
+      "Ya existe un archivo de ubicación sin el comando de RavenEye correspondiente: $destination_home" \
+      "Файл пути уже существует, но соответствующая команда RavenEye отсутствует: $destination_home" >&2
     return 1
   fi
   LAUNCHER_TMP=$(mktemp "$destination_dir/.raveneye-launcher.XXXXXX") || return 1
   HOME_TMP=$(mktemp "$destination_dir/.raveneye-home.XXXXXX") || return 1
   if [ -e "$destination" ] && ! launcher_is_raveneye "$destination"; then
-    echo "Já existe um comando não RavenEye em $destination; ele não será sobrescrito." >&2
+    notice "Já existe um comando não RavenEye em $destination; ele não será sobrescrito." \
+      "An unrelated command already exists at $destination. It will be kept." \
+      "Ya existe otro comando en $destination. Se conservará." \
+      "По пути $destination уже есть другая команда. Файл сохранён." >&2
     return 1
   fi
   # Calling a function in an OR-list disables automatic exit on errors.
@@ -1055,7 +1223,10 @@ install_launcher() {
 }
 
 LAUNCHER_BACKUP_DIR=$(mktemp -d "$BIN_DIR/.raveneye-launcher-backup.XXXXXX") || {
-  echo "Não foi possível preservar o launcher anterior." >&2
+  notice "Não foi possível preservar o launcher anterior." \
+    "Could not back up the previous command." \
+    "No se pudo guardar una copia del comando anterior." \
+    "Не удалось создать резервную копию предыдущей команды." >&2
   exit 1
 }
 if [ -e "$BIN_DIR/raven" ]; then cp -p "$BIN_DIR/raven" "$LAUNCHER_BACKUP_DIR/raven"; fi
@@ -1069,7 +1240,10 @@ install_launcher "$BIN_DIR" || {
   exit 1
 }
 "$BIN_DIR/raven" --version >/dev/null 2>&1 || {
-  echo "O launcher foi criado, mas não passou no teste local de inicialização." >&2
+  notice "O launcher foi criado, mas não passou no teste local de inicialização." \
+    "The command was created but failed the local startup check." \
+    "Se creó el comando, pero falló la comprobación local de inicio." \
+    "Команда создана, но не прошла локальную проверку запуска." >&2
   exit 1
 }
 # Record only files supplied by this install. Never inventory user data.
@@ -1105,27 +1279,54 @@ PYTHON
 [ ! -L "$LIB_DIR/.raveneye-files.json" ] && [ ! -d "$LIB_DIR/.raveneye-files.json" ] || exit 1
 mv -f "$INVENTORY_TMP" "$LIB_DIR/.raveneye-files.json" || exit 1
 INSTALL_COMMITTED=1
-case ":$PATH:" in *":$BIN_DIR:"*) ;; *) echo "Instalado. Adicione $BIN_DIR ao PATH para usar 'raven' em novos terminais." ;; esac
-echo "RavenEye instalado em modo usuário com o pacote completo (core + full + protocolos)."
-echo "Sem argumentos, 'raven' abre o menu interativo (estilo nmap)."
+case ":$PATH:" in *":$BIN_DIR:"*) ;; *) notice "Instalado. Adicione $BIN_DIR ao PATH para usar 'raven' em novos terminais." \
+  "Installed. The command directory $BIN_DIR is outside PATH." \
+  "Instalación completada. El directorio de comandos $BIN_DIR no está en PATH." \
+  "Установка завершена. Каталог команд $BIN_DIR не входит в PATH." ;; esac
+notice "RavenEye instalado em modo usuário com o pacote completo (core + full + protocolos)." \
+  "RavenEye installed for the current user with the full package." \
+  "RavenEye se instaló con el paquete completo para el usuario actual." \
+  "RavenEye установлен для текущего пользователя с полным набором компонентов."
+notice "Sem argumentos, 'raven' abre o menu interativo (estilo nmap)." \
+  "The raven command opens the interactive menu when called without arguments." \
+  "El comando raven sin argumentos abre el menú interactivo." \
+  "Команда raven без аргументов открывает интерактивное меню."
 if [ "${HEADLESS_AVAILABLE:-0}" = "1" ]; then
-  echo "Renderização headless Chromium: validada com fixture local."
+  notice "Renderização headless Chromium: validada com fixture local." \
+    "Headless Chromium passed the local rendering check." \
+    "Chromium sin interfaz superó la comprobación local de renderizado." \
+    "Фоновый Chromium прошёл локальную проверку рендеринга."
 else
-  echo "Renderização headless não disponível neste sistema; crawler estático e os demais módulos continuam instalados."
+  notice "Renderização headless não disponível neste sistema; crawler estático e os demais módulos continuam instalados." \
+    "Headless rendering is unavailable on this system. The other modules remain installed." \
+    "El renderizado en segundo plano no está disponible en este sistema. Los demás módulos siguen instalados." \
+    "Фоновый рендеринг в этой системе недоступен. Остальные модули установлены."
 fi
 
 # A cópia do comando global e a identidade de uma sessão são independentes.
 configure_sudo_wrapper() {
-  [ ! -L "$SYSTEM_BIN_DIR" ] || { echo "Diretório global de comandos é link simbólico: $SYSTEM_BIN_DIR" >&2; return 1; }
+  [ ! -L "$SYSTEM_BIN_DIR" ] || { notice "Diretório global de comandos é link simbólico: $SYSTEM_BIN_DIR" \
+    "The system command directory is a symbolic link: $SYSTEM_BIN_DIR" \
+    "El directorio de comandos del sistema es un enlace simbólico: $SYSTEM_BIN_DIR" \
+    "Каталог системных команд является символической ссылкой: $SYSTEM_BIN_DIR" >&2; return 1; }
   if [ -e "$SYSTEM_BIN_DIR/raven" ] && ! launcher_is_raveneye "$SYSTEM_BIN_DIR/raven"; then
-    echo "Já existe um comando não RavenEye em $SYSTEM_BIN_DIR/raven; o wrapper global foi preservado." >&2
+    notice "Já existe um comando não RavenEye em $SYSTEM_BIN_DIR/raven; o wrapper global foi preservado." \
+      "An unrelated command exists at $SYSTEM_BIN_DIR/raven. It will be kept." \
+      "Ya existe otro comando en $SYSTEM_BIN_DIR/raven. Se conservará." \
+      "По пути $SYSTEM_BIN_DIR/raven находится другая команда. Она сохранена." >&2
     return 1
   fi
   if [ -e "$SYSTEM_BIN_DIR/raven.home" ] && ! launcher_is_raveneye "$SYSTEM_BIN_DIR/raven"; then
-    echo "O arquivo lateral global já existe sem wrapper RavenEye correspondente; ele será preservado." >&2
+    notice "O arquivo lateral global já existe sem wrapper RavenEye correspondente; ele será preservado." \
+      "The system location file has no matching RavenEye command. The file will be kept." \
+      "El archivo de ubicación del sistema no tiene un comando de RavenEye asociado. Se conservará." \
+      "У системного файла пути нет соответствующей команды RavenEye. Файл сохранён." >&2
     return 1
   fi
-  [ ! -L "$SYSTEM_BIN_DIR/raven.home" ] || { echo "Arquivo lateral global é link simbólico; wrapper preservado." >&2; return 1; }
+  [ ! -L "$SYSTEM_BIN_DIR/raven.home" ] || { notice "Arquivo lateral global é link simbólico; wrapper preservado." \
+    "The system location file is a symbolic link. The command was kept." \
+    "El archivo de ubicación del sistema es un enlace simbólico. Se conservó el comando." \
+    "Системный файл пути является символической ссылкой. Команда сохранена." >&2; return 1; }
   sudo mkdir -p "$SYSTEM_BIN_DIR" &&
     sudo cp "$BIN_DIR/raven" "$SYSTEM_BIN_DIR/raven" &&
     sudo cp "$BIN_DIR/raven.home" "$SYSTEM_BIN_DIR/raven.home" &&
@@ -1160,5 +1361,8 @@ else
   notice 'Termux usa o comando local.' 'Termux uses the local command.' \
     'Termux usa el comando local.' 'Termux использует локальную команду.'
 fi
-echo "Para desinstalar:"
-echo "  sh $LIB_DIR/installer/uninstall.sh"
+notice "Para desinstalar:" \
+  "To uninstall" \
+  "Para desinstalar" \
+  "Удаление"
+printf '  sh %s/installer/uninstall.sh\n' "$LIB_DIR"
