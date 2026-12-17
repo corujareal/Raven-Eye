@@ -15,7 +15,9 @@ from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
 from raveneye_pkg.i18n import normalize_language, translate
 from raveneye.core.private_files import check_destination, file_version, prepare_parent, private_open
-from raveneye_pkg.local_settings import StorageConflict, check_storage_paths, installed, read_settings, settings_path
+from raveneye_pkg.local_settings import (
+    InvalidHome, StorageConflict, check_storage_paths, installed, read_settings, settings_path,
+)
 from raveneye_pkg.constants import CONFIG_FILE, DEFAULT_CONFIG
 
 
@@ -156,6 +158,10 @@ def load_config() -> dict:
                 print(Fore.YELLOW + warning.format(key=key) + Style.RESET_ALL, file=sys.stderr)
                 continue
             base[key] = value
+    except InvalidHome:
+        base["_config_unreadable"] = True
+        base["language"] = "en"
+        print(translate("en", InvalidHome.message), file=sys.stderr)
     except (ValueError, OSError, RecursionError):
         base["_config_unreadable"] = True
         print(translate(base["language"], "Cannot read {path}. The original file will be preserved.").format(path=CONFIG_FILE), file=sys.stderr)
@@ -257,8 +263,8 @@ def save_config(cfg: dict) -> bool:
                 # different session must not become this session's revision.
                 cfg["_settings_snapshot"] = (str(destination), file_version(os.fstat(stream.fileno())))
         return True
-    except StorageConflict:
-        print(translate(cfg.get("language"), StorageConflict.message), file=sys.stderr)
+    except (InvalidHome, StorageConflict) as exc:
+        print(translate(cfg.get("language"), exc.message), file=sys.stderr)
         return False
     except PermissionError:
         print(translate(cfg.get("language"), "Permission denied when saving settings."), file=sys.stderr)

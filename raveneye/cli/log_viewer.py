@@ -13,6 +13,7 @@ import threading
 from datetime import datetime, timezone
 from uuid import uuid4
 from raveneye_pkg.i18n import LocalDisplayError, current_language, translate
+from raveneye_pkg.local_settings import expand_local_path
 from raveneye.core import json_safety
 from raveneye.core.private_files import check_destination, file_version, prepare_parent, private_open
 from raveneye.core.logger import redact_data, redact_text
@@ -362,8 +363,8 @@ def safe_delete(path: str, trash: str = '.raveneye_trash', confirmation: str = '
     """Move a confirmed regular file into a private, non-symlink trash folder."""
     if confirmation != 'SIM':
         raise PermissionError('Confirmation must be exactly SIM')
-    src = pathlib.Path(path).expanduser()
-    trash_dir = pathlib.Path(trash).expanduser()
+    src = expand_local_path(path)
+    trash_dir = expand_local_path(trash)
     if src.is_dir() and not src.is_symlink():
         raise IsADirectoryError(src)
     original = check_destination(src)
@@ -468,7 +469,7 @@ def _export_destination(src: pathlib.Path, output, requested: str, language: str
     if requested not in {"csv", "jsonl", "pdf"}:
         raise _ExportInputError(language, "Choose CSV, JSONL or PDF.")
     suffix = "." + requested
-    out = pathlib.Path(output).expanduser()
+    out = expand_local_path(output)
     if out.suffix.lower() != suffix:
         out = out.with_suffix(suffix)
     if out.is_symlink() or (out.exists() and out.samefile(src)):

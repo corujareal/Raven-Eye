@@ -30,7 +30,10 @@ from raveneye_pkg import state
 from raveneye_pkg.i18n import LocalDisplayError, LANGUAGE_NAMES, choose_language, normalize_language, translate
 from raveneye_pkg.database import initialize as initialize_database
 from raveneye.core.private_files import prepare_parent
-from raveneye_pkg.local_settings import StorageConflict, effective_uid, log_path, report_directory, settings_path
+from raveneye_pkg.local_settings import (
+    InvalidHome, StorageConflict, effective_uid, expand_local_path, home_directory,
+    log_path, report_directory, settings_path,
+)
 from raveneye_pkg.state import vprint, set_verbose, _setup_logger, _sleep
 from raveneye_pkg.constants import (
     EXTRA_PASSWORDS, TOOL_VERSION, USER_AGENTS,
@@ -377,7 +380,11 @@ def _find_report_files(pattern: str) -> list[str]:
     normais salvam desde a reorganizacao de output) quanto no diretorio atual
     (arquivos soltos de ferramentas standalone como VirusTotal/subdominios,
     ou relatorios de versoes antigas). Ordenado do mais recente para o mais antigo."""
-    roots = {report_directory().absolute(), Path.cwd() / "reports"}
+    try:
+        roots = {report_directory().absolute(), Path.cwd() / "reports"}
+    except InvalidHome:
+        print(_t(InvalidHome.message))
+        return []
     nested = (file for root in roots if root.is_dir() and not root.is_symlink()
               for file in root.rglob(pattern))
     found = {}
@@ -475,9 +482,12 @@ def _export_report_submenu(source: str | None = None) -> None:
     default_name = selected.stem + "_export" + suffix
     output_name = input(_t("Destination file [{name}]: ").format(name=default_name)).strip() or default_name
     try:
-        output = Path(output_name).expanduser()
+        output = expand_local_path(output_name)
         if not output.name or output.name == ".." or output.is_dir():
             raise ValueError("Invalid destination")
+    except InvalidHome:
+        print(_t(InvalidHome.message))
+        return
     except (OSError, RuntimeError, ValueError):
         print(Fore.RED + _t("Invalid file.") + Style.RESET_ALL)
         return
@@ -540,7 +550,7 @@ def menu_logs() -> None:
             log_file_cfg = None
         txt_structured_log = []
         if log_file_cfg:
-            log_name = str(Path(log_file_cfg).expanduser())
+            log_name = str(log_file_cfg)
             txt_structured_log = sorted(
                 f for f in glob.glob(glob.escape(log_name) + "*")
                 if (f == log_name or (f.startswith(log_name + ".") and f[len(log_name)+1:].isdigit()))
@@ -1218,11 +1228,15 @@ def _make_output_dir(target: str) -> Path:
     """
     domain_safe = _safe_domain_filename(target)
     suffix = f"{int(time.time())}_{random.randint(1000, 9999)}"
-    candidates = [
-        report_directory() / f"{domain_safe}_{suffix}",
-        Path.home() / "RavenEye_reports" / f"{domain_safe}_{suffix}",
-        Path(f"RavenEye_reports_{domain_safe}_{suffix}"),
-    ]
+    try:
+        candidates = [report_directory() / f"{domain_safe}_{suffix}"]
+    except InvalidHome:
+        raise SystemExit(_t(InvalidHome.message)) from None
+    try:
+        candidates.append(home_directory() / "RavenEye_reports" / f"{domain_safe}_{suffix}")
+    except InvalidHome:
+        pass  # An explicit XDG directory or a portable profile may still be valid.
+    candidates.append(Path(f"RavenEye_reports_{domain_safe}_{suffix}"))
     for i, out_dir in enumerate(candidates):
         try:
             prepare_parent(out_dir)

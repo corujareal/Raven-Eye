@@ -103,6 +103,27 @@ def test_language_override_and_invalid_config_do_not_execute_input(tmp_path):
     assert "Uso" in invalid.stdout
 
 
+def test_uninstall_help_ignores_relative_home_and_honors_absolute_xdg(tmp_path):
+    fake = tmp_path / "PRIVATE/.config/raveneye/raven_eye_config.json"
+    fake.parent.mkdir(parents=True)
+    fake.write_text('{"language":"ru"}')
+    env = {"PATH": os.defpath, "HOME": "PRIVATE"}
+
+    def help_text():
+        return subprocess.run(["sh", str(SCRIPT), "--help"], env=env, cwd=tmp_path,
+                              text=True, capture_output=True, timeout=10, check=True).stdout
+
+    assert "Usage" in help_text()
+    (tmp_path / "raven_eye_config.json").write_text('{"language":"es"}')
+    assert "Usage" in help_text()
+    env["RAVENEYE_PORTABLE"] = "1"
+    assert "Opciones" in help_text()
+    del env["RAVENEYE_PORTABLE"]
+    env["XDG_CONFIG_HOME"] = str(fake.parents[1])
+    assert "Использование" in help_text()
+    assert fake.read_text() == '{"language":"ru"}'
+
+
 def test_foreign_command_with_launcher_comment_is_preserved(tmp_path):
     command = tmp_path / "bin" / "raven"
     command.parent.mkdir()

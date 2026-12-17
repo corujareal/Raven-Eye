@@ -11,8 +11,8 @@ from typing import Any
 
 from raveneye.core.private_files import check_destination
 from .local_settings import (
-    SQLITE_SUFFIXES, StorageConflict, check_storage_paths, diagnostic_database_path,
-    effective_uid, installed, log_path, read_settings,
+    SQLITE_SUFFIXES, InvalidHome, StorageConflict, check_storage_paths, diagnostic_database_path,
+    effective_uid, expand_local_path, home_directory, installed, log_path, read_settings, report_directory,
 )
 from raveneye.core.browser import chromium_runtime_smoke, system_chromium_executable
 
@@ -82,9 +82,18 @@ def _available(name: str) -> bool:
 def _browser_locations() -> list[Path]:
     """Return installer and standard Playwright cache locations."""
     configured = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
-    locations = [Path(configured).expanduser()] if configured else []
+    locations = []
+    if configured:
+        try:
+            locations.append(expand_local_path(configured))
+        except (OSError, RuntimeError):
+            pass
     package_root = Path(__file__).resolve().parents[1]
-    locations.extend((package_root / ".playwright-browsers", Path.home() / ".cache" / "ms-playwright"))
+    locations.append(package_root / ".playwright-browsers")
+    try:
+        locations.append(home_directory() / ".cache" / "ms-playwright")
+    except InvalidHome:
+        pass
     return list(dict.fromkeys(locations))
 
 
@@ -194,8 +203,13 @@ def _database_status(config: dict | None) -> tuple[bool, bool]:
 
 
 def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
+    invalid_home = False
     try:
         cfg = read_settings() if config is None else config
+    except InvalidHome:
+        cfg = {}
+        settings_ok = False
+        invalid_home = True
     except (OSError, ValueError, RecursionError):
         cfg = {}
         settings_ok = False
@@ -207,6 +221,8 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
     if settings_ok:
         try:
             check_storage_paths(cfg)
+        except InvalidHome:
+            invalid_home = True
         except StorageConflict:
             conflict = True
             database_ready = False
@@ -217,6 +233,10 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
             pass
         else:
             conflict = False
+        try:
+            report_directory()
+        except InvalidHome:
+            invalid_home = True
     dependencies = {name: _available(name) for name in runtime_dependencies()}
     browsers = _browser_inventory()
     headless_configured = (cfg.get("headless_rendering") is True) or (
@@ -249,6 +269,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         "filesystem": {
             "cwd_writable": _cwd_writable(),
             "settings_readable": settings_ok,
+            "invalid_home": invalid_home,
             "storage_paths_conflict": conflict,
             "log_path_ready": log_ready,
             "database_parent_writable": parent_writable,
@@ -264,6 +285,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         and (headless_available or not headless_configured)
         and checks["filesystem"]["cwd_writable"]
         and settings_ok
+        and not invalid_home
         and conflict is False
         and log_ready is not False
         and database_ready
@@ -310,6 +332,8 @@ def render_doctor(result: dict[str, Any], language: str | None = None) -> str:
         lines.append(t("Chromium headless: optional and unavailable; static crawler remains available"))
     fs = result["filesystem"]
     lines.append(t("Current directory writable: {status}", status="OK" if fs["cwd_writable"] else t("NO")))
+    if fs.get("invalid_home"):
+        lines.append(t(InvalidHome.message))
     if fs.get("settings_readable") is False:
         lines.append(t("Cannot read settings. File paths could not be verified."))
     else:

@@ -2,7 +2,7 @@
 
 import sys
 
-from .local_settings import read_settings
+from .local_settings import InvalidHome, read_settings
 
 LANGUAGE_NAMES = {"en": "English", "pt": "Português", "es": "Español", "ru": "Русский"}
 
@@ -25,6 +25,11 @@ CATALOG = {
         "Escolha caminhos diferentes para as configurações, o banco de dados e os logs, incluindo os arquivos auxiliares.",
         "Elige rutas distintas para la configuración, la base de datos y los registros, incluidos los archivos auxiliares.",
         "Выберите разные пути для настроек, базы данных и журналов, включая вспомогательные файлы.",
+    ),
+    "Cannot locate this profile. HOME must be an absolute path.": (
+        "Não foi possível localizar o perfil. HOME deve ser um caminho absoluto.",
+        "No se pudo localizar el perfil. HOME debe ser una ruta absoluta.",
+        "Не удалось найти профиль. Укажите абсолютный путь в HOME.",
     ),
     "Another session is saving settings. Try again.": (
         "Outra sessão está salvando as configurações. Tente novamente.",
@@ -413,6 +418,8 @@ def saved_language() -> str:
     """Read only the locale for commands that must work before dependencies load."""
     try:
         return normalize_language(read_settings().get("language"))
+    except InvalidHome:
+        return "en"
     except (OSError, ValueError, RecursionError):
         pass
     return "pt"

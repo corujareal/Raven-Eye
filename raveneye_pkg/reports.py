@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from raveneye.core import json_safety
 from raveneye.core.private_files import check_destination, file_version, prepare_parent, private_open
-from raveneye_pkg.local_settings import report_directory
+from raveneye_pkg.local_settings import expand_local_path, report_directory
 from raveneye.reports.local import (
     finite_number as _finite_number, new_export, new_text_file, read_saved_report,
     report_time as _report_time, search_fields, write_text_file,
@@ -1029,8 +1029,8 @@ def save_report_pdf(report: dict, filename: str) -> str:
 
 def convert_report(source: str, destination: str, fmt: str) -> Path:
     """Convert a saved local JSON report without running any network modules."""
-    source_path = Path(source).expanduser()
-    output = Path(destination).expanduser()
+    source_path = expand_local_path(source)
+    output = expand_local_path(destination)
     suffix = "." + ("md" if fmt == "markdown" else fmt)
     if output.suffix.lower() != suffix:
         output = output.with_suffix(suffix)
