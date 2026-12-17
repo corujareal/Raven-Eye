@@ -41,8 +41,14 @@ jobs:
       - name: Install PDF test tools on Linux
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends poppler-utils fonts-dejavu-core
+          # Poppler and DejaVu come from Ubuntu. Keep unrelated third-party
+          # repositories on the hosted runner out of this one installation.
+          sources=/etc/apt/sources.list.d/ubuntu.sources
+          if [ ! -s "$sources" ]; then sources=/etc/apt/sources.list; fi
+          test -s "$sources"
+          set -- -o "Dir::Etc::sourcelist=$sources" -o "Dir::Etc::sourceparts=-"
+          sudo apt-get "$@" update -qq
+          sudo apt-get "$@" install -y --no-install-recommends poppler-utils fonts-dejavu-core
       - name: Install PDF test tools on macOS
         if: runner.os == 'macOS'
         env:
@@ -52,6 +58,8 @@ jobs:
         run: |
           command -v pdftotext
           python -c "from raveneye.reports.pdf import _font_pair; assert _font_pair()[0] != 'Helvetica'"
+      - name: Verify the installed package in all four languages
+        run: python -I tests/release/check_installed_reports.py
       - name: Check local storage, diagnostics and data preservation
         run: >-
           python -m pytest -ra
