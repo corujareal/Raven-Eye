@@ -25,7 +25,10 @@ def test_packaging_omits_personal_data_and_preserves_existing_artifacts(tmp_path
     shutil.copyfile(ROOT / "scripts" / builder.name, builder)
     private = ["output/log.jsonl", ".raveneye_trash/file", "raveneye.db-wal",
                ".env.local", "app.log.1", "data/settings.db", "reports/a.pdf",
-               ".raveneye-files.json", "_vendor/example.py", ".git/config"]
+               ".raveneye-files.json", "_vendor/example.py", ".git/config",
+               "events.jsonl", "events.jsonl.1", "session/records.jsonl.gz",
+               "raven_eye_config.json.bak", "raveneye_audit_log.txt.1",
+               "raven_eye_config.json~", ".env~", "personal.sqlite3.bak"]
     for name in private:
         path = project / name
         path.parent.mkdir(parents=True, exist_ok=True)

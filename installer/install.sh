@@ -710,32 +710,47 @@ if [ -n "$SYMLINK_IN_SOURCE" ]; then
   echo "A origem contém um link simbólico e não será empacotada: $SYMLINK_IN_SOURCE" >&2
   exit 1
 fi
-TAR_HELP=$(tar --help 2>/dev/null || true)
-if case "$TAR_HELP" in *--warning*) true ;; *) false ;; esac; then
-  tar --warning=no-timestamp -C "$ROOT" \
+# Use the same exclusions for GNU tar and other implementations. Files
+# included here also become candidates for replacement and later removal.
+archive_source() {
+  case "$(tar --help 2>/dev/null || true)" in
+    *--warning*) set -- --warning=no-timestamp ;;
+    *) set -- ;;
+  esac
+  tar "$@" -C "$ROOT" \
     --exclude='./.git' --exclude='./venv' --exclude='./.venv' --exclude='__pycache__' --exclude='*.pyc' \
     --exclude='./.pytest_cache' --exclude='./output' --exclude='./data' \
     --exclude='./.raveneye-*' --exclude='./_vendor' --exclude='./.playwright-browsers' --exclude='./raveneye.db*' \
-    --exclude='./reports' --exclude='.env' --exclude='./raven_eye_config.json' \
-    --exclude='*.log' --exclude='*.log.*' --exclude='./RavenEye_dorks_*.txt' \
-    --exclude='./RavenEye_dorks_resultados_*.txt' --exclude='./raveneye_audit_log.txt' \
-    --exclude='./.raveneye_trash' -cf "$ARCHIVE" . || {
-      echo "Falha ao empacotar os arquivos do RavenEye." >&2
-      exit 1
-    }
-else
-  tar -C "$ROOT" \
-    --exclude='./.git' --exclude='./venv' --exclude='./.venv' --exclude='__pycache__' --exclude='*.pyc' \
-    --exclude='./.pytest_cache' --exclude='./output' --exclude='./data' \
-    --exclude='./.raveneye-*' --exclude='./_vendor' --exclude='./.playwright-browsers' --exclude='./raveneye.db*' \
-    --exclude='./reports' --exclude='.env' --exclude='./raven_eye_config.json' \
-    --exclude='*.log' --exclude='*.log.*' --exclude='./RavenEye_dorks_*.txt' \
-    --exclude='./RavenEye_dorks_resultados_*.txt' --exclude='./raveneye_audit_log.txt' \
-    --exclude='./.raveneye_trash' -cf "$ARCHIVE" . || {
-  echo "Falha ao empacotar os arquivos do RavenEye." >&2
+    --exclude='./reports' --exclude='.env' --exclude='.env.*' --exclude='.env~' \
+    --exclude='raven_eye_config.json*' --exclude='raveneye_audit_log.txt*' \
+    --exclude='*.db' --exclude='*.db-*' --exclude='*.db.*' \
+    --exclude='*.sqlite' --exclude='*.sqlite-*' --exclude='*.sqlite.*' \
+    --exclude='*.sqlite3' --exclude='*.sqlite3-*' --exclude='*.sqlite3.*' \
+    --exclude='*.jsonl' --exclude='*.jsonl.*' --exclude='*.log' --exclude='*.log.*' \
+    --exclude='./RavenEye_dorks_*.txt' --exclude='./RavenEye_dorks_resultados_*.txt' \
+    --exclude='./.raveneye_trash' -cf "$ARCHIVE" . || return 1
+
+  # Only the public template belongs in the package. Avoid relying on tar
+  # option ordering or an append flag that varies between implementations.
+  if [ -f "$ROOT/.env.example" ]; then
+    "$PYTHON" -IS - "$ARCHIVE" "$ROOT/.env.example" <<'PYTHON' || return 1
+from pathlib import Path
+import sys
+import tarfile
+
+sample = Path(sys.argv[2])
+if sample.is_symlink() or sample.stat().st_nlink != 1:
+    raise SystemExit(1)
+with tarfile.open(sys.argv[1], "a") as archive:
+    archive.add(sample, arcname=".env.example", recursive=False)
+PYTHON
+  fi
+}
+archive_source || {
+  notice 'Falha ao empacotar os arquivos do RavenEye.' 'Could not package the RavenEye files.' \
+    'No se pudieron empaquetar los archivos de RavenEye.' 'Не удалось упаковать файлы RavenEye.' >&2
   exit 1
 }
-fi
 # Dependências Python ficam dentro da instalação; headless é uma capacidade
 # opcional e o Chromium é validado localmente antes de ser ativado.
 # Todos os artefatos são preparados separadamente; falha de download não
