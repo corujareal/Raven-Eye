@@ -439,10 +439,39 @@ has_entries() {
   return 1
 }
 
+single_regular_file() {
+  [ ! -L "$1" ] && [ -f "$1" ] &&
+    [ "$(find "$1" -prune -links 1 -print 2>/dev/null)" = "$1" ]
+}
+
 launcher_is_raveneye() {
-  candidate=$1
-  [ -f "$candidate" ] && [ ! -L "$candidate" ] || return 1
-  grep -F 'RAVENEYE_LAUNCHER=1' "$candidate" >/dev/null 2>&1 || grep -F 'RAVENEYE_HOME=' "$candidate" >/dev/null 2>&1
+  single_regular_file "$1" && grep -Fx 'RAVENEYE_LAUNCHER=1' "$1" >/dev/null 2>&1
+}
+
+# Preview and installation must agree on which existing files to preserve.
+# Never run a foreign command to identify it.
+check_system_command() {
+  if [ -L "$SYSTEM_BIN_DIR" ] || [ -L "$SYSTEM_BIN_DIR/raven" ] ||
+     { [ -d "$SYSTEM_BIN_DIR" ] && [ ! -x "$SYSTEM_BIN_DIR" ]; } ||
+     { [ -e "$SYSTEM_BIN_DIR/raven" ] && ! launcher_is_raveneye "$SYSTEM_BIN_DIR/raven"; }; then
+    notice 'O comando global existente será preservado. Não foi possível identificá-lo como lançador do RavenEye.' \
+      'The existing system command will be kept. It could not be identified as a RavenEye launcher.' \
+      'Se conservará el comando global existente. No se pudo identificar como lanzador de RavenEye.' \
+      'Существующая системная команда будет сохранена. Не удалось подтвердить, что она запускает RavenEye.'
+    return 1
+  fi
+  if [ -e "$SYSTEM_BIN_DIR/raven.home" ] || [ -L "$SYSTEM_BIN_DIR/raven.home" ]; then
+    if [ ! -f "$SYSTEM_BIN_DIR/raven" ] || ! single_regular_file "$SYSTEM_BIN_DIR/raven.home" ||
+       [ "$(sed -n '$=' "$SYSTEM_BIN_DIR/raven.home" 2>/dev/null)" != 1 ] ||
+       ! grep -Fx "$LIB_DIR" "$SYSTEM_BIN_DIR/raven.home" >/dev/null 2>&1; then
+      notice 'Os arquivos globais serão preservados. Não foi possível associar raven.home a esta instalação.' \
+        'The system command files will be kept. The raven.home file could not be matched to this installation.' \
+        'Se conservarán los archivos del comando global. No se pudo asociar raven.home a esta instalación.' \
+        'Файлы системной команды будут сохранены. Не удалось связать raven.home с этой установкой.'
+      return 1
+    fi
+  fi
+  return 0
 }
 
 # Match the uninstaller's path checks before packaging or creating directories.
@@ -511,10 +540,12 @@ validate_install_paths() {
     return 1
   fi
   for file in "$LIB_DIR/.raveneye-install" "$LIB_DIR/.raveneye-files.json" "$BIN_DIR/raven" "$BIN_DIR/raven.home"; do
-    if [ -L "$file" ] || { [ -e "$file" ] && [ ! -f "$file" ]; }; then
+    if [ -L "$file" ] || { [ -e "$file" ] && ! single_regular_file "$file"; }; then
       printf '%s: ' "${file##*/}" >&2
-      notice 'Esperava um arquivo regular. Destino preservado.' 'Expected a regular file. Destination preserved.' \
-        'Se esperaba un archivo normal. Se conserva el destino.' 'Ожидался обычный файл. Содержимое сохранено.' >&2
+      notice 'Esperava um arquivo regular sem outros vínculos. Destino preservado.' \
+        'Expected a regular file with one link. Destination preserved.' \
+        'Se esperaba un archivo normal con un solo enlace. Se conserva el destino.' \
+        'Ожидался обычный файл с одной ссылкой. Содержимое сохранено.' >&2
       return 1
     fi
   done
@@ -587,7 +618,9 @@ if [ "$DRY_RUN" = "1" ]; then
       'The optional browser may require system packages or a Chromium download.' \
       'El navegador opcional puede requerir paquetes del sistema o la descarga de Chromium.' \
       'Для дополнительного браузера могут понадобиться системные пакеты или загрузка Chromium.'
-    if command -v sudo >/dev/null 2>&1; then
+    if ! check_system_command; then
+      exit 0
+    elif command -v sudo >/dev/null 2>&1; then
       printf '%s: %s\n' "$(notice 'Comando global sujeito a autorização' 'System command subject to approval' \
         'Comando global sujeto a autorización' 'Системная команда может потребовать разрешения')" "$SYSTEM_BIN_DIR/raven"
     else
@@ -1305,28 +1338,6 @@ fi
 
 # A cópia do comando global e a identidade de uma sessão são independentes.
 configure_sudo_wrapper() {
-  [ ! -L "$SYSTEM_BIN_DIR" ] || { notice "Diretório global de comandos é link simbólico: $SYSTEM_BIN_DIR" \
-    "The system command directory is a symbolic link: $SYSTEM_BIN_DIR" \
-    "El directorio de comandos del sistema es un enlace simbólico: $SYSTEM_BIN_DIR" \
-    "Каталог системных команд является символической ссылкой: $SYSTEM_BIN_DIR" >&2; return 1; }
-  if [ -e "$SYSTEM_BIN_DIR/raven" ] && ! launcher_is_raveneye "$SYSTEM_BIN_DIR/raven"; then
-    notice "Já existe um comando não RavenEye em $SYSTEM_BIN_DIR/raven; o wrapper global foi preservado." \
-      "An unrelated command exists at $SYSTEM_BIN_DIR/raven. It will be kept." \
-      "Ya existe otro comando en $SYSTEM_BIN_DIR/raven. Se conservará." \
-      "По пути $SYSTEM_BIN_DIR/raven находится другая команда. Она сохранена." >&2
-    return 1
-  fi
-  if [ -e "$SYSTEM_BIN_DIR/raven.home" ] && ! launcher_is_raveneye "$SYSTEM_BIN_DIR/raven"; then
-    notice "O arquivo lateral global já existe sem wrapper RavenEye correspondente; ele será preservado." \
-      "The system location file has no matching RavenEye command. The file will be kept." \
-      "El archivo de ubicación del sistema no tiene un comando de RavenEye asociado. Se conservará." \
-      "У системного файла пути нет соответствующей команды RavenEye. Файл сохранён." >&2
-    return 1
-  fi
-  [ ! -L "$SYSTEM_BIN_DIR/raven.home" ] || { notice "Arquivo lateral global é link simbólico; wrapper preservado." \
-    "The system location file is a symbolic link. The command was kept." \
-    "El archivo de ubicación del sistema es un enlace simbólico. Se conservó el comando." \
-    "Системный файл пути является символической ссылкой. Команда сохранена." >&2; return 1; }
   sudo mkdir -p "$SYSTEM_BIN_DIR" &&
     sudo cp "$BIN_DIR/raven" "$SYSTEM_BIN_DIR/raven" &&
     sudo cp "$BIN_DIR/raven.home" "$SYSTEM_BIN_DIR/raven.home" &&
@@ -1335,7 +1346,9 @@ configure_sudo_wrapper() {
 }
 
 if [ "$IS_TERMUX" != "1" ]; then
-  if command -v sudo >/dev/null 2>&1; then
+  if ! check_system_command >&2; then
+    : # An existing command was preserved. The local installation is independent.
+  elif command -v sudo >/dev/null 2>&1; then
     notice 'A cópia do comando global pode pedir autorização.' \
       'Copying the system command may require approval.' \
       'La copia del comando global puede requerir autorización.' \
