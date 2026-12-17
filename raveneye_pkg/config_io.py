@@ -14,7 +14,7 @@ from pathlib import Path
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
 from raveneye_pkg.i18n import normalize_language, translate
-from raveneye.core.private_files import check_destination, file_version, prepare_parent
+from raveneye.core.private_files import check_destination, file_version, prepare_parent, private_open
 from raveneye_pkg.local_settings import installed, read_settings, settings_path
 from raveneye_pkg.constants import CONFIG_FILE, DEFAULT_CONFIG
 
@@ -137,7 +137,14 @@ def load_config() -> dict:
     """Carrega configuração do JSON com validação de schema e tipos."""
     base = DEFAULT_CONFIG.copy()
     try:
-        loaded = read_settings(settings_path(CONFIG_FILE))
+        path = settings_path(CONFIG_FILE)
+        version = file_version(check_destination(path, writing=False))
+        loaded = read_settings(path)
+        if file_version(check_destination(path, writing=False)) != version:
+            raise OSError("Settings changed while loading")
+        # Keep the profile and revision together even for a first run with
+        # no file. Underscore-prefixed fields never go into the saved JSON.
+        base["_settings_snapshot"] = (str(path), version)
         locale = normalize_language(loaded.get("language"))
         for key, value in loaded.items():
             if key.startswith("_") or key.startswith("scanner_") or key in {"scan_cache_ttl", "cve_records_path", "param_probe_limit"}:
@@ -188,22 +195,45 @@ def load_config() -> dict:
     return base
 
 
+def _publish_settings(temporary: Path, destination: Path, expected) -> None:
+    """Create without clobbering, or coordinate writers on the old inode."""
+    if expected is None:
+        os.link(temporary, destination, follow_symlinks=False)
+        temporary.unlink()
+        return
+
+    with private_open(destination, "rb") as previous:
+        if os.name == "posix":
+            import fcntl
+            # A nonblocking lock also avoids deadlock on a nested SIGINT save.
+            fcntl.flock(previous, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if (file_version(os.fstat(previous.fileno())) != expected
+                or file_version(check_destination(destination)) != expected):
+            raise FileExistsError("Settings changed while saving")
+        os.replace(temporary, destination)
+
+
 def save_config(cfg: dict) -> bool:
     """Save privately and atomically. Environment credentials stay in memory."""
     if cfg.get("_config_unreadable"):
         print(translate(cfg.get("language"), "Cannot read {path}. The original file will be preserved.").format(path=CONFIG_FILE), file=sys.stderr)
         return False
-    out = {k: v for k, v in cfg.items() if not k.startswith("_")}
-    for field, decoded_field, _ in _API_KEY_SPECS.values():
-        if decoded_field in cfg:
-            value = str(cfg[decoded_field] or "")
-            out[field] = base64.b64encode(value.encode()).decode() if value else ""
-    out["verbose"] = state.VERBOSE_LEVEL
     temporary = None
     try:
         destination = settings_path(CONFIG_FILE)
+        before = file_version(check_destination(destination))
+        if ("_settings_snapshot" in cfg
+                and cfg["_settings_snapshot"] != (str(destination), before)):
+            warning = translate(cfg.get("language"), "Settings changed outside this session. Restart RavenEye to reload them.")
+            print(warning, file=sys.stderr)
+            return False
+        out = {k: v for k, v in cfg.items() if not k.startswith("_")}
+        for field, decoded_field, _ in _API_KEY_SPECS.values():
+            if decoded_field in cfg:
+                value = str(cfg[decoded_field] or "")
+                out[field] = base64.b64encode(value.encode()).decode() if value else ""
+        out["verbose"] = state.VERBOSE_LEVEL
         prepare_parent(destination)
-        before = check_destination(destination)
         with tempfile.NamedTemporaryFile(
             mode="w", encoding="utf-8", dir=destination.parent, delete=False
         ) as stream:
@@ -211,19 +241,25 @@ def save_config(cfg: dict) -> bool:
             json.dump(out, stream, indent=2, ensure_ascii=False, allow_nan=False)
             stream.flush()
             os.fsync(stream.fileno())
-        if file_version(before) != file_version(check_destination(destination)):
-            warning = translate(cfg.get("language"), "Settings changed while saving. The newer file was preserved.")
-            print(warning, file=sys.stderr)
-            return False
-        if before is None:
-            os.link(temporary, destination, follow_symlinks=False)
-        else:
-            os.replace(temporary, destination)
+            try:
+                _publish_settings(temporary, destination, before)
+            except (FileExistsError, FileNotFoundError):
+                warning = translate(cfg.get("language"), "Settings changed while saving. The newer file was preserved.")
+                print(warning, file=sys.stderr)
+                return False
+            except BlockingIOError:
+                print(translate(cfg.get("language"), "Another session is saving settings. Try again."), file=sys.stderr)
+                return False
+            temporary = None
+            if "_settings_snapshot" in cfg:
+                # Use the descriptor we published. A later replacement by a
+                # different session must not become this session's revision.
+                cfg["_settings_snapshot"] = (str(destination), file_version(os.fstat(stream.fileno())))
         return True
     except PermissionError:
         print(translate(cfg.get("language"), "Permission denied when saving settings."), file=sys.stderr)
         return False
-    except (OSError, ValueError, TypeError) as exc:
+    except (OSError, ValueError, TypeError, RecursionError) as exc:
         warning = translate(cfg.get("language"), "Could not save the configuration.")
         print(f"{warning} ({type(exc).__name__})", file=sys.stderr)
         return False
