@@ -573,6 +573,113 @@ def test_failed_final_launcher_smoke_rolls_back_entire_install(tmp_path):
     assert old_sidecar.read_text(encoding="utf-8") == "previous launcher home\n"
 
 
+@pytest.mark.parametrize("line", [
+    "# RAVENEYE_LAUNCHER=1", "RAVENEYE_LAUNCHER=10", "RAVENEYE_HOME=/PRIVATE",
+    "echo RAVENEYE_HOME=", "SAVED_RAVENEYE_LAUNCHER=1",
+])
+def test_command_preservation_rejects_unrecognized_personal_command(tmp_path, line):
+    env = _env(tmp_path)
+    cmd = Path(env["RAVENEYE_BIN_DIR"]) / "raven"
+    cmd.parent.mkdir(parents=True)
+    content = "#!/bin/sh\n" + line + "\n"
+    cmd.write_text(content)
+    result = _run("install.sh", env, "--dry-run")
+    assert result.returncode == 1 and "PRIVATE" not in result.stderr
+    assert cmd.read_text() == content and not Path(env["SUDO_LOG"]).exists()
+
+
+@pytest.mark.parametrize("item", ["raven", "raven.home", ".raveneye-install", ".raveneye-files.json"])
+def test_command_preservation_refuses_hardlinked_user_files(tmp_path, item):
+    env = _env(tmp_path)
+    _previous_install(env)
+    key = "RAVENEYE_LIB_DIR" if item.startswith(".") else "RAVENEYE_BIN_DIR"
+    path = Path(env[key]) / item
+    other = tmp_path / "other"
+    other.hardlink_to(path)
+    previous = path.read_bytes(), path.stat().st_ctime_ns
+    result = _run("install.sh", env, "--dry-run")
+    assert result.returncode == 1
+    assert other.samefile(path) and (path.read_bytes(), path.stat().st_ctime_ns) == previous
+    assert not Path(env["SUDO_LOG"]).exists()
+
+
+@pytest.mark.parametrize("language,expected", [
+    ("en", "The existing system command will be kept"),
+    ("pt", "O comando global existente será preservado"),
+    ("es", "Se conservará el comando global existente"),
+    ("ru", "Существующая системная команда будет сохранена"),
+])
+def test_command_preservation_preview_is_localized_and_never_runs_command(tmp_path, language, expected):
+    env = _env(tmp_path)
+    env.update(RAVENEYE_LANG=language, PYTHON="absent", SUDO_USER="PRIVATE", SUDO_UID="0")
+    cmd = Path(env["RAVENEYE_SYSTEM_BIN_DIR"]) / "raven"
+    cmd.parent.mkdir()
+    content = '#!/bin/sh\n# PRIVATE\n: > "$TMPDIR/invoked"\n'
+    cmd.write_text(content)
+    cmd.chmod(0o755)
+    before = cmd.stat()
+    result = _run("install.sh", env, "--dry-run")
+    assert result.returncode == 0 and expected in result.stdout
+    assert "PRIVATE" not in result.stdout + result.stderr
+    assert not (tmp_path / "invoked").exists()
+    assert not Path(env["SUDO_LOG"]).exists() and not Path(env["HOME"]).exists()
+    assert cmd.read_text() == content and cmd.stat().st_ctime_ns == before.st_ctime_ns
+
+
+@pytest.mark.parametrize("kind", [
+    "comment", "other-profile", "multiline", "command-link", "home-link", "dangling",
+    "orphan", "directory", "home-symlink",
+])
+def test_command_preservation_skips_unsafe_system_destinations(tmp_path, kind):
+    env = _env(tmp_path)
+    env["RAVENEYE_LANG"] = "en"
+    folder = Path(env["RAVENEYE_SYSTEM_BIN_DIR"])
+    folder.mkdir()
+    cmd, location = folder / "raven", folder / "raven.home"
+    external = tmp_path / "PRIVATE"
+    if kind == "orphan":
+        location.write_text("PRIVATE")
+    elif kind == "dangling":
+        cmd.symlink_to(external)
+    else:
+        marker = "# RAVENEYE_LAUNCHER=1" if kind == "comment" else "RAVENEYE_LAUNCHER=1"
+        cmd.write_text("#!/bin/sh\n" + marker + "\nexit 0\n")
+        if kind == "directory":
+            location.mkdir()
+        elif kind == "home-symlink":
+            location.symlink_to(external)
+        elif kind == "multiline":
+            location.write_text(env["RAVENEYE_LIB_DIR"] + "\nPRIVATE\n")
+        else:
+            location.write_text(("PRIVATE" if kind == "other-profile" else env["RAVENEYE_LIB_DIR"]) + "\n")
+        if kind in ("command-link", "home-link"):
+            external.hardlink_to(cmd if kind == "command-link" else location)
+
+    def snapshot():
+        return {p.name: (p.lstat().st_ino, p.lstat().st_mode, p.lstat().st_ctime_ns,
+                         p.read_bytes() if not p.is_symlink() and p.is_file() else None)
+                for p in folder.iterdir()}
+
+    original = snapshot()
+    preview = _run("install.sh", env, "--dry-run")
+    try:
+        result = _run("install.sh", env)
+        assert preview.returncode == result.returncode == 0
+        assert snapshot() == original
+    finally:
+        # A regression can strip search permission from the temporary directory.
+        if kind == "directory" and location.is_dir() and not location.is_symlink():
+            location.chmod(0o700)
+    assert not Path(env["SUDO_LOG"]).exists()
+    assert "Copying the system command may require approval" not in result.stdout
+    assert "System command subject to approval" not in preview.stdout
+    for output in (preview.stdout, result.stderr):
+        assert "will be kept" in output and "PRIVATE" not in output
+    assert (Path(env["RAVENEYE_BIN_DIR"]) / "raven").is_file()
+    if kind in ("dangling", "home-symlink"):
+        assert not external.exists()
+
+
 def test_install_refuses_foreign_launcher_and_protected_library_path(tmp_path):
     env = _env(tmp_path)
     bin_dir = Path(env["RAVENEYE_BIN_DIR"])
