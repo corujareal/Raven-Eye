@@ -8,6 +8,8 @@ of the scan result (screenshots/evidence images) and point to existing local
 files.
 """
 
+import json
+import re
 from pathlib import Path
 from functools import lru_cache, partial
 from raveneye_pkg.constants import TOOL_VERSION
@@ -117,7 +119,7 @@ def _font_pair() -> tuple[str, str]:
     return "Helvetica", "Helvetica-Bold"
 
 
-def _draw_header(canvas, doc, *, t, normal, bold):
+def _draw_header(canvas, doc, *, t, normal, bold, footer):
     canvas.saveState()
     width, height = A4
     canvas.setFillColor(BLACK); canvas.rect(0, height - 22 * mm, width, 22 * mm, stroke=0, fill=1)
@@ -137,7 +139,7 @@ def _draw_header(canvas, doc, *, t, normal, bold):
     canvas.drawString(18 * mm, height - 12 * mm, "RAVENEYE  //  TANDAI_SEC")
     canvas.setFont(normal, 7)
     canvas.setFillColor(TEXT_MUTED)
-    canvas.drawString(18 * mm, 9 * mm, "Thiago · Tandai Sec  |  " + t("Security report"))
+    canvas.drawString(18 * mm, 9 * mm, "Thiago · Tandai Sec  |  " + footer)
     canvas.drawRightString(width - 18 * mm, 9 * mm, f"{t('Page').upper()} {doc.page}")
     canvas.setStrokeColor(BORDER); canvas.line(18 * mm, 13 * mm, width - 18 * mm, 13 * mm)
     canvas.restoreState()
@@ -203,6 +205,43 @@ if _REPORTLAB_AVAILABLE:
             canvas.drawString(8 * mm, height - 7 * mm, "RAVENEYE  /  " + t("Local telemetry").upper())
 
 
+def _log_line_text(text, t):
+    """A text log can also contain serialized objects or broken JSON fields."""
+    from raveneye.core import json_safety
+    from raveneye.core.logger import redact_data
+    from .local import redact_event
+
+    if not re.match(r'\s*(?:\{|\[\s*\{|"(?:[^"\\]|\\.)*"\s*:)', text):
+        return text
+    try:
+        data = json_safety.loads(text)
+        safe = redact_event(data) if isinstance(data, dict) else redact_data(data)
+        return json.dumps(safe, ensure_ascii=False, allow_nan=False)
+    except (ValueError, RecursionError):
+        return t("[Invalid JSONL record hidden]")
+
+
+def _record_paragraphs(records, style, t):
+    """Lay out already redacted records without dropping rows or long values."""
+    for index, entry in enumerate(records, 1):
+        if (isinstance(entry, dict) and entry.keys() == {"line", "content"}
+                and type(entry["line"]) is int and isinstance(entry["content"], str)):
+            label = t("Line {number}").format(number=entry["line"])
+            text = _log_line_text(entry["content"], t)
+        else:
+            label = t("Record {number}").format(number=index)
+            text = json.dumps(entry, ensure_ascii=False, allow_nan=False)
+        if style.fontName == "Helvetica" and re.search(r"[\u0400-\u04ff]", text):
+            raise LocalDisplayError(t("PDF requires a local font with Cyrillic characters."))
+        # Limit layout work per paragraph. Escape after splitting so entities
+        # cannot be broken across blocks or interpreted as ReportLab markup.
+        prefix = f'<font color="#286A8E"><b>{label}</b></font>  ·  '
+        for start in range(0, len(text) or 1, 2048):
+            block = escape(text[start:start + 2048]).replace("\n", "<br/>")
+            yield Paragraph(prefix + block, style)
+            prefix = ""
+
+
 def render_pdf(report: dict, filename: str, *, language: str | None = None) -> str:
     """Render a polished, self-contained PDF and return its path."""
     locale = current_language(language)
@@ -220,6 +259,10 @@ def render_pdf(report: dict, filename: str, *, language: str | None = None) -> s
     else:
         safe_report.pop("google_dorks_results", None)
     report = redact_data(safe_report)
+    logs_only = "records" in report and report.keys() <= {"records", "timestamp"}
+    records = report.get("records", [])
+    if not isinstance(records, list):
+        raise LocalDisplayError(t("Expected a list of log records."))
 
     target = report.get("target", {}) if isinstance(report.get("target", {}), dict) else {}
     target_name = target.get("domain") or report.get("target") or "N/A"
@@ -259,8 +302,25 @@ def render_pdf(report: dict, filename: str, *, language: str | None = None) -> s
 
     out = Path(filename)
     frame = Frame(15 * mm, 15 * mm, A4[0] - 30 * mm, A4[1] - 40 * mm, id="normal", leftPadding=0, rightPadding=0, topPadding=4 * mm, bottomPadding=4 * mm)
-    doc = BaseDocTemplate(str(out), pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=22 * mm, bottomMargin=15 * mm, title=f"RavenEye {TOOL_VERSION} — {target_name}", author="Thiago · Tandai Sec")
-    doc.addPageTemplates([PageTemplate(id="raven", frames=frame, onPage=partial(_draw_header, t=t, normal=normal, bold=bold))])
+    title = t("Local logs") if logs_only else target_name
+    footer = t("Local logs") if logs_only else t("Security report")
+    doc = BaseDocTemplate(str(out), pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm,
+                          topMargin=22 * mm, bottomMargin=15 * mm,
+                          title=f"RavenEye {TOOL_VERSION} — {title}", author="Thiago · Tandai Sec")
+    header = partial(_draw_header, t=t, normal=normal, bold=bold, footer=footer)
+    doc.addPageTemplates([PageTemplate(id="raven", frames=frame, onPage=header)])
+
+    if logs_only:
+        story = [
+            Paragraph(title, styles["h1r"]),
+            Paragraph(f"{t('Date')}  {_safe_text(scan_time)}  ·  {t('Records')}  {len(records)}",
+                      styles["small_light"]),
+            Spacer(1, 4 * mm),
+        ]
+        if not records:
+            story.append(Paragraph(t("No records to display."), styles["body"]))
+        story.extend(_record_paragraphs(records, styles["body"], t))
+        return _write_pdf(doc, story, out, t)
 
     story = []
     # Cover
@@ -314,8 +374,7 @@ def render_pdf(report: dict, filename: str, *, language: str | None = None) -> s
         ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
     ]))
     story += [Spacer(1, 5 * mm), Paragraph(t("Activity"), styles["h2r"]), overview_table]
-    for entry in report.get("records", [])[:1000]:
-        story.append(Paragraph(_safe_text(entry, 600), styles["body"]))
+    story.extend(_record_paragraphs(records, styles["body"], t))
     if api_results:
         api_rows = [[t("Provider").upper(), t("Status").upper(), "HTTP", t("Note").upper()]]
         for provider, result in sorted(api_results.items(), key=lambda pair: str(pair[0]).lower()):
@@ -417,7 +476,10 @@ def render_pdf(report: dict, filename: str, *, language: str | None = None) -> s
         annex.append(Paragraph("<br/>".join(_safe_text(e, 300) for e in endpoints[:200]), styles["small_light"]))
     if annex:
         story += [PageBreak(), Paragraph(t("Appendix"), styles["h1r"]), *annex]
+    return _write_pdf(doc, story, out, t)
 
+
+def _write_pdf(doc, story, out, t):
     from .local import new_export
     with new_export(out) as staged:
         doc.build(story, filename=str(staged))
