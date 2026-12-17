@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 from pathlib import Path
 import pytest
 from raveneye.cli.log_viewer import _safe_log_line, safe_delete, watch
@@ -30,6 +31,107 @@ def test_watch_rejects_non_positive_interval(tmp_path):
     f.write_text('x')
     with pytest.raises(ValueError):
         asyncio.run(asyncio.wait_for(watch(str(f), 0), timeout=.1))
+
+
+def _watch_steps(path, monkeypatch, *changes):
+    steps = iter(changes)
+
+    async def advance(_):
+        change = next(steps, None)
+        if change is None:
+            raise StopAsyncIteration
+        change()
+
+    monkeypatch.setattr(asyncio, "sleep", advance)
+    with pytest.raises(StopAsyncIteration):
+        asyncio.run(watch(path, language="en"))
+
+
+@pytest.mark.parametrize("kind", ["log", "jsonl"])
+def test_watch_detects_truncate_and_regrow_between_polls(tmp_path, monkeypatch, capsys, kind):
+    path = tmp_path / f"current.{kind}"
+    initial, replacement = (b"ready\n", "token=PRIVATE\nПривет\n".encode())
+    if kind == "jsonl":
+        initial = b'{"id":0}\n'
+        replacement = '{"id":1,"title":"Привет","api_key":"PRIVATE"}\n'.encode()
+    path.write_bytes(initial)
+    inode = path.stat().st_ino
+
+    def rewrite():
+        path.write_bytes(replacement)
+        assert path.stat().st_ino == inode
+
+    def append():
+        with path.open("ab") as output:
+            output.write(b'{"id":2}\n')
+
+    _watch_steps(path, monkeypatch, rewrite, append)
+    text = capsys.readouterr().out
+    assert "PRIVATE" not in text and "Invalid JSONL" not in text
+    assert text.count("Привет") == text.count('"id": 2') == 1
+    assert '�' not in text
+
+
+def test_watch_in_place_rewrite_with_restored_timestamp(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "events.log"
+    path.write_bytes(b"one\n")
+    original = path.stat()
+
+    def rewrite():
+        path.write_bytes(b"two\n")
+        os.utime(path, ns=(original.st_atime_ns, original.st_mtime_ns))
+
+    _watch_steps(path, monkeypatch, rewrite)
+    assert capsys.readouterr().out == "one\ntwo\n"
+
+
+@pytest.mark.parametrize("link", ["symlink_to", "hardlink_to"])
+def test_watch_refuses_redirected_files_after_rotation(tmp_path, monkeypatch, capsys, link):
+    path = tmp_path / "current.log"
+    path.write_text("ready\n")
+    other = tmp_path / "outside"
+    other.write_text("PRIVATE\n")
+
+    def redirect():
+        path.unlink()
+        getattr(path, link)(other)
+
+    with pytest.raises(PermissionError):
+        _watch_steps(path, monkeypatch, redirect)
+    assert capsys.readouterr().out == "ready\n"
+    assert other.read_text() == "PRIVATE\n"
+
+
+def test_watch_rotation_gap_followed_by_split_multibyte_append(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "current.log"
+    path.write_bytes(b"ready\n")
+
+    def finish():
+        with path.open("ab") as stream:
+            stream.write(b"\xa9 token=PRIVATE\n")
+
+    _watch_steps(path, monkeypatch, path.unlink, lambda: path.write_bytes(b"caf\xc3"), finish)
+    assert capsys.readouterr().out == "ready\ncafé token=<redacted>\n"
+
+
+def test_watch_metadata_change_does_not_reprint_a_complete_log(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "current.log"
+    path.write_bytes(b"prefix-" + b"a" * 16000 + b"\n")
+    stamp = path.stat().st_mtime_ns + 2_000_000_000
+    _watch_steps(path, monkeypatch, lambda: os.utime(path, ns=(stamp, stamp)))
+    assert capsys.readouterr().out.count("prefix-") == 1
+
+
+def test_appending_newline_after_complete_jsonl_record(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "current.jsonl"
+    path.write_bytes(b'{"id":1}')
+
+    def append():
+        with path.open("ab") as stream:
+            stream.write(b'\n{"id":2}\n')
+
+    _watch_steps(path, monkeypatch, append)
+    assert capsys.readouterr().out.splitlines() == ['{"id": 1}', '{"id": 2}']
 
 
 def test_crawl_log_summary_shows_dynamic_route_template_count_without_query_values():

@@ -633,6 +633,8 @@ def menu_logs() -> None:
             print(Fore.CYAN + "[WATCH] " + _t("Ctrl+C to stop.") + Style.RESET_ALL)
             try:
                 _watch_log(str(target), language=state.config.get("language", "pt"))
+            except LocalDisplayError as exc:
+                print(Fore.RED + str(exc) + Style.RESET_ALL)
             except KeyboardInterrupt:
                 print(Fore.YELLOW + "\n[WATCH] " + _t("stopped.") + Style.RESET_ALL)
             except (OSError, ValueError) as exc:
@@ -747,6 +749,8 @@ def _log_file_viewer(filename: str) -> None:
             print(Fore.CYAN + "[WATCH] " + _t("Ctrl+C to stop.") + Style.RESET_ALL)
             try:
                 _watch_log(filename, language=language)
+            except LocalDisplayError as exc:
+                print(Fore.RED + str(exc) + Style.RESET_ALL)
             except KeyboardInterrupt:
                 print(Fore.YELLOW + "\n[WATCH] " + _t("stopped.") + Style.RESET_ALL)
             except (OSError, ValueError) as exc:

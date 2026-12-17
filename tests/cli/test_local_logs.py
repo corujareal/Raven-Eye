@@ -88,6 +88,24 @@ def test_click_locale_updates_between_invocations(tmp_path, monkeypatch):
         assert result.exit_code == 0 and text in result.output
 
 
+@pytest.mark.parametrize("code,heading", [
+    ("en", "Available formats:"), ("pt", "Formatos disponíveis:"),
+    ("es", "Formatos disponibles:"), ("ru", "Доступные форматы:"),
+])
+def test_format_menu_prefers_unsaved_language_and_respects_custom_title(
+    tmp_path, monkeypatch, capsys, code, heading
+):
+    from raveneye.cli.log_viewer import format_menu
+
+    monkeypatch.chdir(tmp_path)
+    Path(CONFIG_FILE).write_text('{"language":"ru"}' if code == "en" else '{"language":"en"}')
+    monkeypatch.setattr(state, "config", {"language": code})
+    format_menu()
+    assert capsys.readouterr().out.splitlines()[0] == heading
+    format_menu(heading="CSV / PDF")
+    assert capsys.readouterr().out.splitlines()[0] == "CSV / PDF"
+
+
 def test_local_log_confirmation_preserves_file_when_declined(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     Path(CONFIG_FILE).write_text('{"language":"es"}')
@@ -96,3 +114,44 @@ def test_local_log_confirmation_preserves_file_when_declined(tmp_path, monkeypat
     result = CliRunner().invoke(main, ["log-delete", str(src)], input="no\n")
     assert result.exit_code == 1 and "Escribe 'SIM'" in result.output
     assert src.read_text() == "test data"
+
+
+@pytest.mark.parametrize("code,denied,missing", [
+    ("en", "Permission denied", "missing or unreadable"),
+    ("pt", "Permissão negada", "não existe"),
+    ("es", "Permiso denegado", "no existe"),
+    ("ru", "Доступ запрещён", "отсутствует"),
+])
+def test_watch_errors_use_the_live_language(tmp_path, monkeypatch, capsys, code, denied, missing):
+    from raveneye.cli import log_viewer
+    from raveneye_pkg.i18n import LocalDisplayError
+
+    monkeypatch.chdir(tmp_path)
+    Path(CONFIG_FILE).write_text('{"language":"pt"}' if code == "en" else '{"language":"en"}')
+    monkeypatch.setattr(state, "config", {"language": code})
+    log = Path("events.log")
+    log.write_text("ready\n")
+    alias = Path("alias.log")
+    alias.symlink_to(log)
+
+    async def no_retry(_):
+        pytest.fail("An initial input error must not leave the CLI waiting indefinitely")
+
+    monkeypatch.setattr(log_viewer.asyncio, "sleep", no_retry)
+    result = CliRunner().invoke(main, ["log-watch", str(alias)])
+    assert result.exit_code == 1 and denied in result.output
+    assert "PermissionError" not in result.output
+    with pytest.raises(LocalDisplayError, match=missing):
+        log_viewer.run_watch("missing.log")
+
+    choices = iter(["watch alias.log", "00"])
+    monkeypatch.setattr(menus, "_clear_screen", lambda: None)
+    monkeypatch.setattr(menus, "ascii_book", lambda: None)
+    monkeypatch.setattr("builtins.input", lambda *_: next(choices))
+    menus.menu_logs()
+    assert denied in capsys.readouterr().out
+
+    choices = iter(["watch", "00"])
+    monkeypatch.setattr(menus, "read_log_lines", lambda *_args, **_kwargs: [])
+    menus._log_file_viewer(str(alias))
+    assert denied in capsys.readouterr().out
