@@ -20,7 +20,7 @@ import time
 import requests
 from raveneye.core.logger import PrivateRotatingFileHandler as RotatingFileHandler, RedactionFilter, redact
 from raveneye.core.private_files import prepare_parent
-from raveneye_pkg.local_settings import installed
+from raveneye_pkg.local_settings import LOG_BACKUPS, StorageConflict, check_storage_paths, installed
 
 
 from raveneye_pkg.i18n import translate
@@ -112,10 +112,14 @@ def _setup_logger(log_file: str, level_name: str = "WARNING") -> bool:
     level = getattr(logging, level_name.upper(), logging.WARNING)
     if log_file:
         try:
+            check_storage_paths(config, log_file=log_file)
             if installed():
                 prepare_parent(Path(log_file))
-            handler = RotatingFileHandler(log_file, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8")
-        except (OSError, ValueError) as exc:
+            handler = RotatingFileHandler(log_file, maxBytes=5 * 1024 * 1024, backupCount=LOG_BACKUPS, encoding="utf-8")
+        except StorageConflict:
+            print(translate(config.get("language"), StorageConflict.message), file=sys.stderr)
+            return False
+        except (OSError, ValueError, RuntimeError) as exc:
             language = config.get("language")
             if isinstance(exc, PermissionError):
                 message = translate(language, "Permission denied when opening the log file.")
@@ -133,6 +137,9 @@ def _setup_logger(log_file: str, level_name: str = "WARNING") -> bool:
         previous.close()
     if handler:
         logger.addHandler(handler)
+        config["_active_log_path"] = handler.baseFilename
+    else:
+        config.pop("_active_log_path", None)
     logger.setLevel(level)
     return True
 

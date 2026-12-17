@@ -8,6 +8,18 @@ from raveneye.core import json_safety
 from raveneye.core.private_files import private_open
 from .constants import CONFIG_FILE, DEFAULT_CONFIG
 
+SQLITE_SUFFIXES = ("", "-wal", "-shm", "-journal")
+LOG_BACKUPS = 3
+
+
+class StorageConflict(ValueError):
+    """Two local writers would use the same file or a file as a directory."""
+
+    message = "Choose separate paths for settings, the database and logs, including their auxiliary files."
+
+    def __init__(self) -> None:
+        super().__init__(self.message)
+
 
 def effective_uid() -> int | None:
     """For display only. Launcher names and environment variables are not identities."""
@@ -46,6 +58,8 @@ def read_settings(path: Path | None = None) -> dict:
         return {"language": "en"}
     if not isinstance(data, dict):
         raise ValueError("Expected a JSON object")
+    # Only the live process can specify the file it has actually opened.
+    data.pop("_active_log_path", None)
     for key in ("database_path", "log_file"):
         if key not in data or (key == "log_file" and data[key] == ""):
             continue
@@ -79,3 +93,34 @@ def log_path(config: dict) -> Path | None:
 
 def report_directory() -> Path:
     return (_base("DATA") if installed() else Path(".")) / "reports"
+
+
+def check_storage_paths(config: dict, *, log_file: str | None = None) -> None:
+    """Check names before creating anything. Ownership and link checks still
+    apply independently at each open. Never use resolved names for writes.
+    """
+    settings = settings_path().resolve()
+    database = diagnostic_database_path(config)
+    database_files = [Path(str(database) + suffix).resolve() for suffix in SQLITE_SUFFIXES]
+
+    def overlaps(path: Path, other: Path) -> bool:
+        return path == other or path in other.parents or other in path.parents
+
+    if any(overlaps(settings, path) for path in database_files):
+        raise StorageConflict
+
+    # A temporary CLI override must not become a saved preference. Protect
+    # both the active log and the one selected for the next startup.
+    if log_file is None:
+        logs = {log_path(config)}
+        if config.get("_active_log_path"):
+            logs.add(Path(config["_active_log_path"]))
+    else:
+        logs = {Path(log_file)} if log_file else set()
+    for log in logs:
+        if log is None:
+            continue
+        for n in range(LOG_BACKUPS + 1):
+            path = (Path(f"{log}.{n}") if n else log).resolve()
+            if any(overlaps(path, other) for other in (settings, *database_files)):
+                raise StorageConflict

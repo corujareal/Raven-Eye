@@ -1,6 +1,7 @@
 """Offline storage, identity, diagnostic and startup regressions."""
 from contextlib import closing
 import json
+import logging
 import os
 from pathlib import Path
 import sqlite3
@@ -40,6 +41,187 @@ def test_config_hard_link_is_never_read_or_replaced():
     assert config_io.load_config().get("_config_unreadable")
     assert not config_io.save_config({"language": "en"})
     assert Path(CONFIG_FILE).samefile(other)
+
+
+@pytest.mark.parametrize("db,log", [
+    (CONFIG_FILE, ""), ("local.db", CONFIG_FILE),
+    ("local.db", "./local.db"), ("local.db", "folder/../local.db-wal"),
+    ("local.db", "local.db-shm"), ("local.db", "local.db-journal"),
+    ("events.log.1", "events.log"), ("events.log.2", "events.log"),
+    ("events.log.3", "events.log"), ("local.db", "local.db/log"),
+    ("events.log/data.db", "events.log"),
+])
+def test_storage_conflicts_rejected_before_creation(tmp_path, db, log, capsys):
+    cfg = {"language": "en", "database_path": str(tmp_path / db), "log_file": log}
+    result = doctor.run_doctor(cfg)
+    assert not result["ok"] and not result["filesystem"]["database_path_ready"]
+    assert result["filesystem"]["log_path_ready"] is (False if log else None)
+    assert "Choose separate paths" in doctor.render_doctor(result, "en")
+    assert not config_io.save_config(cfg)
+    assert "Choose separate paths" in capsys.readouterr().err
+    with pytest.raises(ValueError):
+        database.initialize(cfg)
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("language,phrase", [
+    ("en", "Choose separate paths"), ("pt", "Escolha caminhos diferentes"),
+    ("es", "Elige rutas distintas"), ("ru", "Выберите разные пути"),
+])
+@pytest.mark.parametrize("override", [False, True])
+def test_startup_rejects_overlapping_paths_before_writes(monkeypatch, language, phrase, override, capsys):
+    import RavenEye as cli
+
+    cfg = {"language": language, "database_path": "PRIVATE.db",
+           "log_file": "ordinary.log" if override else "PRIVATE.db-shm"}
+    saved = json.dumps(cfg).encode()
+    Path(CONFIG_FILE).write_bytes(saved)
+    monkeypatch.setattr(state, "config", {})
+    monkeypatch.setattr(cli, "verify_integrity", lambda: None)
+    monkeypatch.setattr(cli, "get_api_key", lambda *_: pytest.fail("continued after storage conflict"))
+    args = cli._build_argparser().parse_args(["--log-file", "PRIVATE.db-wal"] if override else [])
+    with pytest.raises(SystemExit) as failure:
+        cli.main(args)
+    assert phrase in str(failure.value)
+    assert "PRIVATE" not in str(failure.value) + capsys.readouterr().err
+    assert Path(CONFIG_FILE).read_bytes() == saved
+    assert list(Path.cwd().iterdir()) == [Path.cwd() / CONFIG_FILE]
+
+
+def test_logger_rejects_settings_and_database_without_replacing_previous(tmp_path, monkeypatch, capsys):
+    settings = Path(CONFIG_FILE)
+    settings.write_text('{"language":"en"}')
+    db = tmp_path / "PRIVATE.log.1"
+    cfg = {"database_path": str(db), "log_file": "active.log", "language": "pt"}
+    monkeypatch.setattr(state, "config", cfg)
+    monkeypatch.setattr(state, "logger", logging.Logger("test"))
+    database.initialize(cfg)
+    assert state._setup_logger("active.log")
+    try:
+        handler, = state.logger.handlers
+        before = {p: p.read_bytes() for p in tmp_path.iterdir()}
+        for path in (CONFIG_FILE, str(db), str(db) + "-wal", "PRIVATE.log"):
+            assert not state._setup_logger(path)
+            assert state.logger.handlers == [handler]
+            assert {p: p.read_bytes() for p in tmp_path.iterdir()} == before
+        warning = capsys.readouterr().err
+        assert "Escolha caminhos diferentes" in warning and "PRIVATE" not in warning
+        assert database.integrity_check()
+        state.logger.warning("still active")
+        assert "still active" in Path("active.log").read_text()
+    finally:
+        state._setup_logger("")
+
+
+def test_database_switch_cannot_take_active_override_or_backup(monkeypatch):
+    cfg = {"database_path": "current.db", "log_file": "configured.log", "language": "en"}
+    monkeypatch.setattr(state, "config", cfg)
+    monkeypatch.setattr(state, "logger", logging.Logger("test"))
+    original = database.initialize(cfg)
+    assert state._setup_logger("override.log")
+    try:
+        for name in ("configured.log.1", "override.log", "override.log.2"):
+            with pytest.raises(ValueError):
+                database.initialize(dict(cfg, database_path=name))
+            assert database._OPEN_PATH == original and database.integrity_check()
+        assert config_io.save_config(cfg)
+        assert "override.log" not in Path(CONFIG_FILE).read_text()
+        assert "override.log" not in json.dumps(doctor.run_doctor(cfg))
+    finally:
+        state._setup_logger("")
+
+
+def test_installed_collisions_use_actual_xdg_locations(tmp_path, monkeypatch):
+    site = tmp_path / "lib" / "site-packages" / "raveneye_pkg"
+    monkeypatch.setattr(local_settings, "__file__", str(site / "local_settings.py"))
+    for kind in ("DATA", "STATE", "CONFIG"):
+        monkeypatch.setenv("XDG_" + kind + "_HOME", str(tmp_path / kind))
+    cfg = {"database_path": "store.db", "log_file": "store.db"}
+    assert doctor.run_doctor(cfg)["ok"]
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "DATA"))
+    assert not doctor.run_doctor(cfg)["ok"]
+    assert not doctor.run_doctor({"log_file": "raveneye.db"})["ok"]
+    assert doctor.run_doctor({"log_file": ""})["ok"]
+    assert not list(tmp_path.iterdir())
+
+
+def test_setting_conflict_does_not_replace_saved_profile(capsys):
+    cfg = Path(CONFIG_FILE)
+    cfg.write_text('{"language":"pt"}')
+    original = cfg.read_bytes()
+    proposed = dict(config_io.load_config(), language="es", log_file=CONFIG_FILE)
+    assert not config_io.save_config(proposed)
+    assert cfg.read_bytes() == original
+    assert "Elige rutas distintas" in capsys.readouterr().err
+
+
+def test_local_menu_rejects_conflicts_and_keeps_previous_paths(monkeypatch, capsys):
+    from raveneye_pkg import menus
+    from raveneye_pkg.constants import DEFAULT_CONFIG
+
+    cfg = dict(DEFAULT_CONFIG, language="es", database_path="local.db", log_file="notes.log")
+    monkeypatch.setattr(state, "config", cfg)
+    monkeypatch.setattr(state, "logger", logging.Logger("test"))
+    monkeypatch.setattr(menus, "_clear_screen", lambda: None)
+    inputs = iter(["18", "local.db-shm", "21", "notes.log.2", "00"])
+    monkeypatch.setattr("builtins.input", lambda *_: next(inputs))
+    try:
+        menus.menu_config()
+        assert cfg["database_path"] == "local.db" and cfg["log_file"] == "notes.log"
+        output = capsys.readouterr()
+        assert (output.out + output.err).count("Elige rutas distintas") == 2
+        assert not list(Path.cwd().iterdir())
+    finally:
+        state._setup_logger("")
+
+
+def test_log_level_change_preserves_unresolvable_path(monkeypatch, capsys):
+    from raveneye_pkg import menus
+    from raveneye_pkg.constants import DEFAULT_CONFIG
+
+    def unavailable(_):
+        raise RuntimeError("PRIVATE")
+
+    cfg = dict(DEFAULT_CONFIG, language="en", log_file="~unavailable/notes.log", log_level="INFO")
+    monkeypatch.setattr(state, "config", cfg)
+    monkeypatch.setattr(menus, "_clear_screen", lambda: None)
+    monkeypatch.setattr(menus, "ascii_book", lambda: None)
+    monkeypatch.setattr(menus, "log_path", unavailable)
+    inputs = iter(["19", "ERROR", "00", "00"])
+    monkeypatch.setattr("builtins.input", lambda *_: next(inputs))
+    menus.menu_config()
+    menus.menu_logs()
+    assert cfg["log_level"] == "INFO"
+    output = capsys.readouterr()
+    assert "Previous logging setting retained." in output.out and "PRIVATE" not in output.out + output.err
+    assert "The log file is missing or unreadable." in output.out
+
+
+@pytest.mark.parametrize("value", ["current.db", True, {"key": "PRIVATE"}])
+def test_active_log_override_is_never_loaded_from_disk(value):
+    Path(CONFIG_FILE).write_text(json.dumps({"_active_log_path": value, "database_path": "current.db"}))
+    assert "_active_log_path" not in config_io.load_config()
+    assert doctor.run_doctor()["ok"]
+
+
+def test_conflict_visible_in_standalone_doctor_without_writes(tmp_path):
+    import subprocess
+    import sys
+
+    cli = Path(__file__).resolve().parents[2] / "RavenEye.py"
+    cfg = Path(CONFIG_FILE)
+    original = b'{"language":"ru","database_path":"PRIVATE.db","log_file":"PRIVATE.db-journal"}'
+    cfg.write_bytes(original)
+    for extra in ([], ["--json"]):
+        result = subprocess.run([sys.executable, "-S", str(cli), "doctor", *extra],
+                                text=True, capture_output=True, timeout=20)
+        assert result.returncode == 1 and "PRIVATE" not in result.stdout + result.stderr
+        if extra:
+            assert json.loads(result.stdout)["filesystem"]["storage_paths_conflict"] is True
+        else:
+            assert "Выберите разные пути" in result.stdout
+        assert cfg.read_bytes() == original
+        assert list(tmp_path.iterdir()) == [tmp_path / CONFIG_FILE]
 
 
 def test_database_private_even_under_permissive_umask():
