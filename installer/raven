@@ -5,7 +5,7 @@ RAVENEYE_LAUNCHER=1
 
 # These messages must also work when Python or the application is unavailable.
 launcher_error() {
-  case "${RAVENEYE_LANG:-pt}" in
+  case "${RAVENEYE_LANG:-en}" in
     en) printf '%s\n' "$2" >&2 ;;
     es) printf '%s\n' "$3" >&2 ;;
     ru) printf '%s\n' "$4" >&2 ;;

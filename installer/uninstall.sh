@@ -19,6 +19,7 @@ with open(sys.argv[1], encoding="utf-8") as stream:
     print(code.strip().lower() if isinstance(code, str) and code.strip().lower() in ("pt", "en", "es", "ru") else "pt")
 ' "$settings" 2>/dev/null) || language=pt
 fi
+language=${language:-en}
 
 # Strings are literal arguments. Never use user input as shell code or a format.
 choose() {

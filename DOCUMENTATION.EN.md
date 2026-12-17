@@ -19,7 +19,7 @@ In `raven doctor --json`, `filesystem.database_path_ready` indicates whether the
 
 The main menu and `doctor` show the effective user ID when the system provides it. The JSON field `environment.effective_uid` identifies the account running the process. `filesystem.settings_readable` indicates whether the settings could be loaded or defaults used for a missing file. When this is true, `filesystem.log_path_ready` estimates whether the log can be written and rotated. A value of `null` means logging is off. These checks leave permissions unchanged.
 
-Installer help and previews, launcher errors and final system command notices use `RAVENEYE_LANG` (`pt`, `en`, `es`, `ru`). To check the installation paths in English, run `RAVENEYE_LANG=en sh installer/install.sh --dry-run`.
+The installer and launcher messages default to English. Set `RAVENEYE_LANG` to `en`, `pt`, `es` or `ru` to select a language for setup, updates and recovery. Messages from the operating system and external tools use their own language settings. Preview in English with `RAVENEYE_LANG=en sh installer/install.sh --dry-run`.
 
 Use absolute paths without symbolic links, repeated slashes or a trailing slash. The installer preserves Git checkouts and refuses a `raven.home` file without a matching command. If the check fails, review the destinations before retrying.
 

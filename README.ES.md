@@ -27,7 +27,7 @@ Raven Eye reúne datos de evaluaciones autorizadas para su revisión local. Perm
 | Registros | Lectura, filtros, exportación y papelera local |
 | Informes | TXT, JSON, HTML, CSV, Markdown y PDF |
 
-**Idioma** · Abre **2 → 33**, elige el idioma y pulsa **32** para guardar. Los perfiles nuevos empiezan en inglés. La selección se aplica al instante, incluso al PDF. Algunas pantallas, mensajes del instalador y textos de informes siguen en portugués.
+**Idioma** · Abre **2 → 33**, elige el idioma y pulsa **32** para guardar. Los perfiles nuevos empiezan en inglés. La selección se aplica al instante, incluso al PDF. Algunas pantallas y textos de informes siguen en portugués.
 
 ## Archivos locales
 

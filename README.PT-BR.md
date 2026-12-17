@@ -27,7 +27,7 @@ O Raven Eye reúne dados de avaliações autorizadas e permite revisar os result
 | Logs | Leitura, filtros, exportação e lixeira local |
 | Relatórios | TXT, JSON, HTML, CSV, Markdown e PDF |
 
-**Idioma** · Abra **2 → 33**, escolha o idioma e use **32** para salvar. Perfis novos começam em inglês. A seleção vale de imediato, inclusive no PDF. Algumas telas, mensagens do instalador e textos de relatórios continuam em português.
+**Idioma** · Abra **2 → 33**, escolha o idioma e use **32** para salvar. Perfis novos começam em inglês. A seleção vale de imediato, inclusive no PDF. Algumas telas e textos de relatórios continuam em português.
 
 ## Arquivos locais
 

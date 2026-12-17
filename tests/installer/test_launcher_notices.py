@@ -28,6 +28,15 @@ def test_launcher_messages_without_python(tmp_path, code, missing, invalid, inco
         assert not result.stdout and "PRIVATE" not in result.stderr
 
 
+def test_launcher_error_defaults_to_english(tmp_path):
+    launcher = tmp_path / "raven"
+    shutil.copyfile(ROOT / "installer/raven", launcher)
+    result = subprocess.run(["sh", str(launcher)], cwd=tmp_path, text=True, capture_output=True,
+                            env={"PATH": os.defpath}, timeout=5)
+    assert result.returncode == 1
+    assert "Could not read the raven.home file." in result.stderr
+
+
 def test_version_probe_does_not_claim_an_elevated_session():
     script = (ROOT / "installer/install.sh").read_text()
     assert "sudo raven" not in script

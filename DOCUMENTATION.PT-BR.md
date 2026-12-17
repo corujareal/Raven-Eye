@@ -19,7 +19,7 @@ O campo `filesystem.database_path_ready` de `raven doctor --json` indica se o ca
 
 O menu inicial e o `doctor` mostram o UID efetivo da sessão quando o sistema fornece essa informação. No JSON, `environment.effective_uid` identifica a conta usada pelo processo. O campo `filesystem.settings_readable` indica se foi possível carregar as configurações ou usar os padrões na ausência do arquivo. Quando esse campo é verdadeiro, `filesystem.log_path_ready` estima se é possível gravar e rotacionar o log. O valor `null` indica que o log está desativado. Essas verificações não alteram permissões.
 
-A ajuda e a prévia do instalador, os erros do inicializador e os avisos finais sobre o comando global usam `RAVENEYE_LANG` (`pt`, `en`, `es`, `ru`). Para conferir os destinos em português, use `RAVENEYE_LANG=pt sh installer/install.sh --dry-run`.
+O instalador e os avisos do inicializador usam inglês por padrão. Defina `RAVENEYE_LANG` como `pt`, `en`, `es` ou `ru` para escolher o idioma de instalação, atualização e recuperação. As ferramentas externas e o sistema operacional usam suas próprias preferências de idioma. Para ver a prévia em português, use `RAVENEYE_LANG=pt sh installer/install.sh --dry-run`.
 
 Use caminhos absolutos, sem links simbólicos, barras duplicadas nem barra final. O instalador preserva as pastas de trabalho Git e recusa um arquivo `raven.home` sem o comando correspondente. Se houver uma recusa, confira os destinos antes de tentar novamente.
 

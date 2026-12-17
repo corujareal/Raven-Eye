@@ -27,7 +27,7 @@ Raven Eye brings authorized assessment data together for local review. Read logs
 | Logs | Viewer, filters, exports and local trash |
 | Reports | TXT, JSON, HTML, CSV, Markdown and PDF |
 
-**Language** · Open **2 → 33**, select a language and press **32** to save. Fresh profiles start in English. Your selection applies immediately, including to PDFs. Some screens, installer messages and report text remain in Portuguese.
+**Language** · Open **2 → 33**, select a language and press **32** to save. Fresh profiles start in English. Your selection applies immediately, including to PDFs. Some screens and report text remain in Portuguese.
 
 ## Local files
 
