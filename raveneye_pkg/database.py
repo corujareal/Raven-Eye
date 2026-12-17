@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from raveneye.core.private_files import check_destination, file_version, prepare_parent, private_open
-from .local_settings import diagnostic_database_path
+from .local_settings import SQLITE_SUFFIXES, check_storage_paths, diagnostic_database_path
 
 SCHEMA_VERSION = 2
 
@@ -39,7 +39,7 @@ def _db_path(config: dict[str, Any] | None = None) -> Path:
 
 def storage_files(path: Path, *, writing: bool = False) -> dict[str, os.stat_result | None]:
     return {suffix: check_destination(Path(str(path) + suffix), writing=writing)
-            for suffix in ("", "-wal", "-shm", "-journal")}
+            for suffix in SQLITE_SUFFIXES}
 
 
 def initialize(config: dict[str, Any] | None = None) -> Path:
@@ -47,6 +47,7 @@ def initialize(config: dict[str, Any] | None = None) -> Path:
     global _CONN, _OPEN_PATH
     path = _db_path(config)
     with _LOCK:
+        check_storage_paths(config or {})
         prepare_parent(path)
         files = storage_files(path, writing=True)
         if files[""] is None:

@@ -30,7 +30,7 @@ from raveneye_pkg import state
 from raveneye_pkg.i18n import LocalDisplayError, LANGUAGE_NAMES, choose_language, normalize_language, translate
 from raveneye_pkg.database import initialize as initialize_database
 from raveneye.core.private_files import prepare_parent
-from raveneye_pkg.local_settings import effective_uid, log_path, report_directory, settings_path
+from raveneye_pkg.local_settings import StorageConflict, effective_uid, log_path, report_directory, settings_path
 from raveneye_pkg.state import vprint, set_verbose, _setup_logger, _sleep
 from raveneye_pkg.constants import (
     EXTRA_PASSWORDS, TOOL_VERSION, USER_AGENTS,
@@ -533,7 +533,11 @@ def menu_logs() -> None:
         txt_events = matching("RavenEye_*_events.jsonl", "RavenEye_events.jsonl")
         special = set(chain(txt_dorks, txt_nmap, txt_wordlist, txt_endpoints, txt_vt, txt_subs))
         txt_completos = [p for p in matching("*.txt") if p not in special]
-        log_file_cfg = log_path(state.config)
+        try:
+            log_file_cfg = log_path(state.config)
+        except (OSError, RuntimeError, ValueError):
+            print(_t("The log file is missing or unreadable."))
+            log_file_cfg = None
         txt_structured_log = []
         if log_file_cfg:
             log_name = str(Path(log_file_cfg).expanduser())
@@ -1056,7 +1060,12 @@ def menu_config() -> None:
         elif op == "24":
             lvl = input(_t("Log level (DEBUG/INFO/WARNING/ERROR): ")).strip().upper()
             if lvl in ("DEBUG", "INFO", "WARNING", "ERROR"):
-                if _setup_logger(str(log_path(state.config) or ""), lvl):
+                try:
+                    selected_log = state.config.get("_active_log_path") or log_path(state.config)
+                except (OSError, RuntimeError, ValueError):
+                    print(_t("Previous logging setting retained."))
+                    continue
+                if _setup_logger(str(selected_log or ""), lvl):
                     state.config["log_level"] = lvl
                 else:
                     print(_t("Previous logging setting retained."))
@@ -1077,6 +1086,9 @@ def menu_config() -> None:
             candidate = dbp or "data/raveneye.db"
             try:
                 path = initialize_database(dict(state.config, database_path=candidate))
+            except StorageConflict:
+                print(_t(StorageConflict.message))
+                print(_t("Previous database setting retained."))
             except Exception as e:
                 message = (_t("Permission denied when opening the local database.") if isinstance(e, PermissionError)
                            else _t("Database unavailable ({error}).").format(error=type(e).__name__))

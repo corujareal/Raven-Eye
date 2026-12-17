@@ -21,6 +21,11 @@ CATALOG = {
         "La configuración cambió fuera de esta sesión. Reinicia RavenEye para volver a cargarla.",
         "Настройки изменились вне этого сеанса. Перезапустите RavenEye, чтобы загрузить их заново.",
     ),
+    "Choose separate paths for settings, the database and logs, including their auxiliary files.": (
+        "Escolha caminhos diferentes para as configurações, o banco de dados e os logs, incluindo os arquivos auxiliares.",
+        "Elige rutas distintas para la configuración, la base de datos y los registros, incluidos los archivos auxiliares.",
+        "Выберите разные пути для настроек, базы данных и журналов, включая вспомогательные файлы.",
+    ),
     "Another session is saving settings. Try again.": (
         "Outra sessão está salvando as configurações. Tente novamente.",
         "Otra sesión está guardando la configuración. Vuelve a intentarlo.",

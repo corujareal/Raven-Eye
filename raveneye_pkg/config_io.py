@@ -15,7 +15,7 @@ from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
 from raveneye_pkg.i18n import normalize_language, translate
 from raveneye.core.private_files import check_destination, file_version, prepare_parent, private_open
-from raveneye_pkg.local_settings import installed, read_settings, settings_path
+from raveneye_pkg.local_settings import StorageConflict, check_storage_paths, installed, read_settings, settings_path
 from raveneye_pkg.constants import CONFIG_FILE, DEFAULT_CONFIG
 
 
@@ -227,6 +227,7 @@ def save_config(cfg: dict) -> bool:
             warning = translate(cfg.get("language"), "Settings changed outside this session. Restart RavenEye to reload them.")
             print(warning, file=sys.stderr)
             return False
+        check_storage_paths(cfg)
         out = {k: v for k, v in cfg.items() if not k.startswith("_")}
         for field, decoded_field, _ in _API_KEY_SPECS.values():
             if decoded_field in cfg:
@@ -256,10 +257,13 @@ def save_config(cfg: dict) -> bool:
                 # different session must not become this session's revision.
                 cfg["_settings_snapshot"] = (str(destination), file_version(os.fstat(stream.fileno())))
         return True
+    except StorageConflict:
+        print(translate(cfg.get("language"), StorageConflict.message), file=sys.stderr)
+        return False
     except PermissionError:
         print(translate(cfg.get("language"), "Permission denied when saving settings."), file=sys.stderr)
         return False
-    except (OSError, ValueError, TypeError, RecursionError) as exc:
+    except (OSError, ValueError, TypeError, RuntimeError) as exc:
         warning = translate(cfg.get("language"), "Could not save the configuration.")
         print(f"{warning} ({type(exc).__name__})", file=sys.stderr)
         return False

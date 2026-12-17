@@ -10,7 +10,10 @@ from pathlib import Path
 from typing import Any
 
 from raveneye.core.private_files import check_destination
-from .local_settings import diagnostic_database_path, effective_uid, installed, log_path, read_settings
+from .local_settings import (
+    SQLITE_SUFFIXES, StorageConflict, check_storage_paths, diagnostic_database_path,
+    effective_uid, installed, log_path, read_settings,
+)
 from raveneye.core.browser import chromium_runtime_smoke, system_chromium_executable
 
 
@@ -178,7 +181,7 @@ def _database_status(config: dict | None) -> tuple[bool, bool]:
         writable = parent.is_dir() and _access(parent, os.W_OK | os.X_OK)
         # Keep doctor available on systems without the optional sqlite3 module.
         entries = {suffix: check_destination(Path(str(path) + suffix))
-                   for suffix in ("", "-wal", "-shm", "-journal")}
+                   for suffix in SQLITE_SUFFIXES}
         ready = not any(entries.values()) or (
             entries[""] is not None and all(
                 _access(Path(str(path) + suffix), os.R_OK | os.W_OK)
@@ -200,6 +203,20 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         settings_ok = config is None or not config.get("_config_unreadable")
     parent_writable, database_ready = _database_status(cfg) if settings_ok else (False, False)
     log_ready = _log_status(cfg) if settings_ok else False
+    conflict = None
+    if settings_ok:
+        try:
+            check_storage_paths(cfg)
+        except StorageConflict:
+            conflict = True
+            database_ready = False
+            if log_ready is not None:
+                log_ready = False
+        except (OSError, ValueError, RuntimeError):
+            # The individual path checks above identify unavailable locations.
+            pass
+        else:
+            conflict = False
     dependencies = {name: _available(name) for name in runtime_dependencies()}
     browsers = _browser_inventory()
     headless_configured = (cfg.get("headless_rendering") is True) or (
@@ -232,6 +249,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         "filesystem": {
             "cwd_writable": _cwd_writable(),
             "settings_readable": settings_ok,
+            "storage_paths_conflict": conflict,
             "log_path_ready": log_ready,
             "database_parent_writable": parent_writable,
             "database_path_ready": database_ready,
@@ -246,6 +264,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         and (headless_available or not headless_configured)
         and checks["filesystem"]["cwd_writable"]
         and settings_ok
+        and conflict is False
         and log_ready is not False
         and database_ready
     )
@@ -294,6 +313,8 @@ def render_doctor(result: dict[str, Any], language: str | None = None) -> str:
     if fs.get("settings_readable") is False:
         lines.append(t("Cannot read settings. File paths could not be verified."))
     else:
+        if fs.get("storage_paths_conflict"):
+            lines.append(t(StorageConflict.message))
         if "log_path_ready" in fs:
             ready = fs["log_path_ready"]
             status = t("off") if ready is None else ("OK" if ready else t("NO"))

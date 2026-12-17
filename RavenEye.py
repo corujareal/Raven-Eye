@@ -270,7 +270,7 @@ if __name__ == "__main__":
 
 
 from raveneye_pkg import state
-from raveneye_pkg.local_settings import log_path
+from raveneye_pkg.local_settings import StorageConflict, log_path
 from raveneye_pkg.state import set_verbose, _setup_logger, logger, check_dependencies
 from raveneye_pkg.config_io import load_config, get_api_key
 from raveneye_pkg.database import initialize as initialize_database, integrity_check as database_integrity_check
@@ -472,9 +472,17 @@ def main(args=None) -> None:
     if state.config.get("_config_unreadable"):
         raise SystemExit(_t("Cannot read settings. File paths could not be verified."))
     try:
+        log_file = getattr(args, "legacy_log_file", None) or log_path(state.config)
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise SystemExit(_t("Could not open the log file ({error}).").format(error=type(exc).__name__)) from None
+    if log_file:
+        state.config["_active_log_path"] = str(log_file)
+    try:
         initialize_database(state.config)
         if not database_integrity_check():
             raise SystemExit(_t("The SQLite integrity check failed."))
+    except StorageConflict:
+        raise SystemExit(_t(StorageConflict.message)) from None
     except PermissionError:
         raise SystemExit(_t("Permission denied when opening the local database.")) from None
     except Exception as exc:
@@ -488,10 +496,6 @@ def main(args=None) -> None:
     state.VERBOSE_LEVEL = state.config.get("verbose", 0)
     set_verbose(state.VERBOSE_LEVEL)
 
-    try:
-        log_file = getattr(args, "legacy_log_file", None) or log_path(state.config)
-    except (OSError, ValueError, RuntimeError) as exc:
-        raise SystemExit(_t("Could not open the log file ({error}).").format(error=type(exc).__name__)) from None
     if not _setup_logger(str(log_file) if log_file else "", state.config.get("log_level", "WARNING")):
         raise SystemExit(1)
     state.logger.info(_t("Local database initialized."))
