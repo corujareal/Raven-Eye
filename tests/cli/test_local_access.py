@@ -281,3 +281,179 @@ def test_imported_local_commands_do_not_reset_the_session(local_only, monkeypatc
                 RavenEye.main(args)
             assert "Выберите" in str(error.value)
         assert state.config is live
+
+
+@pytest.mark.parametrize("error", ["ImportError", "RuntimeError"])
+@pytest.mark.parametrize("lang,message", [
+    ("en", "Could not load the Playwright driver."),
+    ("pt", "Não foi possível carregar o driver do Playwright."),
+    ("es", "No se pudo cargar el controlador de Playwright."),
+    ("ru", "Не удалось загрузить драйвер Playwright."),
+])
+def test_doctor_driver_import_errors_are_private(tmp_path, lang, message, error):
+    package = tmp_path / "playwright"
+    package.mkdir()
+    (package / "__init__.py").touch()
+    (package / "sync_api.py").write_text(f'raise {error}("PRIVATE token=example")\n')
+    profile = json.dumps({"language": lang, "headless_rendering": True})
+    (tmp_path / CONFIG_FILE).write_text(profile)
+    env = dict(os.environ, PYTHONPATH=str(tmp_path), PYTHONDONTWRITEBYTECODE="1")
+    for flag in ([], ["--json"]):
+        run = subprocess.run(
+            [sys.executable, "-S", str(ROOT / "RavenEye.py"), "doctor", *flag],
+            env=env, cwd=tmp_path, text=True, capture_output=True, timeout=15,
+        )
+        assert run.returncode == 1
+        assert "PRIVATE" not in run.stdout + run.stderr
+        assert not run.stderr and message in run.stdout
+        if flag:
+            data = json.loads(run.stdout)
+            assert data["ok"] is False
+            assert data["headless_rendering"] == {
+                "configured": True, "optional": True, "available": False, "diagnostic": message,
+            }
+    assert (tmp_path / CONFIG_FILE).read_text() == profile
+
+
+@pytest.mark.parametrize("lang,success,failure", [
+    ("en", "Chromium rendered the local test page.", "Chromium failed the local page test."),
+    ("pt", "O Chromium renderizou a página de teste local.", "O Chromium falhou no teste da página local."),
+    ("es", "Chromium mostró la página de prueba local.", "Chromium falló en la prueba de la página local."),
+    ("ru", "Chromium отобразил локальную тестовую страницу.", "Проверка локальной страницы в Chromium не пройдена."),
+])
+@pytest.mark.parametrize("available", [False, True])
+def test_doctor_live_language_hides_untrusted_details(local_only, monkeypatch, capsys, lang, success, failure, available):
+    import RavenEye
+
+    previous = "pt" if lang == "en" else "en"
+    profile = json.dumps({"language": previous, "headless_rendering": True})
+    Path(CONFIG_FILE).write_text(profile)
+    monkeypatch.setattr(state, "config", {"language": lang})
+    monkeypatch.setattr(doctor, "chromium_runtime_smoke", lambda: (available, "PRIVATE\n\x1b[31m"))
+    expected = success if available else failure
+    plain = doctor.render_doctor(doctor.run_doctor())
+    assert expected in plain and "PRIVATE" not in plain
+    for flag in (False, True):
+        if available:
+            RavenEye._show_doctor(flag)
+        else:
+            with pytest.raises(SystemExit) as exc:
+                RavenEye._show_doctor(flag)
+            assert exc.value.code == 1
+        out = capsys.readouterr()
+        assert "PRIVATE" not in out.out + out.err
+        assert expected in out.out
+        if flag:
+            data = json.loads(out.out)
+            assert data["headless_rendering"]["diagnostic"] == expected
+            assert data["ok"] is available
+    assert Path(CONFIG_FILE).read_text() == profile
+
+
+@pytest.mark.parametrize("lang,status", [("en", "Effective UID"), ("pt", "UID efetivo"),
+                                          ("es", "UID efectivo"), ("ru", "Эффективный UID")])
+def test_termux_script_uses_saved_locale(tmp_path, lang, status):
+    (tmp_path / CONFIG_FILE).write_text(json.dumps({"language": lang}))
+    run = subprocess.run(
+        [sys.executable, "-S", str(ROOT / "scripts" / "termux_smoke.py")],
+        env=dict(os.environ, TERMUX_VERSION="test", PYTHONPATH=""), cwd=tmp_path,
+        text=True, capture_output=True, timeout=15,
+    )
+    assert status in run.stdout and not run.stderr
+    assert "Termux: browser headless indisponível" not in run.stdout
+
+
+@pytest.mark.parametrize("lang,label", [("en", "local logs"), ("pt", "logs locais"),
+                                         ("es", "registros locales"), ("ru", "локальные журналы")])
+def test_local_help_and_doctor_track_version(local_only, monkeypatch, lang, label):
+    from importlib import import_module
+    from click.testing import CliRunner
+
+    cli = import_module("raveneye.cli.main")
+    monkeypatch.setattr(state, "config", {"language": lang})
+    monkeypatch.setattr(cli, "TOOL_VERSION", "9.8.7")
+    monkeypatch.setattr(doctor, "TOOL_VERSION", "9.8.7", raising=False)
+    root = CliRunner().invoke(cli.main, ["--help"])
+    assert root.exit_code == 0 and label in root.output
+    assert "RavenEye 9.8.7" in root.output
+    assert "RavenEye v9.8.7" in doctor.render_doctor(doctor.run_doctor())
+
+
+@pytest.mark.parametrize("phase,message", [
+    ("driver", "The Playwright driver failed to start."),
+    ("browser", "Chromium failed the local page test."),
+])
+def test_diagnostic_stage_errors_are_safe_in_python(tmp_path, monkeypatch, phase, message):
+    from types import ModuleType
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(doctor, "_browser_inventory", lambda: {})
+    monkeypatch.setattr("raveneye.core.browser.system_chromium_executable", lambda: None)
+
+    class Browser:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        @property
+        def chromium(self):
+            raise RuntimeError("PRIVATE")
+
+    def driver():
+        if phase == "driver":
+            raise OSError("PRIVATE")
+        return Browser()
+
+    api = ModuleType("playwright.sync_api")
+    api.sync_playwright = driver
+    monkeypatch.setitem(sys.modules, "playwright.sync_api", api)
+    data = doctor.run_doctor({"headless_rendering": True})
+    assert "PRIVATE" not in json.dumps(data)
+    assert data["headless_rendering"]["diagnostic"] == message
+    assert message in doctor.render_doctor(data, "en")
+
+
+@pytest.mark.parametrize("lang,message", [
+    ("en", "The Playwright driver failed to start."),
+    ("pt", "O driver do Playwright não iniciou."),
+    ("es", "El controlador de Playwright no se inició."),
+    ("ru", "Не удалось запустить драйвер Playwright."),
+])
+def test_diagnostic_installer_output_is_private(tmp_path, lang, message):
+    # Run only the local diagnostic with a fake driver. No install or downloads.
+    package = tmp_path / "playwright"
+    package.mkdir()
+    (package / "__init__.py").touch()
+    (package / "sync_api.py").write_text('def sync_playwright():\n    raise OSError("PRIVATE")\n')
+    script = (ROOT / "installer" / "install.sh").read_text()
+    start = script.index("run_chromium_smoke_test() {")
+    function = script[start:script.index("\n}", start) + 2]
+    run = subprocess.run(
+        ["sh", "-c", function + '\nrun_chromium_smoke_test "$1" "$2" "$2"', "sh", str(ROOT), str(tmp_path)],
+        env=dict(os.environ, PYTHON=sys.executable, RAVENEYE_LANG=lang, PYTHONPATH=""),
+        cwd=tmp_path, text=True, capture_output=True, timeout=15,
+    )
+    assert run.returncode == 1 and not run.stdout
+    assert run.stderr.strip() == message
+
+
+@pytest.mark.parametrize("lang,message", [
+    ("en", "Cannot resolve the local Chromium path."),
+    ("pt", "Não foi possível determinar o caminho local do Chromium."),
+    ("es", "No se pudo determinar la ruta local de Chromium."),
+    ("ru", "Не удалось определить локальный путь к Chromium."),
+])
+def test_diagnostic_invalid_chromium_home(tmp_path, lang, message):
+    (tmp_path / CONFIG_FILE).write_text(json.dumps({"language": lang, "headless_rendering": True}))
+    run = subprocess.run(
+        [sys.executable, "-S", str(ROOT / "RavenEye.py"), "doctor", "--json"],
+        env=dict(os.environ, RAVENEYE_CHROMIUM_EXECUTABLE="~RAVEN_PRIVATE_MISSING_USER/browser"),
+        cwd=tmp_path, text=True, capture_output=True, timeout=15,
+    )
+    assert run.returncode == 1 and not run.stderr
+    data = json.loads(run.stdout)
+    assert not data["ok"] and data["system_chromium"] is None
+    assert data["headless_rendering"]["diagnostic"] == message
+    assert "PRIVATE" not in run.stdout
