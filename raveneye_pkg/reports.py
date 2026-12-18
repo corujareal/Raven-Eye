@@ -22,6 +22,7 @@ from raveneye_pkg.local_settings import expand_local_path, report_directory
 from raveneye.reports.local import (
     finite_number as _finite_number, new_export, new_text_file, read_saved_report,
     report_time as _report_time, search_fields, write_text_file,
+    field_text, status_labels, target_labels,
 )
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
@@ -276,10 +277,11 @@ def _csv_safe_cell(value: object) -> str:
 def save_report(report: dict, filename: str, link_limit: int) -> None:
     """Salva relatório completo em formato TXT."""
     report = _safe_report_for_export(report)
-    t = report.get("target", {})
     crawl = report.get("crawler", {})
     language = current_language()
     tr = partial(translate, language)
+    missing = tr("No data")
+    domain, ip = target_labels(report, missing)
     now = _report_time(report)
 
     subdomains = report.get("subdomains", [])
@@ -304,8 +306,8 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
             )
 
             f.write(f"[ {tr('Target').upper()} ]\n")
-            f.write(f"{tr('Domain')}: {t.get('domain', 'N/A')}\n")
-            f.write(f"IP: {t.get('ip', 'N/A')}\n")
+            f.write(f"{tr('Domain')}: {domain}\n")
+            f.write(f"IP: {ip}\n")
             ping = report.get("ping")
             f.write(f"{tr('Ping')}: {tr('No data') if ping in (None, '') else ping}\n\n")
 
@@ -345,19 +347,26 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
                 w = report["whois"]
                 f.write("[ WHOIS ]\n")
                 if w.get("erro"):
-                    f.write(f"  ERRO: {w['erro']}\n\n")
+                    f.write(f"  {tr('[ERROR]')} {field_text(w['erro'], missing)}\n\n")
                 else:
-                    f.write(f"Registrador: {w.get('registrador', 'N/A')}\n")
-                    f.write(f"Criacao: {w.get('criacao', 'N/A')}\n")
-                    f.write(f"Expiracao: {w.get('expiracao', 'N/A')}\n")
-                    f.write(f"NS: {w.get('name_servers', 'N/A')}\n")
-                    f.write(f"Email contato: {w.get('email_contato', 'N/A')}\n\n")
+                    for label, key in (
+                        (tr("Registrar"), "registrador"), (tr("Created on"), "criacao"),
+                        (tr("Expires on"), "expiracao"), (tr("Name servers"), "name_servers"),
+                        (tr("Contact email"), "email_contato"),
+                    ):
+                        value = w.get(key)
+                        if isinstance(value, list):
+                            value = ", ".join(filter(None, (field_text(item, "") for item in value)))
+                        f.write(f"{label}: {field_text(value, missing)}\n")
+                    f.write("\n")
 
             if "archive" in report and isinstance(report["archive"], dict):
                 if report["archive"].get("status") == "ok":
                     f.write("[ WAYBACK ]\n")
-                    f.write(f"Snapshot: {report['archive'].get('url', 'N/A')}\n")
-                    f.write(f"Data: {report['archive'].get('timestamp', 'N/A')}\n\n")
+                    f.write(f"{tr('Archived page')}: {field_text(report['archive'].get('url'), missing)}\n")
+                    stamp = report["archive"].get("timestamp")
+                    date = str(stamp) if type(stamp) is int else field_text(stamp, missing)
+                    f.write(f"{tr('Date')}: {date}\n\n")
 
             # Nmap
             nmap_data = report.get("nmap")
@@ -404,11 +413,9 @@ def save_report(report: dict, filename: str, link_limit: int) -> None:
                     if not isinstance(item, dict):
                         continue
                     label = provider_labels.get(str(provider).lower(), str(provider)[:40])
-                    status = str(item.get("status", "unknown"))[:40]
-                    http_status = item.get("http_status")
-                    suffix = f" | HTTP {http_status}" if isinstance(http_status, int) else ""
-                    f.write(f"  {label}: {status}{suffix}\n")
-                    message = str(item.get("message", "") or "").replace("\n", " ")[:240]
+                    status, code, message = status_labels(item, tr("Unknown"))
+                    suffix = f" | HTTP {code}" if code else ""
+                    f.write(f"  {label}: {status[:40]}{suffix}\n")
                     if message:
                         f.write(f"    {tr('Details')}: {message}\n")
                     data = item.get("data")
@@ -672,10 +679,10 @@ def save_report_json(report: dict, filename: str) -> None:
 def save_report_html(report: dict, filename: str) -> None:
     """Salva relatório HTML independente."""
     report = _safe_report_for_export(report)
-    t = report.get("target", {})
     crawl = report.get("crawler", {})
     language = current_language()
     tr = partial(translate, language)
+    domain, ip = target_labels(report, tr("No data"))
     now = _report_time(report)
 
     def section(title: str, content: str, color: str = "#388bfd") -> str:
@@ -692,7 +699,7 @@ def save_report_html(report: dict, filename: str) -> None:
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RavenEye {tr('Security report')} — {escape(str(t.get('domain', 'N/A')))}</title>
+<title>RavenEye {tr('Security report')} — {escape(domain)}</title>
 <style>
   body {{ background:#0d1117; color:#e6edf3; font-family:'Courier New',monospace; margin:0; padding:20px; }}
   a {{ color:#58a6ff; }}
@@ -711,7 +718,7 @@ def save_report_html(report: dict, filename: str) -> None:
 </head>
 <body>
 <h1>RavenEye v{TOOL_VERSION} — {tr('Security report')}</h1>
-<h2>{tr('Target')}: {escape(str(t.get('domain','N/A')))} | IP: {escape(str(t.get('ip','N/A')))} | {now} | {tr('Duration')}: {_duration(report)}</h2>
+<h2>{tr('Target')}: {escape(domain)} | IP: {escape(ip)} | {now} | {tr('Duration')}: {_duration(report)}</h2>
 """]
 
     subdomains = report.get("subdomains", [])
@@ -773,10 +780,9 @@ def save_report_html(report: dict, filename: str) -> None:
             if not isinstance(item, dict):
                 continue
             label = provider_labels.get(str(provider).lower(), str(provider)[:40])
-            status = str(item.get("status", "unknown"))[:40]
-            status_value = f"{status} (HTTP {item['http_status']})" if isinstance(item.get("http_status"), int) else status
+            status, code, message = status_labels(item, tr("Unknown"))
+            status_value = status[:40] + (f" (HTTP {code})" if code else "")
             details = []
-            message = str(item.get("message", "") or "").replace("\n", " ")[:240]
             if message:
                 details.append(message)
             data = item.get("data")
@@ -842,14 +848,14 @@ def save_report_html(report: dict, filename: str) -> None:
 def save_report_markdown(report: dict, filename: str) -> None:
     """Salva relatório resumido em Markdown (ideal para GitHub/GitLab/Notion)."""
     report = _safe_report_for_export(report)
-    t = report.get("target", {})
     crawl = report.get("crawler", {})
     tr = partial(translate, current_language())
+    domain, ip = target_labels(report, tr("No data"))
     now = _report_time(report)
     lines = [
         f"# RavenEye v{TOOL_VERSION} — {tr('Security report')}",
         "",
-        f"**{tr('Target')}:** {_markdown_escape(t.get('domain', 'N/A'))} ({_markdown_escape(t.get('ip', 'N/A'))})  ",
+        f"**{tr('Target')}:** {_markdown_escape(domain)} ({_markdown_escape(ip)})  ",
         f"**{tr('Date')}:** {now}  ",
         f"**{tr('Duration')}:** {_duration(report)}",
         "",
@@ -883,11 +889,9 @@ def save_report_markdown(report: dict, filename: str) -> None:
             if not isinstance(item, dict):
                 continue
             label = provider_labels.get(str(provider).lower(), str(provider)[:40])
-            status = str(item.get("status", "unknown"))[:40]
-            if isinstance(item.get("http_status"), int):
-                status += f" (HTTP {item['http_status']})"
+            status, code, message = status_labels(item, tr("Unknown"))
+            status = status[:40] + (f" (HTTP {code})" if code else "")
             lines.append(f"- **{_markdown_escape(label)}:** `{_markdown_escape(status)}`")
-            message = str(item.get("message", "") or "").replace("\n", " ")[:240]
             if message:
                 lines.append(f"  - {_markdown_escape(message)}")
             data = item.get("data")

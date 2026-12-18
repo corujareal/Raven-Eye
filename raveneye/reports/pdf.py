@@ -12,6 +12,7 @@ from pathlib import Path
 from functools import lru_cache, partial
 from raveneye_pkg.constants import TOOL_VERSION
 from raveneye_pkg.i18n import LocalDisplayError, current_language, translate
+from .local import status_labels, target_labels
 from datetime import datetime, timezone
 from xml.sax.saxutils import escape
 
@@ -221,9 +222,7 @@ def render_pdf(report: dict, filename: str, *, language: str | None = None) -> s
         safe_report.pop("google_dorks_results", None)
     report = redact_data(safe_report)
 
-    target = report.get("target", {}) if isinstance(report.get("target", {}), dict) else {}
-    target_name = target.get("domain") or report.get("target") or "N/A"
-    ip = target.get("ip") or report.get("ip") or "N/A"
+    target_name, ip = target_labels(report, t("No data"))
     scan_time = report.get("timestamp") or report.get("started_at") or report.get("date") or datetime.now(timezone.utc).isoformat()
     from raveneye.core.urls import sanitize_url
     dork_results = safe_dorks
@@ -321,11 +320,12 @@ def render_pdf(report: dict, filename: str, *, language: str | None = None) -> s
         for provider, result in sorted(api_results.items(), key=lambda pair: str(pair[0]).lower()):
             if not isinstance(result, dict):
                 continue
+            status, code, note = status_labels(result, t("Unknown"))
             api_rows.append([
                 _safe_text(str(provider)[:60]),
-                _safe_text(result.get("status", "unknown"), 60),
-                _safe_text(result.get("http_status", "—"), 12),
-                Paragraph(_safe_text(result.get("message", ""), 240), styles["small"]),
+                _safe_text(status, 60),
+                code or "—",
+                Paragraph(_safe_text(note, 240), styles["small"]),
             ])
         if len(api_rows) > 1:
             api_table = Table(api_rows, colWidths=[32 * mm, 36 * mm, 18 * mm, 74 * mm], repeatRows=1)
