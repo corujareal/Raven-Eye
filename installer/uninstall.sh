@@ -240,9 +240,9 @@ files, directories = [], []
 def private_data(relative):
     # Older inventories included local files. A matching digest only proves
     # the file is unchanged, not that it was part of the distribution.
-    name = relative.name
-    return (relative.parts[0] in {"reports", "data", "output", ".raveneye_trash"}
-            or name in {".env", ".env~"}
+    name = relative.name.lower().rstrip("~")
+    return (relative.parts[0].lower() in {"reports", "data", "output", ".raveneye_trash"}
+            or name == ".env"
             or (name.startswith(".env.") and relative.parts != (".env.example",))
             or name.startswith(("raven_eye_config.json", "raveneye_audit_log.txt"))
             or name.endswith((".log", ".jsonl", ".db", ".sqlite", ".sqlite3"))

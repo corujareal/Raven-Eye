@@ -726,6 +726,11 @@ def test_upgrade_excludes_private_files_from_source_and_inventory(tmp_path, tar_
     shutil.copytree(ROOT / "installer", source / "installer")
     (source / "RavenEye.py").write_text("# fixture")
     (source / ".env.example").write_text("PUBLIC=")
+    public = {"raveneye/reports/pdf.py", "raveneye_pkg/doctor.py"}
+    for name in public:
+        path = source / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("# public module")
     if tar_mode == "portable":
         tar = tmp_path / "fake-bin" / "tar"
         tar.write_text('#!/bin/sh\nif [ "$1" = --help ]; then exit 0; fi\n'
@@ -736,7 +741,10 @@ def test_upgrade_excludes_private_files_from_source_and_inventory(tmp_path, tar_
     private = [".env.local", ".env.production", ".env~", "raven_eye_config.json.bak",
                "raven_eye_config.json~", "raveneye_audit_log.txt.1", "events.jsonl",
                "events.jsonl.1", "session/records.jsonl.gz", "cache.sqlite", "cache.sqlite-wal",
-               "db.sqlite3-journal", "personal.sqlite3.bak", "custom.db", "custom.db-shm"]
+               "db.sqlite3-journal", "personal.sqlite3.bak", "custom.db", "custom.db-shm",
+               "activity.LoG", "logs/trace.JSONL.1", "profile.Db", "profile.Db-wal",
+               "session.sQLite-shm", "session.SQLite3-journal", "storage.db~", "state.jsonl~",
+               ".ENV.local", "Reports/private.txt", "Data/notes.txt", "RAVEN_EYE_CONFIG.JSON.bak"]
     for name in private:
         for directory, content in ((source, b"checkout"), (root, b"previous")):
             path = directory / name
@@ -749,6 +757,8 @@ def test_upgrade_excludes_private_files_from_source_and_inventory(tmp_path, tar_
     inventory = json.loads((root / ".raveneye-files.json").read_text())
     assert (root / ".env.example").read_text() == "PUBLIC="
     assert ".env.example" in inventory
+    assert public.issubset(inventory)
+    assert all((root / name).read_text() == "# public module" for name in public)
     assert not set(private).intersection(inventory)
     assert not (root / ".env.test").exists()
     assert all((root / name).read_bytes() == b"previous" for name in private)

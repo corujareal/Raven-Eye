@@ -831,18 +831,44 @@ archive_source() {
     *--warning*) set -- --warning=no-timestamp ;;
     *) set -- ;;
   esac
-  tar "$@" -C "$ROOT" \
+  # bsdtar treats ./reports as a basename and would drop raveneye/reports.
+  # Anchor the output directories at the root of the source tree.
+  case "$(tar --version 2>/dev/null || true)" in
+    *bsdtar*|*libarchive*) root_pattern='^' ;;
+    *) root_pattern='./' ;;
+  esac
+  # Match private names consistently in both tar implementations. Transform
+  # only the fixed exclusion patterns, never source or destination paths.
+  "$PYTHON" -IS - "$ROOT" "$ARCHIVE" "$@" \
     --exclude='./.git' --exclude='./venv' --exclude='./.venv' --exclude='__pycache__' --exclude='*.pyc' \
-    --exclude='./.pytest_cache' --exclude='./output' --exclude='./data' \
+    --exclude='./.pytest_cache' \
+    --exclude="${root_pattern}reports" --exclude="${root_pattern}data" --exclude="${root_pattern}output" \
     --exclude='./.raveneye-*' --exclude='./_vendor' --exclude='./.playwright-browsers' --exclude='./raveneye.db*' \
-    --exclude='./reports' --exclude='.env' --exclude='.env.*' --exclude='.env~' \
+    --exclude='.env' --exclude='.env.*' --exclude='.env~' \
     --exclude='raven_eye_config.json*' --exclude='raveneye_audit_log.txt*' \
     --exclude='*.db' --exclude='*.db-*' --exclude='*.db.*' \
     --exclude='*.sqlite' --exclude='*.sqlite-*' --exclude='*.sqlite.*' \
     --exclude='*.sqlite3' --exclude='*.sqlite3-*' --exclude='*.sqlite3.*' \
     --exclude='*.jsonl' --exclude='*.jsonl.*' --exclude='*.log' --exclude='*.log.*' \
     --exclude='./RavenEye_dorks_*.txt' --exclude='./RavenEye_dorks_resultados_*.txt' \
-    --exclude='./.raveneye_trash' -cf "$ARCHIVE" . || return 1
+    --exclude='./.raveneye_trash' <<'PYTHON' || return 1
+import os
+import re
+import sys
+
+root, archive, *options = sys.argv[1:]
+args = ["tar", "-C", root]
+for option in options:
+    if not option.startswith("--exclude="):
+        args.append(option)
+        continue
+    pattern = option.removeprefix("--exclude=")
+    folded = re.sub("[a-zA-Z]", lambda m: f"[{m[0].lower()}{m[0].upper()}]", pattern)
+    args.append("--exclude=" + folded)
+    if pattern in {"*.db", "*.sqlite", "*.sqlite3", "*.jsonl", "*.log"}:
+        args.append("--exclude=" + folded + "~*")
+os.execvp("tar", [*args, "-cf", archive, "."])
+PYTHON
 
   # Only the public template belongs in the package. Avoid relying on tar
   # option ordering or an append flag that varies between implementations.
@@ -855,8 +881,9 @@ import tarfile
 sample = Path(sys.argv[2])
 if sample.is_symlink() or sample.stat().st_nlink != 1:
     raise SystemExit(1)
-with tarfile.open(sys.argv[1], "a") as archive:
-    archive.add(sample, arcname=".env.example", recursive=False)
+if any(entry.name == sample.name for entry in sample.parent.iterdir()):
+    with tarfile.open(sys.argv[1], "a") as archive:
+        archive.add(sample, arcname=".env.example", recursive=False)
 PYTHON
   fi
 }

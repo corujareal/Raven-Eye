@@ -79,7 +79,10 @@ def test_legacy_inventory_cannot_authorize_removing_private_data(tmp_path):
     private = ["raven_eye_config.json", "raven_eye_config.json.bak", ".env.local", ".env~",
                "raveneye_audit_log.txt.1", "records.jsonl", "logs/events.jsonl.1",
                "cache.sqlite", "cache.sqlite-shm", "custom.db", "custom.db-wal",
-               "personal.sqlite3.bak", "data/notes.txt", "reports/saved.pdf", "app.log.1"]
+               "personal.sqlite3.bak", "data/notes.txt", "reports/saved.pdf", "app.log.1",
+               "activity.LoG", "logs/trace.JSONL.1", "profile.Db", "profile.Db-wal",
+               "session.sQLite-shm", "session.SQLite3-journal", "storage.db~", "state.jsonl~",
+               ".ENV.local", "Reports/private.txt", "Data/second.txt", "RAVEN_EYE_CONFIG.JSON.bak"]
     supplied = ["RavenEye.py", ".env.example", "raveneye/reports/pdf.py"]
     entries = {}
     for name in private + supplied:
