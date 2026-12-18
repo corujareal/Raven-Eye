@@ -57,6 +57,8 @@ Use separate paths for settings, the database and the log. Reserve the SQLite su
 
 To keep using data from an older working directory, set `RAVENEYE_PORTABLE=1` in that directory. Upgrades leave your files in place.
 
+In `raven doctor --json`, `filesystem.database_files_private` is `false` if the database or any companion file grants permissions to the group or other users. It is `null` when there are no files to check or their permissions cannot be verified. Neither the diagnostic nor the integrity check changes permissions. Before opening an older database for writing, RavenEye verifies a private copy and restricts exposed files to their owner (`0600`). It never changes ownership or grants missing permissions.
+
 The SQLite check uses a private temporary copy of the database and WAL. Allow space for both files. The check can fail if the database changes during the copy or needs recovery. Uninstall preserves modified and untracked files. Without an inventory the directory is kept.
 
 Preview removal with `sh installer/uninstall.sh --dry-run`. Remove the user installation with `sh installer/uninstall.sh`.

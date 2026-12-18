@@ -173,7 +173,7 @@ def _log_status(config: dict) -> bool | None:
         return False
 
 
-def _database_status(config: dict | None) -> tuple[bool, bool]:
+def _database_status(config: dict | None) -> tuple[bool, bool, bool | None]:
     """Estimate directory and file access without creating either of them."""
     try:
         path = diagnostic_database_path(config)
@@ -184,7 +184,7 @@ def _database_status(config: dict | None) -> tuple[bool, bool]:
                 break
             except FileNotFoundError:
                 if parent.is_symlink() or parent == parent.parent:
-                    return False, False
+                    return False, False, None
                 parent = parent.parent
         writable = parent.is_dir() and _access(parent, os.W_OK | os.X_OK)
         # Keep doctor available on systems without the optional sqlite3 module.
@@ -196,9 +196,11 @@ def _database_status(config: dict | None) -> tuple[bool, bool]:
                 for suffix, info in entries.items() if info is not None
             )
         )
-        return writable, writable and ready
+        modes = [info.st_mode for info in entries.values() if info is not None]
+        private = not any(mode & 0o077 for mode in modes) if modes else None
+        return writable, writable and ready, private
     except (OSError, ValueError, RuntimeError):
-        return False, False
+        return False, False, None
 
 
 def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -214,7 +216,9 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         settings_ok = False
     else:
         settings_ok = config is None or not config.get("_config_unreadable")
-    parent_writable, database_ready = _database_status(cfg) if settings_ok else (False, False)
+    parent_writable, database_ready, database_private = (
+        _database_status(cfg) if settings_ok else (False, False, None)
+    )
     log_ready = _log_status(cfg) if settings_ok else False
     conflict = None
     if settings_ok:
@@ -281,6 +285,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
             "log_path_ready": log_ready,
             "database_parent_writable": parent_writable,
             "database_path_ready": database_ready,
+            "database_files_private": database_private,
             "browser_locations": [str(path) for path in _browser_locations()],
         },
         "tools": {"python3": shutil.which("python3"), "git": shutil.which("git"), "nmap": shutil.which("nmap")},
@@ -296,6 +301,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         and conflict is False
         and log_ready is not False
         and database_ready
+        and database_private is not False
     )
     return checks
 
@@ -367,5 +373,7 @@ def render_doctor(result: dict[str, Any], language: str | None = None) -> str:
         lines.append(t("Database parent writable: {status}", status="OK" if fs["database_parent_writable"] else t("NO")))
         if "database_path_ready" in fs:
             lines.append(t("Database path ready: {status}", status="OK" if fs["database_path_ready"] else t("NO")))
+        if fs.get("database_files_private") is False:
+            lines.append(t("SQLite file permissions allow access by the group or other users."))
     lines.append(t("Browser cache: {paths}", paths=", ".join(fs["browser_locations"])))
     return "\n".join(lines)
