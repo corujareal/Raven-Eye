@@ -439,6 +439,18 @@ has_entries() {
   return 1
 }
 
+# Keep only the version line understood by the uninstaller. The localized
+# slogan may differ between the staged source and the user's saved profile.
+version_marker() {
+  banner=$(COLUMNS=120 "$@" --version 2>/dev/null) || return 1
+  case "$banner" in
+    *'
+'*) return 1 ;;
+  esac
+  marker_line=${banner%%" — "*}
+  printf '%s\n' "$marker_line" | LC_ALL=C grep -E '^RavenEye [0-9]+[.][0-9]+[.][0-9]+$'
+}
+
 single_regular_file() {
   [ ! -L "$1" ] && [ -f "$1" ] &&
     [ "$(find "$1" -prune -links 1 -print 2>/dev/null)" = "$1" ]
@@ -982,8 +994,8 @@ fi
     rm -rf "$BROWSER_STAGE"
     BROWSER_STAGE=
   fi
-  PYTHONPATH="$SOURCE_STAGE:$VENDOR_STAGE${PYTHONPATH:+:$PYTHONPATH}" PLAYWRIGHT_BROWSERS_PATH="$BROWSER_STAGE" \
-    "$PYTHON" "$SOURCE_STAGE/RavenEye.py" --version >/dev/null 2>&1 || {
+  STAGED_MARKER=$(PYTHONPATH="$SOURCE_STAGE:$VENDOR_STAGE${PYTHONPATH:+:$PYTHONPATH}" \
+    PLAYWRIGHT_BROWSERS_PATH="$BROWSER_STAGE" version_marker "$PYTHON" "$SOURCE_STAGE/RavenEye.py") || {
       notice "O código novo não passou na verificação local de inicialização; a instalação ativa foi preservada." \
         "The new code failed the local startup check. The current installation was kept." \
         "El código nuevo no superó la comprobación local de inicio. Se conservó la instalación actual." \
@@ -1204,7 +1216,7 @@ PYTHON
       "Не удалось создать маркер установки." >&2
     exit 1
   }
-  printf 'RavenEye 6.6.6\n' > "$MARKER_TMP"
+  printf '%s\n' "$STAGED_MARKER" > "$MARKER_TMP"
   chmod 600 "$MARKER_TMP"
   mv -f "$MARKER_TMP" "$LIB_DIR/.raveneye-install"
 PYTHONPATH="$VENDOR_DIR${PYTHONPATH:+:$PYTHONPATH}" "$PYTHON" -c 'import bs4' >/dev/null 2>&1 || {
@@ -1272,13 +1284,13 @@ install_launcher "$BIN_DIR" || {
     'Не удалось сохранить локальную команду. Обновление отменено.' >&2
   exit 1
 }
-"$BIN_DIR/raven" --version >/dev/null 2>&1 || {
-  notice "O launcher foi criado, mas não passou no teste local de inicialização." \
-    "The command was created but failed the local startup check." \
-    "Se creó el comando, pero falló la comprobación local de inicio." \
-    "Команда создана, но не прошла локальную проверку запуска." >&2
+if ! active_marker=$(version_marker "$BIN_DIR/raven") || [ "$active_marker" != "$STAGED_MARKER" ]; then
+  notice "O comando não confirmou a versão esperada no teste local de inicialização." \
+    "The local startup check could not confirm the expected version." \
+    "La comprobación local de inicio no confirmó la versión esperada." \
+    "Локальная проверка запуска не подтвердила ожидаемую версию." >&2
   exit 1
-}
+fi
 # Record only files supplied by this install. Never inventory user data.
 INVENTORY_TMP=$(mktemp "$LIB_DIR/.raveneye-inventory.XXXXXX") || exit 1
 "$PYTHON" -IS - "$SOURCE_STAGE" "$LIB_DIR" "$BROWSER_SWAPPING" > "$INVENTORY_TMP" <<'PYTHON' || exit 1

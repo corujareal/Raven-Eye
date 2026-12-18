@@ -1,5 +1,6 @@
 from __future__ import annotations
 import os
+from raveneye import __version__
 from . import json_safety
 from pathlib import Path
 from typing import Any
@@ -44,7 +45,7 @@ class ScopeConfig(BaseModel):
 
 class RavenConfig(BaseModel):
     model_config = ConfigDict(extra='ignore')
-    version: str = '6.6.6'
+    version: str = __version__
     user_agent: str = 'RavenEye/6.6.6'
     concurrency: int = Field(default=50, ge=1, le=1000)
     requests_per_second: float = Field(default=10.0, gt=0, le=10000)
@@ -125,6 +126,6 @@ def load_config(path: str | Path | None = None) -> RavenConfig:
         if p.exists(): data = _load_file(p)
     data.update(_env_overrides())
     # Never permit configuration files/env to silently change the public release line.
-    data['version'] = '6.6.6'
+    data['version'] = __version__
     data.setdefault('user_agent', 'RavenEye/6.6.6')
     return RavenConfig.model_validate(data)

@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tomllib
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -21,7 +22,8 @@ def test_termux_smoke_runs_from_source_without_installed_package_or_pythonpath(t
         check=False,
     )
 
-    assert "RavenEye v6.6.6 — Doctor" in result.stdout
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["poetry"]["version"]
+    assert f"RavenEye v{version} — Doctor" in result.stdout
     assert "ModuleNotFoundError" not in result.stderr
 
 def test_full_runtime_dependencies_and_playwright_browsers_are_installed():

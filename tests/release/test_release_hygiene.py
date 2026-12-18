@@ -3,6 +3,52 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def test_default_archive_name_uses_package_version_and_preserves_previous_release(tmp_path):
+    import shutil
+    import subprocess
+    import sys
+    import zipfile
+
+    source = tmp_path / "project"
+    builder = source / "scripts" / "build_release.py"
+    builder.parent.mkdir(parents=True)
+    shutil.copyfile(ROOT / "scripts" / builder.name, builder)
+    (source / "RavenEye.py").write_text('raise RuntimeError("never execute during packaging")')
+    project = source / "pyproject.toml"
+    command = [sys.executable, "-IS", str(builder)]
+    previous = tmp_path / "RavenEye_v6_6_6_RELEASE.zip"
+    previous.write_bytes(b"previous")
+    for version in ("7.0.0", "7.0.1"):
+        project.write_text(f'[tool.poetry]\nversion = "{version}"\n')
+        result = subprocess.run(command, check=True, text=True, capture_output=True, timeout=15)
+        target = tmp_path / f"RavenEye_v{version.replace('.', '_')}_RELEASE.zip"
+        assert Path(result.stdout.strip()) == target
+        with zipfile.ZipFile(target) as archive:
+            assert archive.read("pyproject.toml") == project.read_bytes()
+        assert target.stat().st_mode & 0o777 == 0o600
+        assert subprocess.run(command, capture_output=True, timeout=15).returncode != 0
+        assert previous.read_bytes() == b"previous"
+
+
+def test_invalid_release_metadata_cannot_supply_a_default_filename(tmp_path):
+    import shutil
+    import subprocess
+    import sys
+
+    source = tmp_path / "project"
+    builder = source / "scripts" / "build_release.py"
+    builder.parent.mkdir(parents=True)
+    shutil.copyfile(ROOT / "scripts" / builder.name, builder)
+    (source / "RavenEye.py").touch()
+    for data in ('version = "../PRIVATE"', 'version = 7', 'version = "PRIVATE"', 'bad TOML'):
+        (source / "pyproject.toml").write_text("[tool.poetry]\n" + data)
+        result = subprocess.run([sys.executable, "-IS", str(builder)], text=True,
+                                capture_output=True, timeout=15)
+        assert result.returncode == 2
+        assert "PRIVATE" not in result.stderr and "Traceback" not in result.stderr
+        assert not list(tmp_path.glob("*.zip"))
+
+
 def test_release_builder_excludes_runtime_artifacts():
     builder = (ROOT / "scripts" / "build_release.py").read_text(encoding="utf-8")
     assert "raveneye.db" in builder
