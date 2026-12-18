@@ -7,10 +7,12 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 import pytest
 
 
 ROOT = Path(__file__).resolve().parents[2]
+VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["poetry"]["version"]
 
 
 def _env(tmp_path: Path) -> dict[str, str]:
@@ -40,7 +42,10 @@ def _env(tmp_path: Path) -> dict[str, str]:
         'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "pip" ]; then printf "%s\\n" "$*" >> "$PYTHON_LOG"; requirement_file=0; for argument in "$@"; do if [ "$requirement_file" = 1 ]; then cat "$argument" >> "$PIP_REQUIREMENTS_LOG"; requirement_file=0; elif [ "$argument" = "-r" ]; then requirement_file=1; fi; done; exit 0; fi\n'
         'if [ "${1:-}" = "-m" ] && [ "${2:-}" = "playwright" ]; then printf "%s\\n" "$*" >> "$PYTHON_LOG"; exit 0; fi\n'
         'if [ "${1:-}" = "-c" ]; then case "${2:-}" in *"chromium_runtime_smoke"*) if [ "${FAIL_BROWSER_SMOKE:-0}" = "1" ]; then exit 47; fi ;; esac; printf "%s\\n" "$*" >> "$PYTHON_LOG"; exit 0; fi\n'
-        'case "${1:-}" in "$RAVENEYE_LIB_DIR"/.raveneye-source.*/RavenEye.py|"$RAVENEYE_LIB_DIR"/RavenEye.py) if [ "${2:-}" = "--version" ]; then echo "RavenEye 6.6.6"; exit 0; fi ;; esac\n'
+        'if [ "${2:-}" = "--version" ]; then case "${1:-}" in\n'
+        '  "$RAVENEYE_LIB_DIR"/.raveneye-source.*/RavenEye.py) printf "%s\\n" "$TEST_STAGED_BANNER"; exit 0 ;;\n'
+        '  "$RAVENEYE_LIB_DIR"/RavenEye.py) printf "%s\\n" "$TEST_ACTIVE_BANNER"; exit 0 ;;\n'
+        'esac; fi\n'
         'exec "$REAL_PYTHON" "$@"\n',
         encoding="utf-8",
     )
@@ -55,6 +60,8 @@ def _env(tmp_path: Path) -> dict[str, str]:
         "PATH": str(fake_bin) + os.pathsep + str(tools_bin),
         "PYTHON": str(fake_python),
         "REAL_PYTHON": sys.executable,
+        "TEST_STAGED_BANNER": f"RavenEye {VERSION}",
+        "TEST_ACTIVE_BANNER": f"RavenEye {VERSION}",
         "PYTHON_LOG": str(tmp_path / "python.log"),
         "PIP_REQUIREMENTS_LOG": str(tmp_path / "pip-requirements.log"),
         "RAVENEYE_BIN_DIR": str(tmp_path / "home" / ".local" / "bin"),
@@ -390,7 +397,7 @@ def test_package_manager_and_browser_failures_leave_core_install_available(tmp_p
     assert "-m playwright install chromium\n" in Path(env["PYTHON_LOG"]).read_text(encoding="utf-8")
     assert not vendor_sentinel.exists()
     assert source.read_text(encoding="utf-8") != "previous source\n"
-    assert marker.read_text(encoding="utf-8") == "RavenEye 6.6.6\n"
+    assert marker.read_text(encoding="utf-8") == f"RavenEye {VERSION}\n"
     assert browser_sentinel.read_text(encoding="utf-8") == "previous browser\n"
 
 
@@ -478,7 +485,7 @@ def test_failed_playwright_install_keeps_core_install_and_preserves_old_browser(
     assert result.returncode == 0, result.stderr
     assert "renderização JS" in result.stderr
     assert old_source.read_text(encoding="utf-8") != "previous source revision\n"
-    assert marker.read_text(encoding="utf-8") == "RavenEye 6.6.6\n"
+    assert marker.read_text(encoding="utf-8") == f"RavenEye {VERSION}\n"
     assert not vendor_sentinel.exists()
     assert browser_sentinel.read_text(encoding="utf-8") == "previous browsers\n"
 
@@ -503,7 +510,7 @@ def test_browser_launch_smoke_failure_keeps_core_install_and_old_browser(tmp_pat
         '#!/bin/sh\n'
         'if [ "${1:-}" = "-m" ] && { [ "${2:-}" = "pip" ] || [ "${2:-}" = "playwright" ]; }; then exit 0; fi\n'
         'if [ "${1:-}" = "-c" ]; then case "${2:-}" in *"chromium_runtime_smoke"*) exit 47 ;; esac; exit 0; fi\n'
-        'case "${1:-}" in "$RAVENEYE_LIB_DIR"/.raveneye-source.*/RavenEye.py) if [ "${2:-}" = "--version" ]; then echo "RavenEye 6.6.6"; exit 0; fi ;; esac\n'
+        'case "${1:-}" in "$RAVENEYE_LIB_DIR"/.raveneye-source.*/RavenEye.py) if [ "${2:-}" = "--version" ]; then echo "$TEST_STAGED_BANNER"; exit 0; fi ;; esac\n'
         'exec "$REAL_PYTHON" "$@"\n',
         encoding="utf-8",
     )
@@ -516,7 +523,7 @@ def test_browser_launch_smoke_failure_keeps_core_install_and_old_browser(tmp_pat
     assert result.returncode == 0, result.stderr
     assert "renderização JS" in result.stderr
     assert old_source.read_text(encoding="utf-8") != "previous source revision\n"
-    assert marker.read_text(encoding="utf-8") == "RavenEye 6.6.6\n"
+    assert marker.read_text(encoding="utf-8") == f"RavenEye {VERSION}\n"
     assert not vendor_sentinel.exists()
     assert browser_sentinel.read_text(encoding="utf-8") == "previous browsers\n"
 
@@ -551,7 +558,7 @@ def test_failed_final_launcher_smoke_rolls_back_entire_install(tmp_path):
         '#!/bin/sh\n'
         'if [ "${1:-}" = "-m" ] && { [ "${2:-}" = "pip" ] || [ "${2:-}" = "playwright" ]; }; then exit 0; fi\n'
         'if [ "${1:-}" = "-c" ]; then exit 0; fi\n'
-        'case "${1:-}" in "$RAVENEYE_LIB_DIR"/.raveneye-source.*/RavenEye.py) if [ "${2:-}" = "--version" ]; then exit 0; fi ;; esac\n'
+        'case "${1:-}" in "$RAVENEYE_LIB_DIR"/.raveneye-source.*/RavenEye.py) if [ "${2:-}" = "--version" ]; then echo "$TEST_STAGED_BANNER"; exit 0; fi ;; esac\n'
         'case "${1:-}" in "$RAVENEYE_LIB_DIR/RavenEye.py") if [ "${2:-}" = "--version" ]; then exit 43; fi ;; esac\n'
         'exec "$REAL_PYTHON" "$@"\n',
         encoding="utf-8",
@@ -1073,6 +1080,43 @@ def _assert_restored(env, previous):
     assert set(root.glob(".raveneye-*")) == {root / ".raveneye-install", root / ".raveneye-files.json"}
     assert not list(command.glob(".raveneye-*"))
     assert not Path(env["SUDO_LOG"]).exists()
+
+
+@pytest.mark.parametrize("suffix", ["", " — I see you", " — Eu vejo você", " — Te veo", " — Я тебя вижу"])
+def test_installed_version_marker_follows_the_staged_version(tmp_path, suffix):
+    env = _env(tmp_path)
+    env["TEST_STAGED_BANNER"] = "RavenEye 7.0.0" + suffix
+    env["TEST_ACTIVE_BANNER"] = "RavenEye 7.0.0 — I see you"
+    result = _run("install.sh", env)
+    assert result.returncode == 0, result.stderr
+    marker = Path(env["RAVENEYE_LIB_DIR"]) / ".raveneye-install"
+    assert marker.read_bytes() == b"RavenEye 7.0.0\n"
+    assert marker.stat().st_mode & 0o777 == 0o600
+    assert _run("uninstall.sh", env, "--dry-run").returncode == 0
+    assert marker.is_file()
+
+
+@pytest.mark.parametrize("stage", ["STAGED", "ACTIVE"])
+@pytest.mark.parametrize("banner", ["", "PRIVATE", "RavenEye 7", "RavenEye 1.2.x",
+                                    "RavenEye 7.0.0\nPRIVATE", "RavenEye 7.0.0/PRIVATE"])
+def test_invalid_version_output_preserves_previous_install(tmp_path, stage, banner):
+    env = _env(tmp_path)
+    previous = _previous_install(env)
+    env[f"TEST_{stage}_BANNER"] = banner
+    result = _run("install.sh", env)
+    assert result.returncode != 0
+    assert "PRIVATE" not in result.stdout + result.stderr
+    _assert_restored(env, previous)
+
+
+def test_different_active_version_rolls_back_even_when_command_succeeds(tmp_path):
+    env = _env(tmp_path)
+    previous = _previous_install(env)
+    env["TEST_STAGED_BANNER"] = "RavenEye 7.0.0 — Te veo"
+    env["TEST_ACTIVE_BANNER"] = "RavenEye 6.6.5 — Я тебя вижу"
+    result = _run("install.sh", env)
+    assert result.returncode != 0
+    _assert_restored(env, previous)
 
 
 def test_first_install_help_defaults_to_english_without_python(tmp_path):

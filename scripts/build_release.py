@@ -3,7 +3,9 @@
 import argparse
 import os
 from pathlib import Path
+import re
 import tempfile
+import tomllib
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,6 +33,19 @@ def fail_on_error(error):
     raise error
 
 
+def default_name() -> str:
+    """Read package metadata without importing or executing the application."""
+    project = ROOT / "pyproject.toml"
+    if project.is_symlink() or not project.is_file() or project.stat().st_nlink != 1:
+        raise ValueError
+    with project.open("rb") as stream:
+        version = tomllib.load(stream)["tool"]["poetry"]["version"]
+    pattern = r"[0-9]+\.[0-9]+\.[0-9]+(?:[a-zA-Z][a-zA-Z0-9]*)?(?:[.+_-][a-zA-Z0-9]+)*"
+    if not isinstance(version, str) or not re.fullmatch(pattern, version):
+        raise ValueError
+    return f"RavenEye_v{version.replace('.', '_')}_RELEASE"
+
+
 def build(destination: Path) -> None:
     if destination.exists() or destination.is_symlink():
         raise FileExistsError(destination)
@@ -54,12 +69,19 @@ def build(destination: Path) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Build a clean RavenEye source ZIP.")
-    parser.add_argument("name", nargs="?", default="RavenEye_v6_6_6_RELEASE", help="ZIP basename")
+    parser.add_argument("name", nargs="?", help="ZIP basename")
     parser.add_argument("--output", "-o", type=Path, help="Destination ZIP path")
     args = parser.parse_args()
-    if Path(args.name).name != args.name:
+    if args.name is not None and Path(args.name).name != args.name:
         parser.error("Use --output for a path")
-    output = args.output.expanduser().absolute() if args.output else ROOT.parent / f"{args.name}.zip"
+    if args.output:
+        output = args.output.expanduser().absolute()
+    else:
+        try:
+            name = args.name if args.name is not None else default_name()
+        except (OSError, ValueError, KeyError, TypeError, RecursionError):
+            parser.error("Cannot determine the package version from pyproject.toml.")
+        output = ROOT.parent / f"{name}.zip"
     try:
         build(output)
     except FileExistsError:
