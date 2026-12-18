@@ -70,13 +70,26 @@ def check_destination(path: Path, *, writing: bool = True) -> os.stat_result | N
     return info
 
 
-def private_open(path: Path, mode: str):
+def log_files(path: Path, backups: int) -> dict[Path, os.stat_result | None]:
+    """Inspect every name rotation can touch without opening or modifying it."""
+    files = {path: check_destination(path)}
+    for index in range(1, backups + 1):
+        backup = Path(f"{path}.{index}")
+        files[backup] = check_destination(backup)
+    return files
+
+
+def private_open(path: Path, mode: str, *, exclusive: bool = False):
     """Read a verified regular file or append to a private log without truncation."""
-    if mode not in {"rb", "a", "xb"}:
+    if mode not in {"rb", "a", "xb"} or (exclusive and mode != "a"):
         raise ValueError("Unsupported file mode")
+    if mode != "rb" and path.name.casefold() == ".env":
+        raise PermissionError("Reserved environment file")
     before = check_destination(path, writing=mode != "rb")
 
     def opener(name, flags):
+        if exclusive:
+            flags |= os.O_EXCL
         fd = os.open(name, flags | getattr(os, "O_NOFOLLOW", 0) | os.O_NONBLOCK, 0o600)
         try:
             current = os.fstat(fd)
@@ -84,7 +97,7 @@ def private_open(path: Path, mode: str):
             if before is not None and not os.path.samestat(before, current):
                 raise PermissionError("Local file changed while opening")
             if mode != "rb" and current.st_mode & 0o077:
-                os.fchmod(fd, 0o600)
+                os.fchmod(fd, current.st_mode & 0o600)
             return fd
         except BaseException:
             os.close(fd)

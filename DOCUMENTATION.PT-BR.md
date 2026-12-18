@@ -55,6 +55,10 @@ Quando uma pasta depende de `HOME`, o aplicativo exige um caminho absoluto. Se a
 
 Use caminhos distintos para as configurações, o banco e o log. Reserve também os sufixos `-wal`, `-shm` e `-journal` do SQLite e as cópias `.1`, `.2` e `.3` do log. Se `filesystem.storage_paths_conflict` for `true`, corrija os caminhos antes de gravar. O valor `null` indica que a comparação não foi concluída.
 
+Reserve `.env` para as variáveis de ambiente. Em `raven doctor --json`, `filesystem.log_files_private` vale `false` se o log ou algum backup permite acesso ao grupo ou a outros usuários. O valor `null` indica que o log está desativado, que não há arquivos ou que a verificação falhou. O diagnóstico não altera permissões. Ao abrir o log, o aplicativo restringe o acesso aos arquivos da conta sem conceder permissões ao proprietário.
+
+A rotação usa links físicos no mesmo diretório. Se o log for substituído ou um backup mudar durante a sessão, o aplicativo avisa e interrompe a gravação ou a rotação afetada. Confira os arquivos antes de reiniciar. Se uma segunda falha impedir a recuperação, preserve qualquer arquivo `.raveneye-rotation-*.log` para recuperar o histórico.
+
 Se você já tem dados na pasta de trabalho, use `RAVENEYE_PORTABLE=1` nessa pasta para continuar com os caminhos anteriores. A atualização não move arquivos automaticamente.
 
 A verificação do SQLite usa uma cópia temporária privada do banco e do WAL. Reserve espaço para os dois arquivos. Se o banco mudar durante a cópia ou precisar de recuperação, a verificação pode falhar. A desinstalação preserva arquivos extras ou modificados. Sem inventário, a pasta é mantida.

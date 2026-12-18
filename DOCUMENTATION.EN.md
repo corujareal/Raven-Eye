@@ -55,6 +55,10 @@ When a directory depends on `HOME`, the app requires an absolute path. If the va
 
 Use separate paths for settings, the database and the log. Reserve the SQLite suffixes `-wal`, `-shm` and `-journal` and the log backups `.1`, `.2` and `.3`. If `filesystem.storage_paths_conflict` is `true`, correct the paths before writing. A value of `null` means the comparison could not be completed.
 
+Reserve `.env` for environment variables. In `raven doctor --json`, `filesystem.log_files_private` is `false` if the log or any backup allows group or other access. A value of `null` means logging is off, no files exist or the check failed. The diagnostic leaves permissions unchanged. Opening the log restricts access to the account’s files without granting the owner additional permissions.
+
+Rotation uses hard links in the same directory. If the log is replaced or a backup changes during the session, the application reports the error and stops the affected write or rotation. Check the files before restarting. If a second failure prevents recovery, keep any `.raveneye-rotation-*.log` file to recover the history.
+
 To keep using data from an older working directory, set `RAVENEYE_PORTABLE=1` in that directory. Upgrades leave your files in place.
 
 The SQLite check uses a private temporary copy of the database and WAL. Allow space for both files. The check can fail if the database changes during the copy or needs recovery. Uninstall preserves modified and untracked files. Without an inventory the directory is kept.
