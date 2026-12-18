@@ -67,6 +67,37 @@ def report_time(report: dict) -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
 
 
+def field_text(value: object, missing: str) -> str:
+    """Keep one line of text for a report label, never a container's repr."""
+    text = value.strip() if isinstance(value, str) else ""
+    if not text or text.casefold() == "n/a" or len(text.splitlines()) != 1:
+        return missing
+    return text
+
+
+def target_labels(report: dict, missing: str) -> tuple[str, str]:
+    """Use the same safe domain and IP labels in the document and its title."""
+    target = report.get("target")
+    domain = target.get("domain") if isinstance(target, dict) else target
+    ip = target.get("ip") if isinstance(target, dict) else None
+    return field_text(domain, missing), field_text(ip, "") or field_text(report.get("ip"), missing)
+
+
+def status_labels(item: dict, unknown: str) -> tuple[str, str, str]:
+    """A missing status is a UI label. Do not print objects supplied as text."""
+    status = item.get("status")
+    label = str(status) if type(status) is int else field_text(status, unknown)
+    if label.casefold() == "unknown":
+        label = unknown
+    http = item.get("http_status")
+    code = str(http) if type(http) is int else field_text(http, "")
+    if not (code.isascii() and code.isdecimal() and len(code) == 3):
+        code = ""
+    message = item.get("message")
+    note = " ".join(message[:240].splitlines()) if isinstance(message, str) else ""
+    return label, code, note
+
+
 def read_saved_report(document: object) -> dict | None:
     """Recognize flat and wrapped reports without treating an event as a report."""
     if not isinstance(document, dict) or "event" in document:
@@ -79,6 +110,14 @@ def read_saved_report(document: object) -> dict | None:
     if payload is not document:
         if isinstance(document.get("meta"), dict):
             data.setdefault("timestamp", document["meta"].get("timestamp"))
+            # Older wrapped reports may keep the identity only in metadata.
+            # Do not merge two different targets or import arbitrary metadata.
+            target = document["meta"].get("target")
+            if "target" not in data and isinstance(target, dict):
+                identity = {key: text for key in ("domain", "ip")
+                            if (text := field_text(target.get(key), ""))}
+                if identity:
+                    data["target"] = identity
         if isinstance(document.get("summary"), dict):
             data.setdefault("elapsed", document["summary"].get("duration_seconds"))
     data["timestamp"] = report_time(data)
