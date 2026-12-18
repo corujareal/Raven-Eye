@@ -65,6 +65,7 @@ jobs:
           python -m pytest -ra
           tests/core/test_private_storage.py tests/core/test_local_paths.py
           tests/core/test_local_privacy.py tests/core/test_log_redaction.py
+          tests/core/test_log_rotation.py
           tests/cli/test_jsonl_privacy.py tests/cli/test_local_access.py
           tests/cli/test_local_argument_errors.py tests/cli/test_local_help_languages.py
           tests/cli/test_local_ui.py tests/cli/test_local_logs.py tests/cli/test_local_interruption.py

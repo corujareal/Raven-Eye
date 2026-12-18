@@ -55,6 +55,10 @@ Cuando un directorio depende de `HOME`, la aplicación exige una ruta absoluta. 
 
 Usa rutas distintas para la configuración, la base de datos y el registro. Reserva también los sufijos `-wal`, `-shm` y `-journal` de SQLite y las copias `.1`, `.2` y `.3` del registro. Si `filesystem.storage_paths_conflict` vale `true`, corrige las rutas antes de escribir. El valor `null` indica que no se pudo completar la comparación.
 
+Reserva `.env` para las variables de entorno. En `raven doctor --json`, `filesystem.log_files_private` vale `false` si el registro o alguna copia permite el acceso al grupo o a otros usuarios. El valor `null` indica que el registro está desactivado, no hay archivos o falló la comprobación. El diagnóstico conserva los permisos. Al abrir el registro, la aplicación restringe el acceso a los archivos de la cuenta sin conceder permisos adicionales al propietario.
+
+La rotación usa enlaces físicos en el mismo directorio. Si se sustituye el registro o cambia una copia durante la sesión, la aplicación avisa y detiene la escritura o la rotación afectada. Revisa los archivos antes de reiniciar. Si un segundo fallo impide la recuperación, conserva cualquier archivo `.raveneye-rotation-*.log` para recuperar el historial.
+
 Para seguir usando datos del directorio de trabajo anterior, define `RAVENEYE_PORTABLE=1` en ese directorio. La actualización conserva los archivos en su ubicación original.
 
 La comprobación de SQLite usa una copia temporal privada de la base y del WAL. Reserva espacio para ambos archivos. La comprobación puede fallar si la base cambia durante la copia o necesita recuperación. El desinstalador conserva los archivos adicionales o modificados. Si falta el inventario, se conserva la carpeta.
