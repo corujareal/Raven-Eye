@@ -21,6 +21,8 @@ O menu inicial e o `doctor` mostram o UID efetivo da sessão quando o sistema fo
 
 A prévia do instalador avisa quando o comando global existente será preservado. A prévia e a instalação conferem o marcador do lançador e o arquivo `raven.home`, se houver. Ambas preservam comandos não reconhecidos, arquivos com links e referências a outras instalações. A conta usada pelo instalador e o teste de versão não determinam qual conta executará uma sessão posterior.
 
+Em Linux, quando `sha256sum` está disponível, a prévia identifica a cópia original do adaptador opcional `raven-system` de dezembro de 2026. Esse adaptador inicia toda a aplicação com a conta de origem, inclusive quando chamado com `sudo`. Se faltar o lançador pessoal, a execução termina antes de abrir o Python. O aviso identifica o arquivo encontrado no destino global. Ele não comprova qual arquivo o sistema selecionou em outra sessão.
+
 O instalador e os avisos do inicializador usam inglês por padrão. Defina `RAVENEYE_LANG` como `pt`, `en`, `es` ou `ru` para escolher o idioma de instalação, atualização e recuperação. As ferramentas externas e o sistema operacional usam suas próprias preferências de idioma. Para ver a prévia em português, use `RAVENEYE_LANG=pt sh installer/install.sh --dry-run`.
 
 Use caminhos absolutos, sem links simbólicos, barras duplicadas nem barra final. O instalador preserva as pastas de trabalho Git e recusa um arquivo `raven.home` sem o comando correspondente. Se houver uma recusa, confira os destinos antes de tentar novamente.

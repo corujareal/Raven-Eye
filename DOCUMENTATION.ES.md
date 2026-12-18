@@ -21,6 +21,8 @@ El menú principal y `doctor` muestran el UID efectivo cuando el sistema lo prop
 
 La vista previa del instalador avisa cuando se conservará el comando global existente. Tanto la vista previa como la instalación comprueban el marcador del lanzador y el archivo `raven.home`, si existe. Ambos conservan los comandos no reconocidos, los archivos con enlaces y las referencias a otras instalaciones. La cuenta del instalador y la comprobación de versión no determinan qué cuenta ejecutará una sesión posterior.
 
+En Linux, si está disponible `sha256sum`, la vista previa reconoce una copia sin modificar del adaptador opcional `raven-system` de diciembre de 2026. Este adaptador ejecuta toda la aplicación con la cuenta de origen, incluso con `sudo`. Si falta el lanzador personal, el inicio se interrumpe antes de ejecutar Python. El aviso identifica el archivo del destino global. No permite determinar qué archivo eligió el sistema en otra sesión.
+
 El instalador y los mensajes del lanzador usan inglés de forma predeterminada. Establece `RAVENEYE_LANG` en `es`, `en`, `pt` o `ru` para elegir el idioma de instalación, actualización y recuperación. El sistema operativo y las herramientas externas usan sus propias preferencias de idioma. Para ver la simulación en español, usa `RAVENEYE_LANG=es sh installer/install.sh --dry-run`.
 
 Usa rutas absolutas sin enlaces simbólicos, barras repetidas ni barra final. El instalador conserva los directorios de trabajo de Git y rechaza un archivo `raven.home` sin el comando correspondiente. Si falla la comprobación, revisa los destinos antes de volver a intentarlo.

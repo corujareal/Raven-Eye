@@ -21,6 +21,8 @@ The main menu and `doctor` show the effective user ID when the system provides i
 
 The installer preview reports when it will preserve an existing system command. Both preview and installation check the launcher marker and any existing `raven.home` file. They leave unrecognized commands, linked files and references to other installations in place. An installer running as an administrator and a version check cannot establish which account will run a later session.
 
+On Linux, when `sha256sum` is available, the preview recognizes an unmodified copy of the optional `raven-system` adapter from December 2026. This adapter runs the entire application as the original user, even under `sudo`. If the personal launcher is missing, startup stops before Python runs. The notice identifies the file at the global destination. It cannot establish which file the system selected in another session.
+
 The installer and launcher messages default to English. Set `RAVENEYE_LANG` to `en`, `pt`, `es` or `ru` to select a language for setup, updates and recovery. Messages from the operating system and external tools use their own language settings. Preview in English with `RAVENEYE_LANG=en sh installer/install.sh --dry-run`.
 
 Use absolute paths without symbolic links, repeated slashes or a trailing slash. The installer preserves Git checkouts and refuses a `raven.home` file without a matching command. If the check fails, review the destinations before retrying.

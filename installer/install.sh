@@ -462,12 +462,28 @@ launcher_is_raveneye() {
   single_regular_file "$1" && grep -Fx 'RAVENEYE_LAUNCHER=1' "$1" >/dev/null 2>&1
 }
 
+# The optional Linux adapter in 84bbecb predates this launcher. Recognizing
+# it only changes the notice. It must never authorize replacement or execution.
+legacy_system_adapter() {
+  [ ! -L "$1" ] && [ -f "$1" ] && command -v sha256sum >/dev/null 2>&1 || return 1
+  [ "$(find "$1" -prune -type f -links 1 -size 1221c -print 2>/dev/null)" = "$1" ] || return 1
+  adapter_sum=$(sha256sum 2>/dev/null < "$1") || return 1
+  [ "${adapter_sum%% *}" = cbe2af277316a14342a57d8a78e5908aa9ead1c3ae8fa7f55af92b6d3f13c41e ]
+}
+
 # Preview and installation must agree on which existing files to preserve.
 # Never run a foreign command to identify it.
 check_system_command() {
   if [ -L "$SYSTEM_BIN_DIR" ] || [ -L "$SYSTEM_BIN_DIR/raven" ] ||
      { [ -d "$SYSTEM_BIN_DIR" ] && [ ! -x "$SYSTEM_BIN_DIR" ]; } ||
      { [ -e "$SYSTEM_BIN_DIR/raven" ] && ! launcher_is_raveneye "$SYSTEM_BIN_DIR/raven"; }; then
+    if [ ! -L "$SYSTEM_BIN_DIR" ] && legacy_system_adapter "$SYSTEM_BIN_DIR/raven"; then
+      notice 'O comando global existente será preservado. O adaptador antigo raven-system executa toda a aplicação como o usuário de origem, mesmo com sudo. Ele depende do lançador pessoal.' \
+        'The existing system command will be kept. The old raven-system adapter runs the entire application as the original user, even with sudo. It requires the personal launcher.' \
+        'Se conservará el comando global existente. El adaptador antiguo raven-system ejecuta toda la aplicación con la cuenta de origen, incluso con sudo. Necesita el lanzador personal.' \
+        'Существующая системная команда будет сохранена. Старый адаптер raven-system запускает всё приложение от имени исходного пользователя даже при вызове через sudo. Ему нужен пользовательский файл запуска.'
+      return 1
+    fi
     notice 'O comando global existente será preservado. Não foi possível identificá-lo como lançador do RavenEye.' \
       'The existing system command will be kept. It could not be identified as a RavenEye launcher.' \
       'Se conservará el comando global existente. No se pudo identificar como lanzador de RavenEye.' \
