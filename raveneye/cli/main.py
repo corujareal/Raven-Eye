@@ -71,7 +71,7 @@ class _LocalHelp:
 
     @property
     def help(self):
-        return _t(self._help_key) if self._help_key else None
+        return _t(self._help_key).replace("{version}", TOOL_VERSION) if self._help_key else None
 
     @help.setter
     def help(self, value):
@@ -138,7 +138,7 @@ class _LogCommand(_LocalHelp, click.Command):
 
 @click.group(cls=_Group, context_settings={"help_option_names": ["-h", "--help"]})
 def main():
-    """RavenEye 6.6.6 — authorized assessments and local logs."""
+    """RavenEye {version} — authorized assessments and local logs."""
 
 
 @main.command()

@@ -242,13 +242,16 @@ def _check_local_database() -> None:
 def _show_doctor(as_json: bool) -> None:
     """Check persisted settings without initializing the interactive application."""
     import json
-    from raveneye_pkg.doctor import run_doctor, render_doctor
+    from raveneye_pkg.doctor import browser_diagnostic, run_doctor, render_doctor
 
     result = run_doctor()
+    language = current_language(fallback=_BOOTSTRAP_LANGUAGE)
     if as_json:
+        check = result["headless_rendering"]
+        check["diagnostic"] = browser_diagnostic(check["available"], check["diagnostic"], language)
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
-        print(render_doctor(result, current_language(fallback=_BOOTSTRAP_LANGUAGE)))
+        print(render_doctor(result, language))
     if not result.get("ok"):
         raise SystemExit(1)
 

@@ -58,6 +58,12 @@ def launch_chromium_sync(browser_type: Any, **options: Any) -> Any:
             ) from system_error
 
 
+DRIVER_UNAVAILABLE = "Could not load the Playwright driver."
+DRIVER_FAILED = "The Playwright driver failed to start."
+INVALID_BROWSER_PATH = "Cannot resolve the local Chromium path."
+PAGE_FAILED = "Chromium failed the local page test."
+
+
 def chromium_runtime_smoke(timeout_ms: int = 8_000) -> tuple[bool, str]:
     """Verify the Playwright driver and a browser with a local HTML fixture.
 
@@ -66,15 +72,18 @@ def chromium_runtime_smoke(timeout_ms: int = 8_000) -> tuple[bool, str]:
     """
     try:
         from playwright.sync_api import sync_playwright
-    except Exception as exc:
-        return False, f"Playwright driver indisponível: {type(exc).__name__}: {exc}"
+    except Exception:
+        # Driver exceptions can include paths, command lines and environment data.
+        return False, DRIVER_UNAVAILABLE
 
     candidates: list[tuple[str, str | None]] = [("Chromium Playwright", None)]
-    system_browser = system_chromium_executable()
+    try:
+        system_browser = system_chromium_executable()
+    except (OSError, RuntimeError, ValueError):
+        return False, INVALID_BROWSER_PATH
     if system_browser:
-        candidates.append((f"Chromium do sistema ({system_browser})", system_browser))
+        candidates.append(("Chromium do sistema", system_browser))
 
-    failures: list[str] = []
     try:
         with sync_playwright() as playwright:
             for label, executable in candidates:
@@ -93,19 +102,17 @@ def chromium_runtime_smoke(timeout_ms: int = 8_000) -> tuple[bool, str]:
                     if page.title() != "RavenEye local smoke" or page.locator("main").inner_text() != "ok":
                         raise RuntimeError("fixture HTML local não foi renderizado corretamente")
                     return True, f"{label}: fixture HTML local renderizado."
-                except Exception as exc:
-                    failures.append(f"{label}: {type(exc).__name__}: {exc}")
+                except Exception:
+                    continue
                 finally:
                     if browser is not None:
                         try:
                             browser.close()
                         except Exception:
                             pass
-    except Exception as exc:
-        failures.append(f"Playwright driver: {type(exc).__name__}: {exc}")
-
-    detail = "; ".join(failures) or "nenhum executável Chromium foi detectado"
-    return False, detail[:1600]
+    except Exception:
+        return False, DRIVER_FAILED
+    return False, PAGE_FAILED
 
 
 async def launch_chromium_async(browser_type: Any, **options: Any) -> Any:

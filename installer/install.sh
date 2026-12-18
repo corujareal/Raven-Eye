@@ -423,10 +423,12 @@ run_chromium_smoke_test() {
   smoke_browsers=$3
   PYTHONPATH="$smoke_source:$smoke_vendor${PYTHONPATH:+:$PYTHONPATH}" \
     PLAYWRIGHT_BROWSERS_PATH="$smoke_browsers" \
-    "$PYTHON" -c 'import sys
+    "$PYTHON" -c 'import os, sys
 from raveneye.core.browser import chromium_runtime_smoke
+from raveneye_pkg.doctor import browser_diagnostic
 ok, detail = chromium_runtime_smoke()
-print(detail, file=sys.stderr if not ok else sys.stdout)
+message = browser_diagnostic(ok, detail, os.environ.get("RAVENEYE_LANG") or "en")
+print(message, file=sys.stderr if not ok else sys.stdout)
 raise SystemExit(0 if ok else 1)'
 }
 

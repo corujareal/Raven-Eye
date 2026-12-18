@@ -10,11 +10,15 @@ from pathlib import Path
 from typing import Any
 
 from raveneye.core.private_files import check_destination
+from .constants import TOOL_VERSION
 from .local_settings import (
     SQLITE_SUFFIXES, InvalidHome, StorageConflict, check_storage_paths, diagnostic_database_path,
     effective_uid, expand_local_path, home_directory, installed, log_path, read_settings, report_directory,
 )
-from raveneye.core.browser import chromium_runtime_smoke, system_chromium_executable
+from raveneye.core.browser import (
+    DRIVER_FAILED, DRIVER_UNAVAILABLE, INVALID_BROWSER_PATH, PAGE_FAILED,
+    chromium_runtime_smoke, system_chromium_executable,
+)
 
 
 # Import names are mapped explicitly to distribution names because PyPI and
@@ -107,9 +111,7 @@ def _playwright_browser_executables() -> dict[str, Path]:
     """
     try:
         from playwright.sync_api import sync_playwright
-    except ImportError:
-        return {}
-    try:
+
         with sync_playwright() as playwright:
             return {
                 engine: Path(getattr(playwright, engine).executable_path)
@@ -132,13 +134,10 @@ def _is_browser_executable(path: Path | None) -> bool:
 
 def _browser_inventory() -> dict[str, bool]:
     executables = _playwright_browser_executables()
-    inventory = {
+    return {
         engine: _is_browser_executable(executables.get(engine))
         for engine in ("chromium", "firefox", "webkit")
     }
-    if not inventory["chromium"]:
-        inventory["chromium"] = system_chromium_executable() is not None
-    return inventory
 
 
 def _access(path: Path, mode: int) -> bool:
@@ -243,7 +242,15 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         os.environ.get("RAVENEYE_HEADLESS_RENDERING", "").strip().lower()
         in {"1", "true", "yes", "on"}
     )
-    headless_available, headless_diagnostic = chromium_runtime_smoke()
+    try:
+        system_chromium = system_chromium_executable()
+    except (OSError, RuntimeError, ValueError):
+        system_chromium = None
+        headless_available, headless_diagnostic = False, INVALID_BROWSER_PATH
+    else:
+        if system_chromium:
+            browsers["chromium"] = True
+        headless_available, headless_diagnostic = chromium_runtime_smoke()
     checks: dict[str, Any] = {
         "python": {
             "version": platform.python_version(),
@@ -265,7 +272,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
             "optional": True,
             "diagnostic": headless_diagnostic,
         },
-        "system_chromium": system_chromium_executable(),
+        "system_chromium": system_chromium,
         "filesystem": {
             "cwd_writable": _cwd_writable(),
             "settings_readable": settings_ok,
@@ -293,6 +300,19 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
     return checks
 
 
+def browser_diagnostic(available: bool, detail: str, language: str) -> str:
+    """Only display fixed messages, including for results from older drivers."""
+    from raveneye_pkg.i18n import translate
+
+    if available:
+        key = "Chromium rendered the local test page."
+    elif detail in (DRIVER_UNAVAILABLE, DRIVER_FAILED, INVALID_BROWSER_PATH):
+        key = detail
+    else:
+        key = PAGE_FAILED
+    return translate(language, key)
+
+
 def render_doctor(result: dict[str, Any], language: str | None = None) -> str:
     from raveneye_pkg.i18n import current_language, translate
 
@@ -305,7 +325,7 @@ def render_doctor(result: dict[str, Any], language: str | None = None) -> str:
     env = result["environment"]
     python = result["python"]
     lines = [
-        "RavenEye v6.6.6 — Doctor", "=" * 32,
+        f"RavenEye v{TOOL_VERSION} — Doctor", "=" * 32,
         t("Status: {status}", status="OK" if result["ok"] else t("INCOMPLETE")),
         f"Python: {python['version']} ({'OK' if python['supported'] else t('incompatible')})",
         t("Environment: {platform} | {mode}", platform="Termux" if env["termux"] else "Unix",
@@ -323,11 +343,12 @@ def render_doctor(result: dict[str, Any], language: str | None = None) -> str:
         lines.append(t("System Chromium: {path}", path=result["system_chromium"]))
     headless = result.get("headless_rendering", {})
     if headless.get("available"):
-        lines.append(t("Chromium headless: executable found"))
+        lines.append(browser_diagnostic(True, "", language))
     elif headless.get("configured"):
         lines.append(t("Chromium headless: NOT STARTED, but required by configuration"))
         if headless.get("diagnostic"):
-            lines.append(t("Headless diagnostic: {diagnostic}", diagnostic=headless["diagnostic"]))
+            detail = browser_diagnostic(False, headless["diagnostic"], language)
+            lines.append(t("Headless diagnostic: {diagnostic}", diagnostic=detail))
     else:
         lines.append(t("Chromium headless: optional and unavailable; static crawler remains available"))
     fs = result["filesystem"]
