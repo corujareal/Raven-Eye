@@ -687,6 +687,84 @@ def test_command_preservation_skips_unsafe_system_destinations(tmp_path, kind):
         assert not external.exists()
 
 
+def _adapter_fixture(tmp_path, env, *, checksum=True):
+    # Exercise the installer with inert bytes, without shipping a runnable
+    # historical launcher. The checksum tool accepts only these exact bytes.
+    cmd = Path(env["RAVENEYE_SYSTEM_BIN_DIR"]) / "raven"
+    cmd.parent.mkdir()
+    data = b'#!/bin/sh\n: > "$TMPDIR/invoked"\n# PRIVATE\n#'.ljust(1221, b'.')
+    cmd.write_bytes(data)
+    cmd.chmod(0o755)
+    if checksum:
+        (tmp_path / "fixture").write_bytes(data)
+        tool = tmp_path / "fake-bin" / "sha256sum"
+        tool.write_text(
+            '#!/bin/sh\n: > "$TMPDIR/checksum-used"\n'
+            'test "$#" = 0 || exit 1\n'
+            'if test "$(cat)" != "$(cat "$TMPDIR/fixture")"; then echo "unknown  -"; exit 0; fi\n'
+            'echo "cbe2af277316a14342a57d8a78e5908aa9ead1c3ae8fa7f55af92b6d3f13c41e  -"\n'
+            'exit "$CHECKSUM_STATUS"\n'
+        )
+        tool.chmod(0o755)
+        env["CHECKSUM_STATUS"] = "0"
+    return cmd
+
+
+@pytest.mark.parametrize("language,message", [
+    ("en", "runs the entire application as the original user"),
+    ("pt", "executa toda a aplicação como o usuário de origem"),
+    ("es", "ejecuta toda la aplicación con la cuenta de origen"),
+    ("ru", "запускает всё приложение от имени исходного пользователя"),
+])
+def test_legacy_adapter_notice_in_preview_and_install(tmp_path, language, message):
+    env = _env(tmp_path)
+    env.update(RAVENEYE_LANG=language, SUDO_USER="PRIVATE", SUDO_UID="0")
+    cmd = _adapter_fixture(tmp_path, env)
+    before = cmd.read_bytes(), cmd.stat().st_ctime_ns
+    preview = _run("install.sh", dict(env, PYTHON="absent"), "--dry-run")
+    assert preview.returncode == 0 and message in preview.stdout
+    assert not Path(env["HOME"]).exists()
+    installation = _run("install.sh", env)
+    assert installation.returncode == 0 and message in installation.stderr
+    for output in (preview.stdout, installation.stderr):
+        assert "raven-system" in output and "PRIVATE" not in output
+    assert (cmd.read_bytes(), cmd.stat().st_ctime_ns) == before
+    assert not (tmp_path / "invoked").exists()
+    assert not Path(env["SUDO_LOG"]).exists()
+
+
+@pytest.mark.parametrize("mode", [
+    "unknown", "modified", "missing-tool", "failed-tool", "hardlink", "symlink", "linked-directory",
+])
+def test_legacy_adapter_notice_requires_a_reliable_match(tmp_path, mode):
+    env = _env(tmp_path)
+    env["RAVENEYE_LANG"] = "en"
+    cmd = _adapter_fixture(tmp_path, env, checksum=mode != "missing-tool")
+    if mode == "unknown":
+        cmd.write_bytes(b"# PRIVATE")
+    elif mode == "modified":
+        cmd.write_bytes(cmd.read_bytes()[:-1] + b"!")
+    elif mode == "failed-tool":
+        env["CHECKSUM_STATUS"] = "1"
+    elif mode == "hardlink":
+        (tmp_path / "link").hardlink_to(cmd)
+    elif mode == "symlink":
+        cmd.symlink_to(cmd.rename(tmp_path / "external"))
+    elif mode == "linked-directory":
+        cmd.parent.symlink_to(cmd.parent.rename(tmp_path / "external"), target_is_directory=True)
+    original = cmd.read_bytes(), cmd.stat().st_ctime_ns
+    result = _run("install.sh", env, "--dry-run")
+    if mode == "linked-directory":
+        assert result.returncode == 1 and "symbolic link" in result.stderr
+    else:
+        assert result.returncode == 0 and "could not be identified" in result.stdout
+    assert "raven-system" not in result.stdout and "PRIVATE" not in result.stdout + result.stderr
+    assert (cmd.read_bytes(), cmd.stat().st_ctime_ns) == original
+    assert not (tmp_path / "invoked").exists() and not Path(env["SUDO_LOG"]).exists()
+    if mode in {"hardlink", "symlink", "linked-directory", "unknown"}:
+        assert not (tmp_path / "checksum-used").exists()
+
+
 def test_install_refuses_foreign_launcher_and_protected_library_path(tmp_path):
     env = _env(tmp_path)
     bin_dir = Path(env["RAVENEYE_BIN_DIR"])
