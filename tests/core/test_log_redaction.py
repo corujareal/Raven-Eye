@@ -86,3 +86,123 @@ def test_log_viewer_removes_terminal_control_codes():
     assert "\x1b" not in rendered
     assert "\x9b" not in rendered
     assert "clean" in rendered and "text" in rendered
+
+
+def _private_log_fixture(tmp_path, fmt):
+    from raveneye.core.logger import PrivateRotatingFileHandler
+
+    path = tmp_path / ("messages." + fmt)
+    if fmt == "jsonl":
+        return path, JsonlHandler(path)
+    handler = PrivateRotatingFileHandler(path, maxBytes=160, backupCount=3, encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(levelname)s %(message)s"))
+    handler.addFilter(RedactionFilter())
+    return path, handler
+
+
+def test_structured_messages_and_arguments_are_private_before_formatting(tmp_path):
+    data = {"api_key": "PRIVATE", "info": {"password": "PRIVATE", "label": "Добро"}}
+    original = json.dumps(data)
+    for fmt in ("log", "jsonl"):
+        path, handler = _private_log_fixture(tmp_path, fmt)
+        logger = logging.Logger("offline", level=logging.INFO)
+        logger.addHandler(handler)
+        try:
+            logger.info(data)
+            logger.info("payload=%s", data)
+            logger.info("entry %d %s", 7, [data])
+            logger.info("named %(label)s %(password)s", data["info"])
+        finally:
+            handler.close()
+        text = "".join(p.read_text(encoding="utf-8") for p in tmp_path.glob(path.name + "*"))
+        assert "PRIVATE" not in text
+        assert text.count("Добро") == 4 and "entry 7" in text and "payload=" in text
+        assert json.dumps(data) == original
+
+
+def test_json_in_formatted_log_records_is_private(tmp_path):
+    for fmt in ("log", "jsonl"):
+        path, handler = _private_log_fixture(tmp_path, fmt)
+        try:
+            msg = '[INFO] café {"token":"PRIVATE","count":3} and [{"cookie":"PRIVATE","ok":true}] done'
+            handler.handle(logging.makeLogRecord({"msg": msg}))
+            handler.handle(logging.makeLogRecord({"msg": 'incomplete {"password":"PRIVATE"'}))
+        finally:
+            handler.close()
+        text = "".join(p.read_text(encoding="utf-8") for p in tmp_path.glob(path.name + "*"))
+        assert "PRIVATE" not in text and "café" in text and "count" in text and "done" in text
+
+
+def test_formatted_exception_and_stack_cannot_bypass_filter(tmp_path):
+    path, handler = _private_log_fixture(tmp_path, "log")
+    logger = logging.Logger("offline", level=logging.INFO)
+    logger.addHandler(handler)
+    try:
+        try:
+            raise ValueError("PRIVATE original detail")
+        except ValueError:
+            logger.exception("local failure")
+        for field in ["stack_info", "exc_text"]:
+            handler.handle(logging.makeLogRecord({"msg": "cached detail", field: "PRIVATE cached trace"}))
+    finally:
+        handler.close()
+    text = "".join(p.read_text(encoding="utf-8") for p in tmp_path.glob(path.name + "*"))
+    assert "PRIVATE" not in text and "local failure" in text and "ValueError" in text
+    assert text.count("cached detail") == 2
+
+
+def test_recursive_or_malformed_messages_do_not_interrupt_subsequent_logging(tmp_path, capsys):
+    recursive = []
+    recursive.append(recursive)
+    for fmt in ("log", "jsonl"):
+        path, handler = _private_log_fixture(tmp_path, fmt)
+        try:
+            handler.handle(logging.makeLogRecord({"msg": {"token": "PRIVATE", "nested": recursive}}))
+            handler.handle(logging.makeLogRecord({"msg": "broken %d", "args": ("PRIVATE",)}))
+            handler.handle(logging.makeLogRecord({"msg": "ready %d", "args": (42,)}))
+        finally:
+            handler.close()
+        text = path.read_text(encoding="utf-8")
+        assert "ready 42" in text and "PRIVATE" not in text
+        assert not capsys.readouterr().err
+
+
+def test_bad_unicode_is_safe_to_persist_and_follow(tmp_path, capsys):
+    for fmt in ("log", "jsonl"):
+        path, handler = _private_log_fixture(tmp_path, fmt)
+        try:
+            handler.handle(logging.makeLogRecord({"msg": 'partial {"note":"\\ud800","password":"PRIVATE"}'}))
+            handler.handle(logging.makeLogRecord({"msg": 'later запись'}))
+        finally:
+            handler.close()
+        text = path.read_text(encoding="utf-8")
+        assert "PRIVATE" not in text and "later запись" in text
+        assert not capsys.readouterr().err
+
+
+def test_log_record_without_filter_has_the_same_structured_redaction(tmp_path):
+    path = tmp_path / "unfiltered.jsonl"
+    handler = JsonlHandler(path)
+    try:
+        handler.handle(logging.makeLogRecord({"msg": "result %s", "args": ({"secret": "PRIVATE"},)}))
+        handler.handle(logging.makeLogRecord({"msg": '{"api_key":"PRIVATE","label":"ok"}'}))
+    finally:
+        handler.close()
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    assert len(records) == 2 and "PRIVATE" not in str(records)
+    assert json.loads(records[1]["message"])["label"] == "ok"
+
+
+def test_preformatted_dictionary_and_partial_field_are_not_printed(tmp_path):
+    for fmt in ("log", "jsonl"):
+        path, handler = _private_log_fixture(tmp_path, fmt)
+        logger = logging.Logger("local", level=logging.INFO)
+        logger.addHandler(handler)
+        try:
+            logger.info("prefix " + str({"nested": {"session": "PRIVATE"}}))
+            logger.info('incomplete "password": "PRIVATE",')
+            logger.info("next record")
+        finally:
+            handler.close()
+        text = "".join(p.read_text(encoding="utf-8") for p in tmp_path.glob(path.name + "*"))
+        assert "PRIVATE" not in text and "next record" in text
