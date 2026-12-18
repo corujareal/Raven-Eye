@@ -20,7 +20,7 @@ from raveneye.core import json_safety
 from raveneye.core.private_files import check_destination, file_version, prepare_parent, private_open
 from raveneye_pkg.local_settings import expand_local_path, report_directory
 from raveneye.reports.local import (
-    finite_number as _finite_number, new_export, new_text_file, read_saved_report,
+    copy_pdf_input, finite_number as _finite_number, new_export, new_text_file, read_saved_report, report_input,
     report_time as _report_time, search_fields, write_text_file,
     field_text, status_labels, target_labels,
 )
@@ -955,12 +955,9 @@ def _publish_pdf_for_easy_access(filename: str, target_dir: str | None = None) -
     Mantém o PDF original junto ao scan e cria uma cópia estável em
     ``reports/PDF``. Também atualiza ``LATEST.pdf`` e um índice textual.
     """
-    src = Path(filename).expanduser().resolve()
-    if not src.is_file():
+    src = Path(filename).expanduser().absolute()
+    if check_destination(src, writing=False) is None:
         raise FileNotFoundError(src)
-    with src.open("rb") as stream:
-        if stream.read(4) != b"%PDF":
-            raise IOError(f"PDF inválido ou vazio: {src}")
     directory = Path(target_dir) if target_dir is not None else report_directory() / "PDF"
     dest_dir = directory.expanduser().absolute()
     prepare_parent(dest_dir / "LATEST.pdf")
@@ -975,24 +972,27 @@ def _publish_pdf_for_easy_access(filename: str, target_dir: str | None = None) -
     # publishing either copy, even when the linked file is owned by this user.
     previous_index = check_destination(index)
 
-    # Keep named copies immutable. Only the two managed pointers are refreshed.
-    if src != dest:
-        for number in range(1000):
-            name = src.name if not number else f"{src.stem}-{number}{src.suffix}"
-            dest = dest_dir / name
-            if dest == latest:
-                continue
-            try:
-                with new_export(dest) as staged:
-                    shutil.copyfile(src, staged)
-            except FileExistsError:
-                continue
-            break
-        else:
-            raise FileExistsError(dest)
-
     with tempfile.TemporaryDirectory(dir=dest_dir) as folder:
         staging = Path(folder)
+        temporary = staging / "copy.pdf"
+        if not copy_pdf_input(src, temporary):
+            raise IOError(translate(current_language(), "The PDF signature is missing."))
+        # Use the same verified bytes for the named copy and LATEST.
+        if src != dest:
+            for number in range(1000):
+                name = src.name if not number else f"{src.stem}-{number}{src.suffix}"
+                dest = dest_dir / name
+                if dest == latest:
+                    continue
+                try:
+                    with new_export(dest) as staged:
+                        shutil.copyfile(temporary, staged)
+                except FileExistsError:
+                    continue
+                break
+            else:
+                raise FileExistsError(dest)
+
         entry = f"{datetime.datetime.now().astimezone().isoformat(timespec='seconds')} | {dest.name}"
         lines = [entry]
         if previous_index is not None:
@@ -1009,9 +1009,6 @@ def _publish_pdf_for_easy_access(filename: str, target_dir: str | None = None) -
         if file_version(check_destination(index)) != file_version(previous_index):
             raise PermissionError("PDF index changed during publication")
         if src != latest:
-            temporary = staging / "copy.pdf"
-            shutil.copyfile(dest, temporary)
-            temporary.chmod(0o600)
             os.replace(temporary, latest)
 
         os.replace(staged_index, index)
@@ -1040,7 +1037,8 @@ def convert_report(source: str, destination: str, fmt: str) -> Path:
         output = output.with_suffix(suffix)
     if output.exists() or output.is_symlink():
         raise FileExistsError(output)
-    data = read_saved_report(json_safety.loads(source_path.read_text(encoding="utf-8-sig")))
+    with report_input(source_path) as stream:
+        data = read_saved_report(json_safety.loads(stream.read()))
     if data is None or not isinstance(data.get("target"), dict):
         raise ValueError("Expected a RavenEye report")
     with new_export(output) as staged:
@@ -1140,7 +1138,7 @@ def _offer_open_report(txt_path: str) -> None:
         choice = input("\n" + tr("Open the report now? [y/N] ")).strip().casefold()
         if choice != yes[language]:
             return
-        with Path(txt_path).open(encoding="utf-8", errors="replace") as stream:
+        with report_input(Path(txt_path), language=language, errors="surrogateescape") as stream:
             content = "".join(_safe_log_line(line, language=language) for line in stream)
         if shutil.which("less"):
             subprocess.run(["less"], input=content, text=True, check=True,
@@ -1149,5 +1147,7 @@ def _offer_open_report(txt_path: str) -> None:
             print(content, end="")
     except EOFError:
         return
+    except LocalDisplayError as exc:
+        print(str(exc), file=sys.stderr)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         print(tr("Could not display the report ({error}).").format(error=type(exc).__name__), file=sys.stderr)

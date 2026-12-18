@@ -3,12 +3,58 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 import datetime
+import io
 import os
 from pathlib import Path
+import shutil
 import tempfile
 
 from raveneye.core.logger import redact_data
-from raveneye.core.private_files import check_parent, prepare_parent, private_open
+from raveneye.core.private_files import check_destination, check_parent, file_version, prepare_parent, private_open
+from raveneye_pkg.i18n import LocalDisplayError, current_language, translate
+
+
+class _InputAccessError(LocalDisplayError, PermissionError):
+    """Keep file access errors catchable without displaying a private path."""
+
+
+@contextmanager
+def report_input(path: Path, *, language=None, binary=False, errors="strict"):
+    """Read one verified file. Finish this check before publishing the output."""
+    try:
+        raw = private_open(path, "rb")
+    except PermissionError:
+        raise _InputAccessError(translate(
+            current_language(language),
+            "Choose a readable file owned by your account without symbolic or extra hard links.",
+        )) from None
+    with raw:
+        before = file_version(os.fstat(raw.fileno()))
+        if binary:
+            yield raw
+        else:
+            with io.TextIOWrapper(raw, encoding="utf-8-sig", errors=errors) as text:
+                yield text
+        try:
+            after = file_version(check_destination(path, writing=False))
+        except OSError:
+            after = None
+        if before != after:
+            raise _InputAccessError(translate(
+                current_language(language), "The source file changed while reading. Try again.",
+            ))
+
+
+def copy_pdf_input(source: Path, staged: Path, *, language=None) -> bool:
+    """Check the signature and copy bytes from the same open descriptor."""
+    with report_input(source, language=language, binary=True) as reader:
+        header = reader.read(4)
+        if header != b"%PDF":
+            return False
+        with private_open(staged, "xb") as writer:
+            writer.write(header)
+            shutil.copyfileobj(reader, writer)
+    return True
 
 
 @contextmanager

@@ -39,7 +39,9 @@ Em **2 → 31**, o terminal oculta as chaves de API durante a digitação. Se a 
 
 Em **1 → 6**, use `export` para escolher um arquivo, o formato e o destino. Para converter um JSON do Raven Eye em HTML, use `raven report resultado.json -f html -o resumo.html`. Escolha um arquivo de saída novo. A conversão não faz requisições de rede. O leitor reconhece `grep`, `head`, `tail`, `watch` e `delete`. A confirmação literal `SIM` move o arquivo para `.raveneye_trash/`.
 
-Para usar `watch`, escolha um arquivo regular da sua conta, sem links simbólicos ou links físicos adicionais. Se o arquivo não existir ao iniciar, o leitor avisa e encerra. Durante a rotação, ele aguarda o novo arquivo. Em logs de texto, o leitor oculta linhas com UTF-8 inválido. A exportação informa a primeira linha afetada e cancela a gravação.
+Para visualizar, converter ou exportar um relatório ou log, escolha um arquivo regular da sua conta, sem links simbólicos ou links físicos adicionais. Se a origem mudar durante a leitura, a operação será cancelada. Tente novamente com uma cópia estável. Logs de texto podem conter registros JSON. O leitor oculta campos JSON incompletos e mascara valores sensíveis nos registros reconhecidos.
+
+Use `watch` para acompanhar um log em uso. Se o arquivo não existir ao iniciar, o leitor avisa e encerra. Durante a rotação, ele aguarda o novo arquivo. Em logs de texto, o leitor oculta linhas com UTF-8 inválido. A exportação informa a primeira linha afetada e cancela a gravação.
 
 A lixeira deve pertencer à sua conta e ser acessível apenas por você. O programa recusa arquivos com vários links físicos e caminhos com links simbólicos. Ao mover um arquivo entre sistemas de arquivos, ele primeiro verifica se a cópia terminou e se o original permaneceu inalterado.
 
