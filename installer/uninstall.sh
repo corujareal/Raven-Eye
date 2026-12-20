@@ -61,7 +61,7 @@ msg() {
     link) choose 'Link simbólico encontrado. Remoção cancelada.' 'Symbolic link found. Removal cancelled.' 'Se encontró un enlace simbólico. Eliminación cancelada.' 'Обнаружена символическая ссылка. Удаление отменено.' ;;
     foreign) choose 'O comando existente não foi identificado como RavenEye e será preservado.' 'The existing command could not be identified as RavenEye and will be kept.' 'El comando existente no se identificó como RavenEye y se conservará.' 'Не удалось подтвердить принадлежность команды RavenEye. Файл сохранён.' ;;
     unknown) choose 'Instalação não confirmada. A pasta será preservada.' 'Installation not verified. The directory will be kept.' 'No se verificó la instalación. Se conservará el directorio.' 'Установка не подтверждена. Каталог сохранён.' ;;
-    mismatch) choose 'O comando aponta para outra instalação. Remoção cancelada.' 'The command refers to another installation. Removal cancelled.' 'El comando apunta a otra instalación. Eliminación cancelada.' 'Команда указывает на другую установку. Удаление отменено.' ;;
+    mismatch) choose 'Não foi possível confirmar o arquivo raven.home desta instalação. Remoção cancelada.' 'Could not verify raven.home for this installation. Removal cancelled.' 'No se pudo verificar raven.home para esta instalación. Eliminación cancelada.' 'Не удалось проверить файл raven.home для этой установки. Удаление отменено.' ;;
     absent) choose 'Nenhuma instalação do RavenEye encontrada.' 'No RavenEye installation found.' 'No se encontró ninguna instalación de RavenEye.' 'Установка RavenEye не найдена.' ;;
     plan) choose 'Arquivos que serão removidos' 'Files to remove' 'Archivos que se eliminarán' 'Файлы для удаления' ;;
     launcher) choose 'Comando e arquivo de localização associado' 'Command and its location file' 'Comando y archivo de ubicación asociado' 'Команда и файл пути' ;;
@@ -186,10 +186,23 @@ resolve_target_home() {
   fi
 }
 
-launcher_is_raveneye() {
-  candidate=$1
-  [ -f "$candidate" ] && [ ! -L "$candidate" ] || return 1
-  grep -Fx 'RAVENEYE_LAUNCHER=1' "$candidate" >/dev/null 2>&1
+single_regular_file() {
+  [ ! -L "$1" ] && [ -f "$1" ] &&
+    [ "$(find "$1" -prune -links 1 -print 2>/dev/null)" = "$1" ]
+}
+
+check_command_files() {
+  single_regular_file "$1" && grep -Fx 'RAVENEYE_LAUNCHER=1' "$1" >/dev/null 2>&1 || {
+    notice foreign "$1" >&2
+    return 1
+  }
+  if [ -e "$1.home" ] || [ -L "$1.home" ]; then
+    if ! single_regular_file "$1.home" || [ "$(sed -n '$=' "$1.home" 2>/dev/null)" != 1 ] ||
+       [ "$(sed -n '1p' "$1.home" 2>/dev/null)" != "$2" ]; then
+      notice mismatch "$1.home" >&2
+      return 1
+    fi
+  fi
 }
 
 install_is_raveneye() {
@@ -198,8 +211,8 @@ install_is_raveneye() {
   # A source checkout also has RavenEye.py. Only the installer writes this marker.
   marker="$directory/.raveneye-install"
   [ ! -e "$directory/.git" ] && [ ! -L "$directory/.git" ] || return 1
-  [ ! -e "$directory/.raveneye-install.lock" ] || return 1
-  [ -f "$marker" ] && [ ! -L "$marker" ] || return 1
+  [ ! -e "$directory/.raveneye-install.lock" ] && [ ! -L "$directory/.raveneye-install.lock" ] || return 1
+  single_regular_file "$marker" || return 1
   # A marker is a single version line, not an arbitrary document mentioning RavenEye.
   [ "$(sed -n '$=' "$marker")" = 1 ] &&
     grep -Eq '^RavenEye [0-9]+[.][0-9]+[.][0-9]+$' "$marker"
@@ -214,15 +227,15 @@ confirm() {
 }
 
 # Use only the standard library. Never import code from the target directory.
-remove_tracked_files() {
+process_inventory() {
   manifest="$LIB_DIR/.raveneye-files.json"
   [ ! -L "$manifest" ] || return 1
   if [ ! -e "$manifest" ]; then
-    notice retained "$LIB_DIR"
+    if [ "$1" = remove ]; then notice retained "$LIB_DIR"; fi
     return 0
   fi
-  [ -f "$manifest" ] || return 1
-  "${PYTHON:-python3}" -IS - "$LIB_DIR" <<'PYTHON' || return 1
+  single_regular_file "$manifest" || return 1
+  "${PYTHON:-python3}" -IS - "$LIB_DIR" "$1" <<'PYTHON' || return 1
 import hashlib
 import json
 from pathlib import Path
@@ -232,8 +245,18 @@ import sys
 root = Path(sys.argv[1])
 inventory = root / ".raveneye-files.json"
 marker = root / ".raveneye-install"
-entries = json.loads(inventory.read_text(encoding="utf-8"))
-if not isinstance(entries, dict) or "RavenEye.py" not in entries:
+
+def unique_entries(pairs):
+    items = dict(pairs)
+    if len(items) != len(pairs):
+        raise ValueError
+    return items
+
+try:
+    entries = json.loads(inventory.read_text(encoding="utf-8"), object_pairs_hook=unique_entries)
+except (OSError, ValueError, RecursionError):
+    raise SystemExit(1) from None
+if not isinstance(entries, dict) or not isinstance(entries.get("RavenEye.py"), str):
     raise SystemExit(1)
 files, directories = [], []
 
@@ -255,11 +278,15 @@ for name, digest in entries.items():
             or relative.as_posix() != name or name.startswith(".raveneye-")):
         raise SystemExit(1)
     path = root / relative
-    if path.resolve() != path or path.is_symlink():
+    try:
+        name.encode("utf-8")
+        if path.resolve() != path or path.is_symlink():
+            raise SystemExit(1)
+    except (OSError, RuntimeError, ValueError):
         raise SystemExit(1)
     if digest is not None and (not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest)):
         raise SystemExit(1)
-    if private_data(relative):
+    if sys.argv[2] != "remove" or private_data(relative):
         continue
     if digest is None:
         directories.append(path)
@@ -268,6 +295,8 @@ for name, digest in entries.items():
             if hashlib.file_digest(f, "sha256").hexdigest() == digest:
                 files.append(path)
 # Complete validation before removing any file.
+if sys.argv[2] != "remove":
+    raise SystemExit(0)
 for path in files:
     path.unlink()
 for directory in sorted(directories, key=lambda p: len(p.parts), reverse=True):
@@ -308,15 +337,11 @@ remove_user_install() {
   remove_launcher=0
   remove_library=0
   if [ -e "$launcher" ] || [ -L "$launcher" ]; then
-    if launcher_is_raveneye "$launcher"; then
-      remove_launcher=1
-    else
-      notice foreign "$launcher" >&2
-      return 1
-    fi
+    check_command_files "$launcher" "$LIB_DIR" || return 1
+    remove_launcher=1
   fi
   if [ -d "$LIB_DIR" ]; then
-    install_is_raveneye "$LIB_DIR" || {
+    install_is_raveneye "$LIB_DIR" && process_inventory check || {
       notice unknown "$LIB_DIR" >&2
       return 1
     }
@@ -328,13 +353,6 @@ remove_user_install() {
   if [ -L "$sidecar" ]; then
     notice link "$sidecar" >&2
     return 1
-  fi
-  if [ -f "$sidecar" ] && [ "$remove_launcher" = 1 ]; then
-    sidecar_home=$(sed -n '1p' "$sidecar")
-    [ "$sidecar_home" = "$LIB_DIR" ] || {
-      notice mismatch "$sidecar" >&2
-      return 1
-    }
   fi
   if [ "$remove_launcher" = 0 ] && [ "$remove_library" = 0 ]; then
     notice absent "$BIN_DIR" "$LIB_DIR"
@@ -348,8 +366,15 @@ remove_user_install() {
     notice cancel >&2
     return 1
   fi
+  # The operator may have left the prompt open during another update.
+  validate_absolute_path 'RAVENEYE_BIN_DIR' "$BIN_DIR" || return 1
+  validate_absolute_path 'RAVENEYE_LIB_DIR' "$LIB_DIR" || return 1
+  if [ "$remove_launcher" = 1 ]; then check_command_files "$launcher" "$LIB_DIR" || return 1; fi
   if [ "$remove_library" = 1 ]; then
-    remove_tracked_files || { notice unknown "$LIB_DIR" >&2; return 1; }
+    install_is_raveneye "$LIB_DIR" && process_inventory remove || {
+      notice unknown "$LIB_DIR" >&2
+      return 1
+    }
   fi
   if [ "$remove_launcher" = 1 ]; then
     rm -f "$launcher"
@@ -373,11 +398,8 @@ remove_system_wrapper() {
     notice absent_system "$SYSTEM_BIN_DIR"
     return 0
   fi
-  launcher_is_raveneye "$wrapper" || {
-    notice foreign "$wrapper" >&2
-    return 1
-  }
-  [ ! -L "$sidecar" ] || { notice link "$sidecar" >&2; return 1; }
+  expected_library=${RAVENEYE_LIB_DIR:-$(resolve_target_home)/.local/share/raveneye}
+  check_command_files "$wrapper" "$expected_library" || return 1
   notice plan
   notice launcher "$wrapper"
   if [ "$DRY_RUN" = 1 ]; then notice dry; return 0; fi
@@ -386,6 +408,8 @@ remove_system_wrapper() {
     notice cancel >&2
     return 1
   fi
+  validate_absolute_path 'RAVENEYE_SYSTEM_BIN_DIR' "$SYSTEM_BIN_DIR" || return 1
+  check_command_files "$wrapper" "$expected_library" || return 1
   rm -f "$wrapper"
   [ ! -f "$sidecar" ] || rm -f "$sidecar"
   notice removed_system

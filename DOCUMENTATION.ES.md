@@ -59,6 +59,8 @@ La comprobación de SQLite usa una copia temporal privada de la base y del WAL. 
 
 Consulta los cambios con `sh installer/uninstall.sh --dry-run`. Para desinstalar el programa de tu cuenta, usa `sh installer/uninstall.sh`.
 
+La vista previa comprueba el inventario si existe. La desinstalación se cancela si el inventario no es válido, un archivo de control tiene enlaces adicionales o el archivo `raven.home` existente no contiene una única línea con la ruta de instalación. Revisa las rutas y haz una copia de seguridad de los datos antes de volver a intentarlo.
+
 El desinstalador lee el idioma guardado si Python 3 está disponible. Para elegir otro idioma, usa `RAVENEYE_LANG=es sh installer/uninstall.sh --dry-run`. Se conservan las copias de Git y los directorios sin una marca de instalación válida.
 
 [Eventos JSONL](docs/scan-event-log-v1.md#español) · [Notas de actualización](MIGRATION.md#español)

@@ -59,6 +59,8 @@ The SQLite check uses a private temporary copy of the database and WAL. Allow sp
 
 Preview removal with `sh installer/uninstall.sh --dry-run`. Remove the user installation with `sh installer/uninstall.sh`.
 
+The preview checks the inventory when present. Removal stops if the inventory is invalid, a control file has extra links, or an existing `raven.home` does not contain exactly one line matching the installation directory. Check the paths and back up your data before trying again.
+
 The uninstaller reads the saved language when Python 3 is available. To override it, use `RAVENEYE_LANG=en sh installer/uninstall.sh --dry-run`. It preserves Git checkouts and directories without a valid installation marker.
 
 [JSONL events](docs/scan-event-log-v1.md#english) · [Upgrade notes](MIGRATION.md#english)
