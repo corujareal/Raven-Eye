@@ -457,3 +457,122 @@ def test_diagnostic_invalid_chromium_home(tmp_path, lang, message):
     assert not data["ok"] and data["system_chromium"] is None
     assert data["headless_rendering"]["diagnostic"] == message
     assert "PRIVATE" not in run.stdout
+
+
+@pytest.mark.parametrize("mode", [0o400, 0o440, 0o444])
+@pytest.mark.parametrize("language,warning", [
+    ("en", "Permission denied when saving settings."),
+    ("pt", "Permissão negada ao salvar as configurações."),
+    ("es", "Permiso denegado al guardar la configuración."),
+    ("ru", "Доступ запрещён при сохранении настроек."),
+])
+def test_settings_read_only_never_replaced(local_only, capsys, mode, language, warning):
+    from raveneye_pkg import config_io
+
+    path = local_only / CONFIG_FILE
+    path.write_text('{"language":"pt","note":"PRIVATE"}')
+    path.chmod(mode)
+    before = path.stat()
+    cfg = config_io.load_config()
+    cfg["language"] = language
+    cfg["note"] = "changed"
+    assert not config_io.save_config(cfg)
+    assert capsys.readouterr().err.strip() == warning
+    assert path.read_text() == '{"language":"pt","note":"PRIVATE"}'
+    assert before.st_ino == path.stat().st_ino and before.st_ctime_ns == path.stat().st_ctime_ns
+    assert path.stat().st_mode & 0o777 == mode
+    assert list(local_only.iterdir()) == [path]
+
+
+@pytest.mark.parametrize("language,warning", [
+    ("en", "Cannot save settings at this location."),
+    ("pt", "Não é possível salvar as configurações neste local."),
+    ("es", "No se puede guardar la configuración en esta ubicación."),
+    ("ru", "Не удаётся сохранить настройки в этом каталоге."),
+])
+def test_settings_diagnostic_distinguishes_reading_from_saving(local_only, language, warning):
+    path = local_only / CONFIG_FILE
+    path.write_text('{"language":"es","note":"PRIVATE"}')
+    path.chmod(0o400)
+    before = path.stat()
+    result = doctor.run_doctor()
+    assert result["filesystem"]["settings_readable"]
+    assert result["filesystem"]["settings_path_ready"] is False
+    assert not result["ok"]
+    text = doctor.render_doctor(result, language)
+    assert warning in text and "PRIVATE" not in text + json.dumps(result)
+    assert path.stat().st_ctime_ns == before.st_ctime_ns
+    assert list(local_only.iterdir()) == [path]
+
+
+def test_settings_diagnostic_checks_config_parent_without_creating_it(local_only, monkeypatch):
+    from raveneye_pkg import local_settings
+
+    monkeypatch.setattr(local_settings, "installed", lambda: True)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(local_only / "local" / "empty"))
+    for kind in ("STATE", "DATA"):
+        monkeypatch.setenv("XDG_" + kind + "_HOME", str(local_only))
+    assert doctor.run_doctor()["filesystem"]["settings_path_ready"] is True
+    assert not list(local_only.iterdir())
+    parent = local_only / "local"
+    parent.mkdir()
+    access = doctor._access
+    monkeypatch.setattr(doctor, "_access", lambda p, mode: p != parent and access(p, mode))
+    result = doctor.run_doctor()
+    assert result["filesystem"]["settings_readable"] and not result["ok"]
+    assert result["filesystem"]["settings_path_ready"] is False
+    assert not list(parent.iterdir())
+
+
+@pytest.mark.parametrize("mask", [0o277, 0o477, 0o677])
+def test_settings_unusable_staged_file_preserves_previous_config(local_only, mask, capsys):
+    from raveneye_pkg import config_io
+
+    path = local_only / CONFIG_FILE
+    path.write_text('{"language":"en"}')
+    path.chmod(0o600)
+    before = path.stat()
+    previous = os.umask(mask)
+    try:
+        saved = config_io.save_config({"language": "en", "note": "PRIVATE"})
+    finally:
+        os.umask(previous)
+    assert not saved and capsys.readouterr().err.strip() == "Permission denied when saving settings."
+    assert path.read_text() == '{"language":"en"}'
+    assert path.stat().st_ino == before.st_ino and list(local_only.iterdir()) == [path]
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_settings_not_packaged_during_save(local_only, existing, monkeypatch):
+    import shutil
+    import zipfile
+    from raveneye_pkg import config_io
+
+    source = local_only / "source"
+    source.mkdir()
+    (source / "RavenEye.py").write_text("# public entry point")
+    builder = source / "scripts" / "build_release.py"
+    builder.parent.mkdir()
+    shutil.copyfile(ROOT / "scripts" / builder.name, builder)
+    monkeypatch.chdir(source)
+    path = source / CONFIG_FILE
+    if existing:
+        path.write_text('{"language":"pt"}')
+        path.chmod(0o600)
+    publish = config_io._publish_settings
+    archive = local_only / "snapshot.zip"
+
+    def snapshot(stage, destination, expected):
+        assert stage.stat().st_mode & 0o777 == 0o600
+        assert "PRIVATE" in stage.read_text()
+        subprocess.run([sys.executable, "-IS", str(builder), "-o", str(archive)],
+                       check=True, capture_output=True, timeout=15)
+        with zipfile.ZipFile(archive) as z:
+            assert set(z.namelist()) == {"RavenEye.py", "scripts/build_release.py"}
+        publish(stage, destination, expected)
+
+    monkeypatch.setattr(config_io, "_publish_settings", snapshot)
+    assert config_io.save_config({"note": "PRIVATE", "language": "es"})
+    assert archive.exists() and json.loads(path.read_text())["language"] == "es"
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert {p.name for p in source.iterdir()} == {CONFIG_FILE, "RavenEye.py", "scripts"}

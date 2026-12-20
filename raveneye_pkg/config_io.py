@@ -16,7 +16,8 @@ from raveneye_pkg import state
 from raveneye_pkg.i18n import normalize_language, translate
 from raveneye.core.private_files import check_destination, file_version, prepare_parent, private_open
 from raveneye_pkg.local_settings import (
-    InvalidHome, StorageConflict, check_storage_paths, installed, read_settings, settings_path,
+    InvalidHome, StorageConflict, check_storage_paths, installed, read_settings, settings_allow_update,
+    settings_path,
 )
 from raveneye_pkg.constants import CONFIG_FILE, DEFAULT_CONFIG
 
@@ -227,12 +228,15 @@ def save_config(cfg: dict) -> bool:
     temporary = None
     try:
         destination = settings_path(CONFIG_FILE)
-        before = file_version(check_destination(destination))
+        existing = check_destination(destination)
+        before = file_version(existing)
         if ("_settings_snapshot" in cfg
                 and cfg["_settings_snapshot"] != (str(destination), before)):
             warning = translate(cfg.get("language"), "Settings changed outside this session. Restart RavenEye to reload them.")
             print(warning, file=sys.stderr)
             return False
+        if not settings_allow_update(existing):
+            raise PermissionError
         check_storage_paths(cfg)
         out = {k: v for k, v in cfg.items() if not k.startswith("_")}
         for field, decoded_field, _ in _API_KEY_SPECS.values():
@@ -241,10 +245,13 @@ def save_config(cfg: dict) -> bool:
                 out[field] = base64.b64encode(value.encode()).decode() if value else ""
         out["verbose"] = state.VERBOSE_LEVEL
         prepare_parent(destination)
+        # The source archive and ZIP filters exclude the settings basename and its suffixes.
         with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", dir=destination.parent, delete=False
+            mode="w", encoding="utf-8", dir=destination.parent, prefix=destination.name + ".", delete=False
         ) as stream:
             temporary = Path(stream.name)
+            if os.fstat(stream.fileno()).st_mode & 0o777 != 0o600:
+                raise PermissionError
             json.dump(out, stream, indent=2, ensure_ascii=False, allow_nan=False)
             stream.flush()
             os.fsync(stream.fileno())

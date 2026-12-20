@@ -79,6 +79,11 @@ def settings_path(filename: str = CONFIG_FILE) -> Path:
     return (_base("CONFIG") if installed() else Path.cwd()) / filename
 
 
+def settings_allow_update(info: os.stat_result | None) -> bool:
+    """Replacing by name only needs directory access. Respect the owner's file mode too."""
+    return info is None or (info.st_mode & 0o600) == 0o600
+
+
 def read_settings(path: Path | None = None) -> dict:
     """Only a missing settings file selects the defaults automatically."""
     try:

@@ -35,6 +35,8 @@ Open **2 → 33**. Choose **1** for English, **2** for Portuguese, **3** for Spa
 
 If another session changes or deletes the settings file, Raven Eye cancels the save. Unsaved changes last only until you exit. Restart the program to load the current settings, then reapply any changes you still want. If another session is saving, wait for it to finish before trying again.
 
+Raven Eye preserves a read-only settings file. The `filesystem.settings_path_ready` field in `raven doctor --json` estimates whether the file and its directory allow saving. The check leaves both untouched. If the new private file would lack owner read or write permission, the save fails and the previous settings stay in place. The source ZIP and installer exclude temporary settings files.
+
 In **2 → 31**, the terminal hides API keys as you type. If hidden input is unavailable, the current key remains unchanged. Pressing Enter in an empty field clears the preference. Use **9** to save. Environment variables still take priority.
 
 ## Reports and logs

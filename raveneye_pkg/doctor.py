@@ -14,6 +14,7 @@ from .constants import TOOL_VERSION
 from .local_settings import (
     SQLITE_SUFFIXES, InvalidHome, StorageConflict, check_storage_paths, diagnostic_database_path,
     effective_uid, expand_local_path, home_directory, installed, log_path, read_settings, report_directory,
+    settings_allow_update, settings_path,
 )
 from raveneye.core.browser import (
     DRIVER_FAILED, DRIVER_UNAVAILABLE, INVALID_BROWSER_PATH, PAGE_FAILED,
@@ -147,6 +148,27 @@ def _access(path: Path, mode: int) -> bool:
     return os.access(path, mode)
 
 
+def _settings_ready() -> bool:
+    """Estimate whether the personal settings can be saved without creating any files."""
+    try:
+        path = settings_path()
+        info = check_destination(path)
+        if info is not None and (
+            not settings_allow_update(info) or not _access(path, os.R_OK | os.W_OK)
+        ):
+            return False
+        parent = path.parent
+        while parent != parent.parent:
+            try:
+                parent.stat()
+                break
+            except FileNotFoundError:
+                parent = parent.parent
+        return parent.is_dir() and _access(parent, os.W_OK | os.X_OK)
+    except (OSError, ValueError, RuntimeError):
+        return False
+
+
 def _cwd_writable() -> bool:
     # On macOS even getcwd() can fail without search permission.
     try:
@@ -276,6 +298,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         "filesystem": {
             "cwd_writable": _cwd_writable(),
             "settings_readable": settings_ok,
+            "settings_path_ready": settings_ok and _settings_ready(),
             "invalid_home": invalid_home,
             "storage_paths_conflict": conflict,
             "log_path_ready": log_ready,
@@ -291,7 +314,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         and all(browsers.get(engine, False) for engine in REQUIRED_PLAYWRIGHT_BROWSERS)
         and (headless_available or not headless_configured)
         and checks["filesystem"]["cwd_writable"]
-        and settings_ok
+        and checks["filesystem"]["settings_path_ready"]
         and not invalid_home
         and conflict is False
         and log_ready is not False
@@ -358,6 +381,8 @@ def render_doctor(result: dict[str, Any], language: str | None = None) -> str:
     if fs.get("settings_readable") is False:
         lines.append(t("Cannot read settings. File paths could not be verified."))
     else:
+        if fs.get("settings_path_ready") is False:
+            lines.append(t("Cannot save settings at this location."))
         if fs.get("storage_paths_conflict"):
             lines.append(t(StorageConflict.message))
         if "log_path_ready" in fs:
