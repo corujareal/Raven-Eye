@@ -35,6 +35,8 @@ Abre **2 → 33**. Elige **1** para inglés, **2** para portugués, **3** para e
 
 Si otra sesión modifica o elimina el archivo de configuración, Raven Eye cancela el guardado. Los cambios pendientes solo se mantienen hasta que salgas. Reinicia el programa para cargar la configuración actual y vuelve a aplicar los cambios que quieras mantener. Si otra sesión está guardando, espera a que termine antes de volver a intentarlo.
 
+Raven Eye conserva el archivo de configuración de solo lectura. El campo `filesystem.settings_path_ready` de `raven doctor --json` indica si los permisos del archivo y del directorio parecen permitir el guardado. La comprobación deja ambos intactos. Si el propietario no puede leer o escribir el nuevo archivo privado, se cancela el guardado y se conserva la configuración anterior. El ZIP del código fuente y el instalador excluyen los archivos temporales de configuración.
+
 En **2 → 31**, el terminal oculta las claves de API mientras escribes. Si la entrada oculta no está disponible, se conserva la clave actual. Pulsar Enter con el campo vacío borra la preferencia. Usa **9** para guardar. Las variables de entorno siguen teniendo prioridad.
 
 ## Informes y registros

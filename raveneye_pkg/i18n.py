@@ -42,6 +42,11 @@ CATALOG = {
         "Настройки изменились во время сохранения. Более новая версия файла сохранена.",
     ),
     "Permission denied when saving settings.": ("Permissão negada ao salvar as configurações.", "Permiso denegado al guardar la configuración.", "Доступ запрещён при сохранении настроек."),
+    "Cannot save settings at this location.": (
+        "Não é possível salvar as configurações neste local.",
+        "No se puede guardar la configuración en esta ubicación.",
+        "Не удаётся сохранить настройки в этом каталоге.",
+    ),
     "Using an alternate report folder: {folder}": ("Usando outra pasta para os relatórios: {folder}", "Se usará otra carpeta para los informes: {folder}", "Для отчётов используется другая папка: {folder}"),
     "Permission denied when creating the report folder.": ("Permissão negada ao criar a pasta de relatórios.", "Permiso denegado al crear la carpeta de informes.", "Доступ запрещён при создании папки отчётов."),
     "Could not create the report folder ({error}).": ("Não foi possível criar a pasta de relatórios ({error}).", "No se pudo crear la carpeta de informes ({error}).", "Не удалось создать папку отчётов ({error})."),
