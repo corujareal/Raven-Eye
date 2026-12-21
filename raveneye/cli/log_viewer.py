@@ -1,5 +1,6 @@
 from __future__ import annotations
 import asyncio
+from contextlib import closing
 import csv
 import errno
 from hashlib import sha256
@@ -17,12 +18,13 @@ from raveneye_pkg.local_settings import expand_local_path
 from raveneye.core import json_safety
 from raveneye.core.private_files import check_destination, file_version, prepare_parent, private_open
 from raveneye.core.logger import redact_data, redact_text
-from raveneye.reports.local import new_export, read_saved_report, redact_event
+from raveneye.reports.local import copy_pdf_input, new_export, read_saved_report, redact_event, report_input
 
 
 # Preserve undecodable bytes until we can reject just the affected record.
 # Replacing them with U+FFFD could turn a sensitive key into an unknown one.
 _INVALID_UTF8 = re.compile(r"[\udc80-\udcff]")
+_JSON_FIELD = re.compile(r'\s*"(?:[^"\\]|\\.)*"\s*:')
 
 
 def _invalid_encoding(language, number):
@@ -63,21 +65,22 @@ def _plain_notes(raw: str) -> bool:
     return True
 
 
-def _safe_log_line(line: str, *, language: str | None = None, jsonl: bool = False) -> str:
+def _safe_log_line(line: str, *, language: str | None = None, jsonl: bool = False,
+                   summarize: bool = True) -> str:
     if language is None:
         language = current_language(fallback="pt")
     try:
         value = _parse_record(line)
-        return _display_record(value, language=language)
+        return _display_record(value, language=language, summarize=summarize)
     except (ValueError, RecursionError):
-        if (jsonl and line.strip()) or line.lstrip().startswith(("{", "[{")):
-            return translate(language, "[Invalid JSONL record hidden]") + "\n"
-        if _INVALID_UTF8.search(line):
+        if not jsonl and _INVALID_UTF8.search(line):
             return translate(language, "[Invalid UTF-8. Line hidden.]") + "\n"
+        if (jsonl and line.strip()) or line.lstrip().startswith(("{", "[{")) or _JSON_FIELD.match(line):
+            return translate(language, "[Invalid JSONL record hidden]") + "\n"
         return _terminal_text(redact_text(line.rstrip("\r\n"))) + "\n"
 
 
-def _display_record(value, *, language: str, indent: int | None = None) -> str:
+def _display_record(value, *, language: str, indent: int | None = None, summarize: bool = True) -> str:
     def t(key):
         return translate(language, key)
 
@@ -95,7 +98,7 @@ def _display_record(value, *, language: str, indent: int | None = None) -> str:
     value = terminal_safe(value)
     event = value.get("event") if isinstance(value, dict) else None
     data = value.get("data", {}) if isinstance(value, dict) else {}
-    if isinstance(event, str) and isinstance(data, dict) and value.get("schema_version") == "1.0":
+    if summarize and isinstance(event, str) and isinstance(data, dict) and value.get("schema_version") == "1.0":
         timestamp = str(value.get("timestamp", ""))[:19].replace("T", " ")
         target = str(value.get("target", t("[target omitted]")))
 
@@ -171,7 +174,7 @@ def _read_document(raw: str, language: str | None):
 def read_log_lines(path: pathlib.Path, *, language: str) -> list[str]:
     """Redact complete JSON documents before splitting them for the pager."""
     jsonl = path.suffix.lower() == ".jsonl"
-    with path.open(encoding="utf-8-sig", errors="surrogateescape") as stream:
+    with report_input(path, language=language, errors="surrogateescape") as stream:
         if path.suffix.lower() == ".json":
             document = _read_document(stream.read(), language)
             if document is not None:
@@ -541,11 +544,37 @@ def export_category(path: str, category: str, output: str, fmt: str | None = Non
     aliases = {"md": "markdown", "json": "jsonl", "jsonlines": "jsonl"}
     requested = aliases.get(requested, requested)
     out = _export_destination(src, output, requested, language)
-    with src.open(encoding="utf-8-sig", errors="surrogateescape") as f:
-        records = _export_records(f, language, strict=src.suffix.lower() == ".jsonl")
-        rows = (redact_event(obj) for obj in records if isinstance(obj, dict) and _matches_category(obj, category))
+    with closing(_input_rows(src, language, category=category)) as rows:
         return _write_export(out, requested, rows if requested == "jsonl" else list(rows),
                              src.name, language=language)
+
+
+def _input_rows(src, language, *, category=None):
+    # Exhaustion checks the source while the JSONL output is still staged.
+    with report_input(src, language=language, errors="surrogateescape") as stream:
+        if category is None:
+            if src.suffix.lower() == ".jsonl":
+                yield from _jsonl_rows(stream, language)
+            else:
+                yield from _text_rows(stream, current_language(language))
+            return
+        records = _export_records(stream, language, strict=src.suffix.lower() == ".jsonl")
+        for obj in records:
+            if isinstance(obj, dict) and _matches_category(obj, category):
+                yield redact_event(obj)
+
+
+def _text_rows(stream, language):
+    """Read physical lines and retain the full record when text contains JSON."""
+    for number, line in enumerate(stream, 1):
+        if _INVALID_UTF8.search(line):
+            raise _invalid_encoding(language, number)
+        line = line.rstrip("\r\n")
+        if line.lstrip().startswith(("{", "[", '"')):
+            content = _safe_log_line(line, language=language, summarize=False).rstrip("\n")
+        else:
+            content = redact_text(line)
+        yield {"line": number, "content": content}
 
 
 def _jsonl_rows(stream, language):
@@ -579,21 +608,19 @@ def export_report_file(path: str, output: str, fmt: str, *, language=None):
     out = _export_destination(src, output, requested, language)
     if src.suffix.lower() == ".pdf":
         if requested == "pdf":
-            with src.open("rb") as stream:
-                if stream.read(4) != b"%PDF":
-                    raise _ExportInputError(language, "The PDF signature is missing.")
             with new_export(out) as staged:
-                shutil.copyfile(src, staged)
+                if not copy_pdf_input(src, staged, language=language):
+                    raise _ExportInputError(language, "The PDF signature is missing.")
             return out
         raise _ExportInputError(language, "A PDF can only be copied to another PDF.")
 
-    if src.suffix.lower() == ".jsonl":
-        with src.open(encoding="utf-8-sig", errors="surrogateescape") as stream:
-            records = _jsonl_rows(stream, language)
+    if src.suffix.lower() in {".jsonl", ".log", ".txt"}:
+        with closing(_input_rows(src, language)) as records:
             return _write_export(out, requested, records if requested == "jsonl" else list(records),
                                  src.name, language=language)
 
-    raw = src.read_text(encoding="utf-8-sig", errors="surrogateescape")
+    with report_input(src, language=language, errors="surrogateescape") as stream:
+        raw = stream.read()
     damaged = _INVALID_UTF8.search(raw)
     if damaged and src.suffix.lower() != ".json":
         raise _invalid_encoding(language, raw.count("\n", 0, damaged.start()) + 1)

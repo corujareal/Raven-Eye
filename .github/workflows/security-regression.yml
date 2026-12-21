@@ -72,6 +72,7 @@ jobs:
           tests/cli/test_local_database_checks.py tests/cli/test_private_exports.py
           tests/cli/test_log_watch_and_delete.py tests/cli/test_log_menu_paths.py
           tests/reports/test_pdf_accessibility.py
+          tests/reports/test_private_inputs.py tests/reports/test_local_status.py
           tests/reports/test_private_writers.py tests/reports/test_local_conversion.py
           tests/release/test_release_hygiene.py tests/installer/test_uninstall_locales.py
           tests/installer/test_launcher_notices.py

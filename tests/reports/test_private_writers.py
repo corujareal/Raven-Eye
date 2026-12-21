@@ -123,3 +123,58 @@ def test_pdf_index_accepts_read_access_time_changes(tmp_path):
     reports._publish_pdf_for_easy_access(str(source), str(folder))
     assert index.read_text().splitlines()[1] == "2025 | first.pdf"
     assert index.read_text().splitlines()[0].endswith("| second.pdf")
+
+
+@pytest.mark.parametrize("nested", [False, True])
+@pytest.mark.parametrize("kind", ["text", "pdf"])
+def test_release_omits_reports_in_progress(tmp_path, monkeypatch, nested, kind):
+    """Build a real ZIP while temporary bytes still exist in the source tree."""
+    import os
+    import shutil
+    import subprocess
+    import sys
+    import zipfile
+
+    root = Path(__file__).resolve().parents[2]
+    project = tmp_path / "project"
+    builder = project / "scripts/build_release.py"
+    builder.parent.mkdir(parents=True)
+    shutil.copyfile(root / "scripts/build_release.py", builder)
+    shutil.copyfile(root / "pyproject.toml", project / "pyproject.toml")
+    (project / "RavenEye.py").write_text("# public")
+    directory = project / "session" if nested else project
+    directory.mkdir(exist_ok=True)
+    archive = tmp_path / "preview.zip"
+
+    def check_archive(stage):
+        assert stage.is_dir() and stage.stat().st_mode & 0o077 == 0
+        assert any(stage.iterdir())
+        subprocess.run([sys.executable, "-IS", str(builder), "preview", "-o", str(archive)],
+                       check=True, capture_output=True, timeout=15)
+        prefix = stage.relative_to(project).as_posix() + "/"
+        with zipfile.ZipFile(archive) as z:
+            assert z.read("RavenEye.py") == b"# public"
+            assert not any(name.startswith(prefix) for name in z.namelist())
+
+    if kind == "text":
+        with new_export(directory / "notes.txt") as partial:
+            partial.write_bytes(b"unfinished")
+            check_archive(partial.parent)
+        assert (directory / "notes.txt").read_bytes() == b"unfinished"
+    else:
+        original = tmp_path / "fixture.pdf"
+        original.write_bytes(b"%PDF-1.4\nsample")
+        replace = os.replace
+
+        def before_replace(source, target, *args, **kwargs):
+            if Path(target) == directory / "LATEST.pdf":
+                stage = Path(source).parent
+                assert (stage / "index.txt").is_file()
+                assert Path(source).read_bytes() == original.read_bytes()
+                check_archive(stage)
+            return replace(source, target, *args, **kwargs)
+
+        monkeypatch.setattr(os, "replace", before_replace)
+        reports._publish_pdf_for_easy_access(str(original), str(directory))
+        assert (directory / "LATEST.pdf").read_bytes() == original.read_bytes()
+    assert archive.is_file()

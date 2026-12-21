@@ -16,6 +16,7 @@ data/*.sqlite3
 reports/PDF/*.pdf
 reports/PDF/INDEX.txt
 .raveneye_trash/
+.raveneye-export-*/
 output/
 raveneye_audit_log.txt
 

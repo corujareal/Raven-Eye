@@ -12,6 +12,16 @@ CATALOG = {
     "Log path ready: {status}": ("Caminho do log pronto: {status}", "Ruta del registro disponible: {status}", "Путь к журналу доступен: {status}"),
     "Cannot read settings. File paths could not be verified.": ("Não foi possível ler as configurações nem verificar os caminhos dos arquivos.", "No se pudo leer la configuración ni comprobar las rutas de los archivos.", "Не удалось прочитать настройки и проверить пути к файлам."),
     "Permission denied when opening the log file.": ("Permissão negada ao abrir o arquivo de log.", "Permiso denegado al abrir el archivo de registro.", "Доступ запрещён при открытии файла журнала."),
+    "Choose a readable file owned by your account without symbolic or extra hard links.": (
+        "Escolha um arquivo legível da sua conta, sem links simbólicos ou links físicos adicionais.",
+        "Elige un archivo legible de tu cuenta sin enlaces simbólicos ni enlaces físicos adicionales.",
+        "Выберите доступный для чтения файл вашей учётной записи без символьных и дополнительных жёстких ссылок.",
+    ),
+    "The source file changed while reading. Try again.": (
+        "O arquivo de origem mudou durante a leitura. Tente novamente.",
+        "El archivo de origen cambió durante la lectura. Inténtalo de nuevo.",
+        "Исходный файл изменился во время чтения. Повторите попытку.",
+    ),
     "Could not open the log file ({error}).": ("Não foi possível abrir o arquivo de log ({error}).", "No se pudo abrir el archivo de registro ({error}).", "Не удалось открыть файл журнала ({error})."),
     "Local database initialized.": ("Banco local inicializado.", "Base de datos local inicializada.", "Локальная база данных инициализирована."),
     "Local database unavailable ({error}).": ("Banco local indisponível ({error}).", "Base de datos local no disponible ({error}).", "Локальная база данных недоступна ({error})."),

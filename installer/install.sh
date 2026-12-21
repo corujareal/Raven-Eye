@@ -863,6 +863,7 @@ archive_source() {
     --exclude='.env' --exclude='.env.*' --exclude='.env~' \
     --exclude='raven_eye_config.json*' --exclude='raveneye_audit_log.txt*' \
     --exclude='*.db' --exclude='*.db-*' --exclude='*.db.*' \
+    --exclude='.raveneye-export-*' \
     --exclude='*.sqlite' --exclude='*.sqlite-*' --exclude='*.sqlite.*' \
     --exclude='*.sqlite3' --exclude='*.sqlite3-*' --exclude='*.sqlite3.*' \
     --exclude='*.jsonl' --exclude='*.jsonl.*' --exclude='*.log' --exclude='*.log.*' \
