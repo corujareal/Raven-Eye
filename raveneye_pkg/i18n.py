@@ -438,6 +438,17 @@ CATALOG = {
     "Check the local database": ("Verificar o banco local", "Comprobar la base de datos local", "Проверить локальную базу данных"),
     "Integrity check": ("Verificar integridade", "Verificar integridad", "Проверить целостность"),
     "Local logs": ("Logs locais", "Registros locales", "Локальные журналы"),
+    "Records": ("Registros", "Registros", "Записи"),
+    "Record {number}": ("Registro {number}", "Registro {number}", "Запись {number}"),
+    "Line {number}": ("Linha {number}", "Línea {number}", "Строка {number}"),
+    "No records to display.": (
+        "Nenhum registro para exibir.", "No hay registros para mostrar.", "Нет записей для отображения.",
+    ),
+    "Expected a list of log records.": (
+        "Era esperada uma lista de registros de log.",
+        "Se esperaba una lista de registros.",
+        "Ожидался список записей журнала.",
+    ),
     "Local diagnostics": ("Diagnóstico local", "Diagnóstico local", "Локальная диагностика"),
     "Show JSON": ("Exibir JSON", "Mostrar JSON", "Показать JSON"),
     "FILE": ("ARQUIVO", "ARCHIVO", "ФАЙЛ"),

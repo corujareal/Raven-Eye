@@ -208,7 +208,7 @@ def _matches_category(row: dict, category: str) -> bool:
 def _pdf_report_from_events(rows: list[dict], fallback_target: str) -> dict:
     """Build a local report without inventing events for unstructured rows."""
     if not any(row.get("schema_version") == "1.0" for row in rows):
-        return {"target": {"domain": fallback_target}, "records": rows}
+        return {"records": rows}
 
     summary_row = next((row for row in rows if row.get("event") == "scan.summary"), {})
     summary = summary_row.get("data", {}) if isinstance(summary_row.get("data"), dict) else {}
@@ -482,7 +482,7 @@ def _export_destination(src: pathlib.Path, output, requested: str, language: str
     return out
 
 
-def _write_export(out, requested, rows, source_name, *, report=None, language=None):
+def _write_export(out, requested, rows, *, report=None, language=None):
     """Share the same publication and privacy rules across both log interfaces."""
     with new_export(out) as staged:
         if requested == "csv":
@@ -494,7 +494,8 @@ def _write_export(out, requested, rows, source_name, *, report=None, language=No
         else:
             from raveneye.reports.pdf import render_pdf
             if report is None:
-                report = _pdf_report_from_events(rows, source_name)
+                fallback = translate(current_language(language), "[target omitted]")
+                report = _pdf_report_from_events(rows, fallback)
             report.setdefault("timestamp", datetime.now(timezone.utc).isoformat())
             render_pdf(report, str(staged), language=language)
             with staged.open("rb") as stream:
@@ -546,7 +547,7 @@ def export_category(path: str, category: str, output: str, fmt: str | None = Non
     out = _export_destination(src, output, requested, language)
     with closing(_input_rows(src, language, category=category)) as rows:
         return _write_export(out, requested, rows if requested == "jsonl" else list(rows),
-                             src.name, language=language)
+                             language=language)
 
 
 def _input_rows(src, language, *, category=None):
@@ -617,7 +618,7 @@ def export_report_file(path: str, output: str, fmt: str, *, language=None):
     if src.suffix.lower() in {".jsonl", ".log", ".txt"}:
         with closing(_input_rows(src, language)) as records:
             return _write_export(out, requested, records if requested == "jsonl" else list(records),
-                                 src.name, language=language)
+                                 language=language)
 
     with report_input(src, language=language, errors="surrogateescape") as stream:
         raw = stream.read()
@@ -641,7 +642,7 @@ def export_report_file(path: str, output: str, fmt: str, *, language=None):
                     rows = [{"value": []}]
     if not rows:
         rows = [{"line": i, "content": redact_text(line)} for i, line in enumerate(raw.splitlines(), 1)]
-    return _write_export(out, requested, rows, src.name, report=saved_report, language=language)
+    return _write_export(out, requested, rows, report=saved_report, language=language)
 
 
 def _export_row(obj) -> dict:
