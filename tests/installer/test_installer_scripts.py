@@ -621,12 +621,13 @@ def test_upgrade_excludes_private_files_from_source_and_inventory(tmp_path, tar_
     root = Path(env["RAVENEYE_LIB_DIR"])
     private = [".env.local", ".env.production", ".env~", "raven_eye_config.json.bak",
                "raven_eye_config.json~", "raveneye_audit_log.txt.1", "events.jsonl",
+               "session/.raveneye-export-example/report.txt",
                "events.jsonl.1", "session/records.jsonl.gz", "cache.sqlite", "cache.sqlite-wal",
                "db.sqlite3-journal", "personal.sqlite3.bak", "custom.db", "custom.db-shm"]
     for name in private:
         for directory, content in ((source, b"checkout"), (root, b"previous")):
             path = directory / name
-            path.parent.mkdir(exist_ok=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content)
     (source / ".env.test").write_bytes(b"source only")
     result = subprocess.run(["sh", str(source / "installer/install.sh")], env=env,

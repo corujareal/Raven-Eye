@@ -57,6 +57,11 @@ def copy_pdf_input(source: Path, staged: Path, *, language=None) -> bool:
     return True
 
 
+def export_staging(directory: Path) -> tempfile.TemporaryDirectory:
+    """Keep partial reports outside the source archive, including in subdirectories."""
+    return tempfile.TemporaryDirectory(dir=directory, prefix=".raveneye-export-")
+
+
 @contextmanager
 def new_export(output: Path):
     """Publish only a complete, private file, without replacing another writer."""
@@ -64,7 +69,7 @@ def new_export(output: Path):
         raise FileExistsError(output)
     prepare_parent(output)
     parent = output.parent.stat()
-    with tempfile.TemporaryDirectory(dir=output.parent) as folder:
+    with export_staging(output.parent) as folder:
         staged = Path(folder) / ("report" + output.suffix)
         yield staged
         check_parent(output)

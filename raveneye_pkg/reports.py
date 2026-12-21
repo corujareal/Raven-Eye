@@ -12,7 +12,6 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -20,7 +19,8 @@ from raveneye.core import json_safety
 from raveneye.core.private_files import check_destination, file_version, prepare_parent, private_open
 from raveneye_pkg.local_settings import report_directory
 from raveneye.reports.local import (
-    copy_pdf_input, finite_number as _finite_number, new_export, new_text_file, read_saved_report, report_input,
+    copy_pdf_input, export_staging, finite_number as _finite_number, new_export, new_text_file,
+    read_saved_report, report_input,
     report_time as _report_time, search_fields, write_text_file,
 )
 from raveneye_pkg.terminal import Fore, Style
@@ -968,7 +968,7 @@ def _publish_pdf_for_easy_access(filename: str, target_dir: str | None = None) -
     # publishing either copy, even when the linked file is owned by this user.
     previous_index = check_destination(index)
 
-    with tempfile.TemporaryDirectory(dir=dest_dir) as folder:
+    with export_staging(dest_dir) as folder:
         staging = Path(folder)
         temporary = staging / "copy.pdf"
         if not copy_pdf_input(src, temporary):
