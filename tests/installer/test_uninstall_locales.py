@@ -79,7 +79,10 @@ def test_legacy_inventory_cannot_authorize_removing_private_data(tmp_path):
     private = ["raven_eye_config.json", "raven_eye_config.json.bak", ".env.local", ".env~",
                "raveneye_audit_log.txt.1", "records.jsonl", "logs/events.jsonl.1",
                "cache.sqlite", "cache.sqlite-shm", "custom.db", "custom.db-wal",
-               "personal.sqlite3.bak", "data/notes.txt", "reports/saved.pdf", "app.log.1"]
+               "personal.sqlite3.bak", "data/notes.txt", "reports/saved.pdf", "app.log.1",
+               "activity.LoG", "logs/trace.JSONL.1", "profile.Db", "profile.Db-wal",
+               "session.sQLite-shm", "session.SQLite3-journal", "storage.db~", "state.jsonl~",
+               ".ENV.local", "Reports/private.txt", "Data/second.txt", "RAVEN_EYE_CONFIG.JSON.bak"]
     supplied = ["RavenEye.py", ".env.example", "raveneye/reports/pdf.py"]
     entries = {}
     for name in private + supplied:
@@ -144,3 +147,144 @@ def test_incomplete_or_busy_install_is_preserved(tmp_path, active):
         marker.write_text("RavenEye 6.6.6\nnot an installation\n")
     assert run(tmp_path, "-y").returncode != 0
     assert marker.exists()
+
+
+def _disposable_install(root):
+    library = root / "lib"
+    library.mkdir()
+    command = root / "bin"
+    command.mkdir()
+    (command / "raven").write_text("#!/bin/sh\nRAVENEYE_LAUNCHER=1\nexit 19\n")
+    (command / "raven.home").write_text(str(library) + "\n")
+    (library / ".raveneye-install").write_text("RavenEye 6.6.6\n")
+    app = library / "RavenEye.py"
+    app.write_text("# disposable fixture")
+    digest = hashlib.sha256(app.read_bytes()).hexdigest()
+    (library / ".raveneye-files.json").write_text(json.dumps({"RavenEye.py": digest}))
+    (library / "raveneye.log").write_text("PRIVATE")
+
+
+def _snapshot(root):
+    def entry(p):
+        info = p.lstat()
+        content = os.readlink(p) if p.is_symlink() else p.read_bytes() if p.is_file() else None
+        return info.st_ino, info.st_mode, info.st_nlink, info.st_ctime_ns, content
+
+    return {p.relative_to(root): entry(p) for p in root.rglob("*")}
+
+
+@pytest.mark.parametrize("name", ["bin/raven", "bin/raven.home", "lib/.raveneye-install",
+                                  "lib/.raveneye-files.json", "lib/.raveneye-install.lock"])
+def test_linked_control_files_block_preview_and_removal(tmp_path, name):
+    _disposable_install(tmp_path)
+    if name.endswith(".lock"):
+        (tmp_path / name).symlink_to("missing")
+    else:
+        (tmp_path / "other").hardlink_to(tmp_path / name)
+    before = _snapshot(tmp_path)
+    for option in ("--dry-run", "--yes"):
+        result = run(tmp_path, option)
+        assert _snapshot(tmp_path) == before
+        assert result.returncode != 0 and "PRIVATE" not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("scope", ["user", "system"])
+@pytest.mark.parametrize("issue", ["extra", "directory", "different", "linked"])
+def test_unverified_location_file_cancels_removal(tmp_path, scope, issue):
+    _disposable_install(tmp_path)
+    folder = tmp_path / "bin"
+    if scope == "system":
+        folder = folder.rename(tmp_path / "system")
+    sidecar = folder / "raven.home"
+    if issue == "extra":
+        sidecar.write_text(str(tmp_path / "lib") + "\nPRIVATE\n")
+    elif issue == "directory":
+        sidecar.unlink()
+        sidecar.mkdir()
+    elif issue == "linked":
+        (tmp_path / "other").hardlink_to(sidecar)
+    else:
+        sidecar.write_text(str(tmp_path / "PRIVATE") + "\n")
+    before = _snapshot(tmp_path)
+    checks = [("--system-wrapper", "--dry-run")] if scope == "system" else [("--dry-run",), ("-y",)]
+    for args in checks:
+        result = run(tmp_path, *args)
+        assert _snapshot(tmp_path) == before
+        assert result.returncode != 0 and "PRIVATE" not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("content", [
+    b'{"RavenEye.py":"bad digest"}', b'{"RavenEye.py":', b"\xff", b"[]",
+    b'{"RavenEye.py":null,"RavenEye.py":"' + b"0" * 64 + b'"}', b'{"RavenEye.py":null}',
+    b'{"RavenEye.py":"' + b"0" * 64 + br'","PRIVATE\ud800":null}',
+])
+def test_invalid_inventory_fails_during_preview_too(tmp_path, content):
+    _disposable_install(tmp_path)
+    (tmp_path / "lib/.raveneye-files.json").write_bytes(content)
+    before = _snapshot(tmp_path)
+    for option in ("--dry-run", "--yes"):
+        result = run(tmp_path, option)
+        assert _snapshot(tmp_path) == before
+        assert result.returncode != 0 and "Installation not verified" in result.stderr
+        assert "Traceback" not in result.stderr and "Files to remove" not in result.stdout
+
+
+@pytest.mark.parametrize("language,warning", [
+    ("en", "Removal cancelled"), ("pt", "Remoção cancelada"),
+    ("es", "Eliminación cancelada"), ("ru", "Удаление отменено"),
+])
+def test_extra_location_lines_are_reported_in_selected_language(tmp_path, language, warning):
+    _disposable_install(tmp_path)
+    (tmp_path / "bin/raven.home").write_text(str(tmp_path / "lib") + "\nPRIVATE\n")
+    before = _snapshot(tmp_path)
+    result = run(tmp_path, "-y", language=language)
+    assert _snapshot(tmp_path) == before
+    assert result.returncode != 0 and warning in result.stderr and "PRIVATE" not in result.stderr
+
+
+@pytest.mark.parametrize("scope", ["user", "system"])
+def test_matching_command_preview_with_a_valid_inventory(tmp_path, scope):
+    _disposable_install(tmp_path)
+    if scope == "system":
+        (tmp_path / "bin").rename(tmp_path / "system")
+    before = _snapshot(tmp_path)
+    args = ["--system-wrapper"] if scope == "system" else []
+    result = run(tmp_path, *args, "--dry-run")
+    assert result.returncode == 0 and _snapshot(tmp_path) == before
+    if scope == "user":
+        assert run(tmp_path, "--yes").returncode == 0
+        assert not (tmp_path / "bin/raven").exists()
+        assert not (tmp_path / "lib/RavenEye.py").exists()
+        assert (tmp_path / "lib/raveneye.log").read_text() == "PRIVATE"
+
+
+@pytest.mark.parametrize("item", ["bin/raven.home", "bin/raven", "lib/.raveneye-install.lock"])
+def test_removal_rechecks_files_after_confirmation(tmp_path, item):
+    import select
+    import time
+
+    _disposable_install(tmp_path)
+    env = {"PATH": os.defpath, "PYTHON": sys.executable, "HOME": str(tmp_path),
+           "RAVENEYE_BIN_DIR": str(tmp_path / "bin"), "RAVENEYE_LIB_DIR": str(tmp_path / "lib"),
+           "RAVENEYE_SYSTEM_BIN_DIR": str(tmp_path / "system"), "RAVENEYE_LANG": "en"}
+    with subprocess.Popen(["sh", str(SCRIPT)], env=env, cwd=tmp_path, stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+        try:
+            prompt = b""
+            deadline = time.monotonic() + 10
+            while b"[y/N]" not in prompt:
+                assert select.select([process.stdout], [], [], max(0, deadline - time.monotonic()))[0]
+                part = os.read(process.stdout.fileno(), 4096)
+                assert part
+                prompt += part
+            if item.endswith(".lock"):
+                (tmp_path / item).mkdir()
+            else:
+                (tmp_path / item).write_text("PRIVATE\n")
+            before = _snapshot(tmp_path)
+            out, err = process.communicate(b"y\n", timeout=10)
+            assert _snapshot(tmp_path) == before
+            assert process.returncode != 0 and b"PRIVATE" not in out + err
+        finally:
+            if process.poll() is None:
+                process.kill()

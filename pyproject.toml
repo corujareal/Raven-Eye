@@ -3,7 +3,11 @@ name = "raveneye"
 version = "6.6.6"
 description = "RavenEye — I see you. Async security reconnaissance platform."
 authors = ["RavenEye Team"]
-packages = [{include = "raveneye"}, {include = "raveneye_pkg"}]
+# Keep local data out of Python distributions even when Git metadata is absent.
+packages = [
+    {include = "raveneye/**/*.py"},
+    {include = "raveneye_pkg/**/*.py"},
+]
 
 [tool.poetry.dependencies]
 python = ">=3.11,<3.15"
