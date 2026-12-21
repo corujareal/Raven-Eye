@@ -67,6 +67,8 @@ La rotación usa enlaces físicos en el mismo directorio. Si se sustituye el reg
 
 Para seguir usando datos del directorio de trabajo anterior, define `RAVENEYE_PORTABLE=1` en ese directorio. La actualización conserva los archivos en su ubicación original.
 
+En `raven doctor --json`, `filesystem.database_files_private` vale `false` si la base o algún archivo auxiliar permite el acceso al grupo o a otros usuarios. El valor es `null` si no hay archivos o no se pueden comprobar los permisos. El diagnóstico y la comprobación de integridad conservan los permisos. Antes de abrir una base antigua para escribir, RavenEye comprueba una copia privada y restringe el acceso a los archivos expuestos a su propietario (`0600`). La operación conserva el propietario y no concede permisos adicionales.
+
 La comprobación de SQLite usa una copia temporal privada de la base y del WAL. Reserva espacio para ambos archivos. La comprobación puede fallar si la base cambia durante la copia o necesita recuperación. El desinstalador conserva los archivos adicionales o modificados. Si falta el inventario, se conserva la carpeta.
 
 Consulta los cambios con `sh installer/uninstall.sh --dry-run`. Para desinstalar el programa de tu cuenta, usa `sh installer/uninstall.sh`.

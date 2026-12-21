@@ -240,6 +240,202 @@ def make_db(path):
         db.execute("CREATE TABLE test(i)")
 
 
+@pytest.mark.parametrize("mode", [0o640, 0o644, 0o660, 0o666])
+def test_existing_database_restricts_permissions_before_wal(tmp_path, mode):
+    path = tmp_path / "existing.db"
+    make_db(path)
+    path.chmod(mode)
+    untouched = tmp_path / "another.db"
+    make_db(untouched)
+    untouched.chmod(0o644)
+    old = untouched.read_bytes()
+    config = {"database_path": str(path)}
+    assert database.initialize(config) == path
+    assert database.integrity_check()
+    for name in ("existing.db", "existing.db-wal", "existing.db-shm"):
+        info = (tmp_path / name).stat()
+        assert info.st_uid == os.geteuid()
+        assert info.st_mode & 0o777 == 0o600
+    database.close()
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("SELECT * FROM test").fetchall() == []
+    assert untouched.stat().st_mode & 0o777 == 0o644 and untouched.read_bytes() == old
+
+
+@pytest.mark.parametrize("language,warning", [
+    ("en", "group or other users"), ("pt", "grupo ou outros usuários"),
+    ("es", "grupo u otros usuarios"), ("ru", "группы или других пользователей"),
+])
+def test_database_permissions_diagnostic_preserves_original(tmp_path, language, warning):
+    path = tmp_path / "PRIVATE.db"
+    make_db(path)
+    path.chmod(0o644)
+    config = {"database_path": str(path)}
+    original = path.read_bytes(), path.stat().st_mode, path.stat().st_ctime_ns
+    result = doctor.run_doctor(config)
+    assert result["filesystem"]["database_files_private"] is False and not result["ok"]
+    text = doctor.render_doctor(result, language)
+    assert warning in text and "PRIVATE" not in text
+    assert database.check_existing_database(path)
+    assert original == (path.read_bytes(), path.stat().st_mode, path.stat().st_ctime_ns)
+    assert list(tmp_path.iterdir()) == [path]
+    database.initialize(config)
+    after = doctor.run_doctor(config)
+    assert after["filesystem"]["database_files_private"] is True and after["ok"]
+
+
+@pytest.mark.parametrize("alias", [False, True])
+def test_active_database_permissions_are_rechecked(tmp_path, alias):
+    path = database.initialize({"database_path": "local.db"})
+    if alias:
+        (tmp_path / "subdir").mkdir()
+        path = tmp_path / "subdir" / ".." / path.name
+    wal = tmp_path / "local.db-wal"
+    wal.chmod(0o644)
+    original = wal.read_bytes(), wal.stat().st_mode
+    with pytest.raises(PermissionError):
+        database.initialize({"database_path": str(path)})
+    assert (wal.read_bytes(), wal.stat().st_mode) == original
+    assert database.integrity_check()
+
+
+def test_database_permissions_do_not_trust_replaced_active_path(tmp_path, monkeypatch):
+    cfg = {"database_path": "local.db"}
+    database.initialize(cfg)
+    other = tmp_path / "different.db"
+    make_db(other)
+    other.chmod(0o600)
+    files = database.storage_files
+
+    def different_inode(path, *, writing=False):
+        return {**files(path, writing=writing), "": other.stat()}
+
+    monkeypatch.setattr(database, "storage_files", different_inode)
+    with pytest.raises(PermissionError):
+        database.initialize(cfg)
+    assert database.integrity_check()
+
+
+def test_database_permissions_checked_again_after_chmod(tmp_path, monkeypatch):
+    path = tmp_path / "permissive.db"
+    make_db(path)
+    path.chmod(0o644)
+    before = path.read_bytes()
+    monkeypatch.setattr(os, "fchmod", lambda *_: None)
+    with pytest.raises(PermissionError):
+        database.initialize({"database_path": str(path)})
+    assert path.read_bytes() == before and list(tmp_path.iterdir()) == [path]
+
+
+def test_database_permission_error_keeps_previous_connection(tmp_path, monkeypatch):
+    current = database.initialize({"database_path": "current.db"})
+    other = tmp_path / "other.db"
+    make_db(other)
+    other.chmod(0o644)
+    previous = other.read_bytes(), other.stat().st_mode
+    original = os.fchmod
+
+    def deny(fd, mode):
+        if os.path.samestat(os.fstat(fd), other.stat()):
+            raise PermissionError("fixture")
+        return original(fd, mode)
+
+    monkeypatch.setattr(os, "fchmod", deny)
+    with pytest.raises(PermissionError):
+        database.initialize({"database_path": str(other)})
+    assert (other.read_bytes(), other.stat().st_mode) == previous
+    assert current == database._OPEN_PATH and database.integrity_check()
+
+
+def test_read_only_or_damaged_file_permissions_are_never_changed(tmp_path):
+    path = tmp_path / "readonly.db"
+    make_db(path)
+    path.chmod(0o444)
+    damaged = tmp_path / "damaged.db"
+    damaged.write_bytes(b"not a database")
+    damaged.chmod(0o644)
+    for src in (path, damaged):
+        original = src.read_bytes(), src.stat().st_mode
+        with pytest.raises((PermissionError, sqlite3.DatabaseError)):
+            database.initialize({"database_path": str(src)})
+        assert (src.read_bytes(), src.stat().st_mode) == original
+
+
+def test_existing_private_database_does_not_need_a_snapshot(tmp_path, monkeypatch):
+    path = tmp_path / "private.db"
+    make_db(path)
+    path.chmod(0o600)
+    monkeypatch.setattr(database, "check_existing_database", lambda *_: pytest.fail("unnecessary copy"))
+    database.initialize({"database_path": str(path)})
+    assert database.integrity_check()
+
+
+def test_database_permissions_cover_previous_wal_before_connection(tmp_path, monkeypatch):
+    path = tmp_path / "copy.db"
+    config = {"database_path": str(path)}
+    parts = [Path(str(path) + suffix) for suffix in ("", "-wal", "-shm")]
+    with closing(sqlite3.connect("source.db")) as source:
+        source.execute("PRAGMA journal_mode=WAL")
+        source.execute("CREATE TABLE previous(value)")
+        source.execute("INSERT INTO previous VALUES (7)")
+        source.commit()
+        for copy in parts:
+            copy.write_bytes(Path(copy.name.replace("copy", "source")).read_bytes())
+            copy.chmod(0o600 if copy == path else 0o644)
+    assert doctor.run_doctor(config)["filesystem"]["database_files_private"] is False
+    connect = sqlite3.connect
+
+    def checked(name, *args, **kwargs):
+        if name == str(path):
+            assert all(p.stat().st_mode & 0o777 == 0o600 for p in parts)
+        return connect(name, *args, **kwargs)
+
+    monkeypatch.setattr(sqlite3, "connect", checked)
+    database.initialize(config)
+    database.close()
+    with closing(connect(path)) as db:
+        assert db.execute("SELECT value FROM previous").fetchone() == (7,)
+
+
+def test_database_permissions_reject_replacement_after_integrity(tmp_path, monkeypatch):
+    path = tmp_path / "old.db"
+    make_db(path)
+    path.chmod(0o644)
+    other = tmp_path / "other"
+    other.write_bytes(b"keep")
+    other.chmod(0o640)
+    check = database.check_existing_database
+
+    def replace(original):
+        assert check(original)
+        other.replace(original)
+        return True
+
+    monkeypatch.setattr(database, "check_existing_database", replace)
+    with pytest.raises(PermissionError):
+        database.initialize({"database_path": str(path)})
+    assert path.read_bytes() == b"keep" and path.stat().st_mode & 0o777 == 0o640
+
+
+def test_database_permissions_preserve_pending_journal(tmp_path):
+    path = tmp_path / "pending.db"
+    make_db(path)
+    journal = tmp_path / "pending.db-journal"
+    journal.write_bytes(b"pending")
+    for entry in (path, journal):
+        entry.chmod(0o644)
+    before = {p: (p.read_bytes(), p.stat().st_mode) for p in tmp_path.iterdir()}
+    with pytest.raises(sqlite3.DatabaseError):
+        database.initialize({"database_path": str(path)})
+    assert before == {p: (p.read_bytes(), p.stat().st_mode) for p in tmp_path.iterdir()}
+
+
+def test_database_permissions_unknown_for_missing_storage(tmp_path):
+    result = doctor.run_doctor({"database_path": "missing.db"})
+    assert result["ok"] and result["filesystem"]["database_files_private"] is None
+    assert not list(tmp_path.iterdir())
+
+
 def test_closed_wal_check_never_creates_files(tmp_path):
     path = tmp_path / "closed.db"
     make_db(path)

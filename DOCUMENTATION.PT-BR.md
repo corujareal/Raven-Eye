@@ -67,6 +67,8 @@ A rotação usa links físicos no mesmo diretório. Se o log for substituído ou
 
 Se você já tem dados na pasta de trabalho, use `RAVENEYE_PORTABLE=1` nessa pasta para continuar com os caminhos anteriores. A atualização não move arquivos automaticamente.
 
+Em `raven doctor --json`, `filesystem.database_files_private` vale `false` se o banco ou algum arquivo auxiliar permitir acesso ao grupo ou a outros usuários. O valor é `null` quando não há arquivos ou não foi possível verificar as permissões. O diagnóstico e a verificação de integridade preservam as permissões. Antes de abrir um banco antigo para gravação, o RavenEye verifica uma cópia privada e restringe o acesso aos arquivos expostos ao proprietário (`0600`). A operação mantém o proprietário e não concede permissões adicionais.
+
 A verificação do SQLite usa uma cópia temporária privada do banco e do WAL. Reserve espaço para os dois arquivos. Se o banco mudar durante a cópia ou precisar de recuperação, a verificação pode falhar. A desinstalação preserva arquivos extras ou modificados. Sem inventário, a pasta é mantida.
 
 Para conferir o que a desinstalação removeria, use `sh installer/uninstall.sh --dry-run`. Para remover a instalação do usuário, use `sh installer/uninstall.sh`.
