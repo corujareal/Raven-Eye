@@ -125,3 +125,133 @@ def test_packaging_omits_personal_data_and_preserves_existing_artifacts(tmp_path
     assert subprocess.run(cmd, capture_output=True).returncode != 0
     assert target.read_bytes() == b"previous"
     assert (prior / "keep").read_text() == "work in progress"
+
+
+def _audit_fixture(tmp_path, *, version="6.6.6"):
+    source = tmp_path / "source"
+    (source / "raveneye").mkdir(parents=True)
+    (source / "raveneye_pkg").mkdir()
+    (source / "RavenEye.py").write_text('raise RuntimeError("must never import the application")\n')
+    (source / "pyproject.toml").write_text(f'[tool.poetry]\nname="raveneye"\nversion = "{version}"\n')
+    (source / "raveneye/__init__.py").write_text(f"__version__ = '{version}'\n")
+    (source / "raveneye_pkg/constants.py").write_text(f'TOOL_VERSION = "{version}"\n')
+    return source
+
+
+def _audit(source):
+    import subprocess
+    import sys
+
+    return subprocess.run(
+        [sys.executable, "-I", str(ROOT / "scripts/audit_project.py"), str(source)],
+        capture_output=True, text=True, timeout=15,
+    )
+
+
+def _zip_fixture(source):
+    import zipfile
+
+    path = source.parent / "candidate.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        for f in source.rglob("*"):
+            if f.is_file():
+                archive.write(f, f.relative_to(source).as_posix())
+    return path
+
+
+def test_audit_compares_declarations_without_examining_release_notes(tmp_path):
+    for version in ("6.6.6", "7.0.0", "7.0.1"):
+        source = _audit_fixture(tmp_path / version, version=version)
+        (source / "CHANGELOG.md").write_text("Historical tag v7.0.0\n")
+        for item in (source, _zip_fixture(source)):
+            result = _audit(item)
+            assert result.returncode == 0 and result.stdout.strip() == "AUDIT_OK", result
+
+
+def test_audit_requires_every_declaration_in_the_source_and_zip(tmp_path):
+    for marker in ("pyproject.toml", "raveneye/__init__.py", "raveneye_pkg/constants.py"):
+        source = _audit_fixture(tmp_path / Path(marker).name)
+        path = source / marker
+        path.write_text(path.read_text().replace("6.6.6", "6.6.5"))
+        for change in ("mismatched", "missing"):
+            if change == "missing":
+                path.unlink()
+            for item in (source, _zip_fixture(source)):
+                result = _audit(item)
+                assert result.returncode == 1 and "version" in result.stdout.lower(), (marker, change, result)
+                assert not result.stderr
+
+
+def test_audit_rejects_fake_assignments_and_does_not_echo_bad_data(tmp_path):
+    for i, bad in enumerate((
+        '# TOOL_VERSION = "6.6.6"\n',
+        'TOOL_VERSION = "6.6.6"\nTOOL_VERSION = "PRIVATE"\n',
+        'TOOL_VERSION = get_version("PRIVATE")\n',
+        'TOOL_VERSION = "PRIVATE"\n',
+    )):
+        source = _audit_fixture(tmp_path / str(i))
+        (source / "raveneye_pkg/constants.py").write_text(bad)
+        for item in (source, _zip_fixture(source)):
+            result = _audit(item)
+            assert result.returncode == 1 and "constants.py" in result.stdout
+            assert "PRIVATE" not in result.stdout + result.stderr and not result.stderr
+
+
+def test_audit_rejects_indirect_or_invalid_metadata(tmp_path):
+    source = _audit_fixture(tmp_path)
+    metadata = source / "pyproject.toml"
+    moved = metadata.rename(tmp_path / "outside.toml")
+    metadata.symlink_to(moved)
+    assert _audit(source).returncode == 1
+    metadata.unlink()
+    for raw in (b'\xffPRIVATE', b'[malformed PRIVATE', b'[tool.poetry]\nversion=1\n'):
+        metadata.write_bytes(raw)
+        for item in (source, _zip_fixture(source)):
+            result = _audit(item)
+            assert result.returncode == 1 and "pyproject.toml" in result.stdout
+            assert "PRIVATE" not in result.stdout + result.stderr and not result.stderr
+
+
+def test_audit_rejects_duplicate_zip_markers_and_damaged_archives(tmp_path):
+    import warnings
+    import zipfile
+
+    source = _audit_fixture(tmp_path)
+    path = _zip_fixture(source)
+    with warnings.catch_warnings(), zipfile.ZipFile(path, "a") as archive:
+        warnings.simplefilter("ignore", UserWarning)
+        archive.write(source / "pyproject.toml", "pyproject.toml")
+    assert _audit(path).returncode == 1
+    path.write_bytes(b"PRIVATE incomplete")
+    result = _audit(path)
+    assert result.returncode == 1 and "PRIVATE" not in result.stdout and not result.stderr
+
+
+def test_audit_requires_a_real_entry_point_and_disallows_linked_markers(tmp_path):
+    import stat
+    import zipfile
+
+    source = _audit_fixture(tmp_path)
+    marker = source / "raveneye/__init__.py"
+    extra = tmp_path / "outside"
+    extra.hardlink_to(marker)
+    assert _audit(source).returncode == 1
+    extra.unlink()
+    launcher = source / "RavenEye.py"
+    launcher.unlink()
+    assert _audit(source).returncode == 1
+    path = _zip_fixture(source)
+    with zipfile.ZipFile(path, "a") as archive:
+        info = zipfile.ZipInfo("RavenEye.py")
+        info.create_system = 3
+        info.external_attr = (stat.S_IFLNK | 0o777) << 16
+        archive.writestr(info, "not-the-launcher")
+    assert _audit(path).returncode == 1
+
+
+def test_audit_never_uses_a_document_as_the_version_source(tmp_path):
+    source = _audit_fixture(tmp_path)
+    (source / "notes.md").write_text("RavenEye 6.6.6")
+    (source / "pyproject.toml").write_text('[tool.poetry]\nname = "raveneye"\n')
+    result = _audit(source)
+    assert result.returncode == 1 and "pyproject.toml" in result.stdout
