@@ -90,6 +90,70 @@ def redact(value: Any) -> str:
     return redact_text(text)
 
 
+_JSON_START = re.compile(r'\{\s*"|\[\s*(?:"|\{\s*")')
+_QUOTED_FIELD = re.compile(r"""(["'])([\w-]+)\1\s*:\s*""")
+
+
+def _message_fragment(text: str) -> str:
+    # Preformatted dictionaries and incomplete fields have no reliable value
+    # boundary. Do not try to interpret Python expressions in a log message.
+    for field in _QUOTED_FIELD.finditer(text):
+        name = field.group(2)
+        if name.casefold() in _OMIT_KEYS or _sensitive_key(name):
+            if not text.startswith(("'[REDACTED]'", "'[QUERY OMITTED]'"), field.end()):
+                return "[REDACTED]"
+    return redact_text(text)
+
+
+def _redact_message_text(text: str) -> str:
+    """Keep a prefix and suffix around complete JSON without exposing a broken tail."""
+    match = _JSON_START.search(text)
+    if match is None:
+        return _message_fragment(text)
+    decoder = json.JSONDecoder()
+    parts = []
+    position = 0
+    while match:
+        parts.append(_message_fragment(text[position:match.start()]))
+        try:
+            data, position = decoder.raw_decode(text, match.start())
+        except (ValueError, RecursionError):
+            parts.append("[REDACTED]")
+            return "".join(parts)
+        parts.append(json.dumps(redact_data(data), ensure_ascii=False, allow_nan=False))
+        match = _JSON_START.search(text, position)
+    parts.append(_message_fragment(text[position:]))
+    return "".join(parts)
+
+
+def _log_arguments(args):
+    if isinstance(args, dict):
+        return redact_data(args)
+    if isinstance(args, tuple):
+        return tuple(redact_data(item) if isinstance(item, (dict, list, tuple)) else item
+                     for item in args)
+    return args
+
+
+def _private_message(record: logging.LogRecord) -> str:
+    """Preserve structured keys until their values have been scrubbed."""
+    try:
+        msg = record.msg
+        if isinstance(msg, (dict, list, tuple)):
+            text = json.dumps(redact_data(msg), ensure_ascii=False, allow_nan=False, default=str)
+        else:
+            text = str(msg)
+            if record.args:
+                text = text % _log_arguments(record.args)
+            text = _redact_message_text(text)
+        # An escaped lone surrogate can survive decoding but not a UTF-8 file write.
+        text.encode("utf-8")
+        return text
+    except (LookupError, TypeError, ValueError, OverflowError, RecursionError):
+        # Formatting errors must not print the original message or arguments.
+        return "[REDACTED]"
+
+
 class PrivateRotatingFileHandler(RotatingFileHandler):
     """Apply the same checks to the first open and every subsequent rotation."""
 
@@ -200,7 +264,7 @@ class JsonlHandler(logging.Handler):
 
     def emit(self, record: logging.LogRecord) -> None:
         payload = {"ts": record.created, "level": record.levelname,
-                   "logger": redact_text(record.name), "message": redact(record.getMessage())}
+                   "logger": redact_text(record.name), "message": _private_message(record)}
         with private_open(self.path, "a") as stream:
             stream.write(json.dumps(payload, ensure_ascii=False, allow_nan=False) + "\n")
 
@@ -217,6 +281,15 @@ def get_logger(path: str='output/raveneye.jsonl') -> logging.Logger:
 class RedactionFilter(logging.Filter):
     """Scrub formatted messages before handlers persist them."""
     def filter(self, record: logging.LogRecord) -> bool:
-        record.msg = redact(record.getMessage())
+        record.msg = _private_message(record)
         record.args = ()
+        # Formatter appends tracebacks and cached stack text *after* getMessage.
+        # Preserve the error type without exception values, paths or source lines.
+        if record.exc_info:
+            record.exc_text = f"{type(record.exc_info[1]).__name__} [REDACTED]"
+            record.exc_info = None
+        elif record.exc_text:
+            record.exc_text = "[REDACTED]"
+        if record.stack_info:
+            record.stack_info = "[REDACTED]"
         return True
