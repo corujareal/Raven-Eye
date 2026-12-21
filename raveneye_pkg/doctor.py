@@ -9,10 +9,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from raveneye.core.private_files import check_destination
+from raveneye.core.private_files import check_destination, log_files
 from .constants import TOOL_VERSION
 from .local_settings import (
-    SQLITE_SUFFIXES, InvalidHome, StorageConflict, check_storage_paths, diagnostic_database_path,
+    LOG_BACKUPS, SQLITE_SUFFIXES, InvalidHome, StorageConflict, check_storage_paths, diagnostic_database_path,
     effective_uid, expand_local_path, home_directory, installed, log_path, read_settings, report_directory,
     settings_allow_update, settings_path,
 )
@@ -177,6 +177,21 @@ def _cwd_writable() -> bool:
         return False
 
 
+def _rotation_status(config: dict) -> tuple[bool, bool | None]:
+    """Check the backup slots and report exposure independently of writability."""
+    try:
+        path = log_path(config)
+        if path is None:
+            return True, None
+        files = log_files(path, LOG_BACKUPS)
+        present = [name for name, info in files.items() if info is not None]
+        exposed = [name for name in present if files[name].st_mode & 0o077]
+        ready = all(_access(name, os.R_OK) for name in exposed if name != path)
+        return ready, not exposed if present else None
+    except (OSError, ValueError, RuntimeError):
+        return False, None
+
+
 def _log_status(config: dict) -> bool | None:
     """Rotation needs directory access as well as write access to the log."""
     try:
@@ -239,6 +254,10 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
     parent_writable, database_ready = _database_status(cfg) if settings_ok else (False, False)
     log_ready = _log_status(cfg) if settings_ok else False
     conflict = None
+    log_private = None
+    if settings_ok and log_ready is not None:
+        rotation_ready, log_private = _rotation_status(cfg)
+        log_ready = log_ready and rotation_ready
     if settings_ok:
         try:
             check_storage_paths(cfg)
@@ -301,6 +320,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
             "settings_path_ready": settings_ok and _settings_ready(),
             "invalid_home": invalid_home,
             "storage_paths_conflict": conflict,
+            "log_files_private": log_private,
             "log_path_ready": log_ready,
             "database_parent_writable": parent_writable,
             "database_path_ready": database_ready,
@@ -317,6 +337,7 @@ def run_doctor(config: dict[str, Any] | None = None) -> dict[str, Any]:
         and checks["filesystem"]["settings_path_ready"]
         and not invalid_home
         and conflict is False
+        and log_private is not False
         and log_ready is not False
         and database_ready
     )
@@ -385,6 +406,8 @@ def render_doctor(result: dict[str, Any], language: str | None = None) -> str:
             lines.append(t("Cannot save settings at this location."))
         if fs.get("storage_paths_conflict"):
             lines.append(t(StorageConflict.message))
+        if fs.get("log_files_private") is False:
+            lines.append(t("The log or its backups allow access by the group or other users."))
         if "log_path_ready" in fs:
             ready = fs["log_path_ready"]
             status = t("off") if ready is None else ("OK" if ready else t("NO"))

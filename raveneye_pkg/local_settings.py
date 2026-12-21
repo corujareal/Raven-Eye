@@ -24,7 +24,7 @@ class InvalidHome(OSError):
 class StorageConflict(ValueError):
     """Two local writers would use the same file or a file as a directory."""
 
-    message = "Choose separate paths for settings, the database and logs, including their auxiliary files."
+    message = "Choose separate paths for settings, .env, the database and logs, including their auxiliary files."
 
     def __init__(self) -> None:
         super().__init__(self.message)
@@ -142,7 +142,7 @@ def check_storage_paths(config: dict, *, log_file: str | None = None) -> None:
     def overlaps(path: Path, other: Path) -> bool:
         return path == other or path in other.parents or other in path.parents
 
-    if any(overlaps(settings, path) for path in database_files):
+    if database.name.casefold() == ".env" or any(overlaps(settings, path) for path in database_files):
         raise StorageConflict
 
     # A temporary CLI override must not become a saved preference. Protect
@@ -156,6 +156,8 @@ def check_storage_paths(config: dict, *, log_file: str | None = None) -> None:
     for log in logs:
         if log is None:
             continue
+        if log.name.casefold() == ".env":
+            raise StorageConflict
         for n in range(LOG_BACKUPS + 1):
             path = (Path(f"{log}.{n}") if n else log).resolve()
             if any(overlaps(path, other) for other in (settings, *database_files)):

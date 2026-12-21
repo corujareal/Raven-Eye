@@ -21,10 +21,20 @@ CATALOG = {
         "La configuración cambió fuera de esta sesión. Reinicia RavenEye para volver a cargarla.",
         "Настройки изменились вне этого сеанса. Перезапустите RavenEye, чтобы загрузить их заново.",
     ),
-    "Choose separate paths for settings, the database and logs, including their auxiliary files.": (
-        "Escolha caminhos diferentes para as configurações, o banco de dados e os logs, incluindo os arquivos auxiliares.",
-        "Elige rutas distintas para la configuración, la base de datos y los registros, incluidos los archivos auxiliares.",
-        "Выберите разные пути для настроек, базы данных и журналов, включая вспомогательные файлы.",
+    "Choose separate paths for settings, .env, the database and logs, including their auxiliary files.": (
+        "Escolha caminhos diferentes para as configurações, o .env, o banco de dados e os logs, incluindo os arquivos auxiliares.",
+        "Elige rutas distintas para la configuración, el archivo .env, la base de datos y los registros, incluidos los archivos auxiliares.",
+        "Выберите разные пути для настроек, файла .env, базы данных и журналов, включая вспомогательные файлы.",
+    ),
+    "The log or its backups allow access by the group or other users.": (
+        "O log ou seus backups podem ser acessados por membros do grupo ou outros usuários.",
+        "El registro o sus copias permiten el acceso al grupo u otros usuarios.",
+        "Журнал или его резервные копии доступны группе или другим пользователям.",
+    ),
+    "Could not write or rotate the log file.": (
+        "Não foi possível gravar ou rotacionar o arquivo de log.",
+        "No se pudo escribir en el registro ni rotarlo.",
+        "Не удалось записать данные в журнал или выполнить его ротацию.",
     ),
     "Cannot locate this profile. HOME must be an absolute path.": (
         "Não foi possível localizar o perfil. HOME deve ser um caminho absoluto.",
