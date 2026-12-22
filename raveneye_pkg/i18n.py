@@ -2,7 +2,7 @@
 
 import sys
 
-from .local_settings import InvalidHome, read_settings
+from .local_settings import InvalidHome, InvalidStoragePath, read_settings
 
 LANGUAGE_NAMES = {"en": "English", "pt": "Português", "es": "Español", "ru": "Русский"}
 
@@ -291,6 +291,11 @@ CATALOG = {
     "The file will be moved to .raveneye_trash/: {path}": ("O arquivo será movido para .raveneye_trash/: {path}", "El archivo se moverá a .raveneye_trash/: {path}", "Файл будет перемещён в .raveneye_trash/: {path}"),
     "Type 'SIM' to confirm: ": ("Digite 'SIM' para confirmar: ", "Escribe 'SIM' para confirmar: ", "Введите 'SIM' для подтверждения: "),
     "Moved to: {path}": ("Movido para: {path}", "Movido a: {path}", "Перемещено в: {path}"),
+    "Cancelled. The file was not moved.": (
+        "Ação cancelada. O arquivo não foi movido.",
+        "Acción cancelada. El archivo no se movió.",
+        "Действие отменено. Файл не перемещён.",
+    ),
     "Failed to move file ({error}).": ("Falha ao mover arquivo ({error}).", "No se pudo mover el archivo ({error}).", "Не удалось переместить файл ({error})."),
     "Log file not found.": ("Arquivo de log não encontrado.", "Archivo de registro no encontrado.", "Файл журнала не найден."),
     "Ctrl+C to stop.": ("Ctrl+C para parar.", "Ctrl+C para detener.", "Ctrl+C для остановки."),
@@ -489,6 +494,8 @@ def saved_language() -> str:
     """Read only the locale for commands that must work before dependencies load."""
     try:
         return normalize_language(read_settings().get("language"))
+    except InvalidStoragePath as exc:
+        return normalize_language(exc.language)
     except InvalidHome:
         return "en"
     except (OSError, ValueError, RecursionError):

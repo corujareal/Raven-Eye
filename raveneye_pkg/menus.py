@@ -628,6 +628,8 @@ def menu_logs() -> None:
             try:
                 dest = _safe_delete_log(str(target), confirmation=confirm)
                 print(Fore.GREEN + "[+] " + _t("Moved to: {path}").format(path=dest) + Style.RESET_ALL)
+            except LocalDisplayError as exc:
+                print(Fore.YELLOW + str(exc) + Style.RESET_ALL)
             except Exception as exc:
                 print(Fore.RED + "[!] " + _t("Failed to move file ({error}).").format(error=type(exc).__name__) + Style.RESET_ALL)
             continue
@@ -756,6 +758,8 @@ def _log_file_viewer(filename: str) -> None:
                 dest = _safe_delete_log(filename, confirmation=confirm)
                 print(Fore.GREEN + "[+] " + _t("Moved to: {path}").format(path=dest) + Style.RESET_ALL)
                 break
+            except LocalDisplayError as exc:
+                print(Fore.YELLOW + str(exc) + Style.RESET_ALL)
             except Exception as exc:
                 print(Fore.RED + "[!] " + _t("Failed to move file ({error}).").format(error=type(exc).__name__) + Style.RESET_ALL)
 

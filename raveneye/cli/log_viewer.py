@@ -362,10 +362,14 @@ async def watch(path: str, interval: float = .5, *, language: str | None = None)
         await asyncio.sleep(interval)
 
 
+class _MoveCancelled(LocalDisplayError, PermissionError):
+    """Preserve the refusal contract for callers while explaining the cancellation."""
+
+
 def safe_delete(path: str, trash: str = '.raveneye_trash', confirmation: str = ''):
     """Move a confirmed regular file into a private, non-symlink trash folder."""
     if confirmation != 'SIM':
-        raise PermissionError('Confirmation must be exactly SIM')
+        raise _MoveCancelled(translate(current_language(), "Cancelled. The file was not moved."))
     src = expand_local_path(path)
     trash_dir = expand_local_path(trash)
     if src.is_dir() and not src.is_symlink():

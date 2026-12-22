@@ -273,3 +273,75 @@ def test_tilde_export_uses_absolute_home_and_active_language(installed_profile, 
     monkeypatch.setenv("HOME", str(home))
     result = CliRunner().invoke(main, args)
     assert result.exit_code == 0 and "example" in (home / "notes.csv").read_text()
+
+
+@pytest.mark.parametrize("language,warning", [
+    ("en", "The original file will be preserved."),
+    ("es", "Se conservará el archivo original."),
+    ("ru", "Исходный файл останется без изменений."),
+    ("pt", "O arquivo original será preservado."),
+])
+@pytest.mark.parametrize("field,value", [("database_path", False), ("log_file", "PRIVATE\0path")])
+def test_invalid_storage_path_preserves_language_and_original(
+    tmp_path, monkeypatch, capsys, language, warning, field, value,
+):
+    from raveneye_pkg import state
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(state, "config", {})
+    settings = tmp_path / CONFIG_FILE
+    original = json.dumps({"language": language, field: value, "note": "PRIVATE"})
+    settings.write_text(original, encoding="utf-8")
+    cfg = config_io.load_config()
+    assert cfg["_config_unreadable"] and "note" not in cfg
+    assert not config_io.save_config(cfg)
+    out = capsys.readouterr().err
+    assert "PRIVATE" not in out
+    assert settings.read_text(encoding="utf-8") == original
+    assert list(tmp_path.iterdir()) == [settings]
+    assert cfg["language"] == i18n.saved_language() == language
+    assert out.count(warning) == 2
+
+
+@pytest.mark.parametrize("invalid", ["{", '{"language":"pt","database_path":false}'])
+def test_settings_warning_prefers_unsaved_language(tmp_path, monkeypatch, capsys, invalid):
+    from raveneye_pkg import state
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(state, "config", {"language": "es"})
+    settings = tmp_path / CONFIG_FILE
+    settings.write_text(invalid, encoding="utf-8")
+    cfg = config_io.load_config()
+    assert cfg["_config_unreadable"] and not config_io.save_config(cfg)
+    assert settings.read_text(encoding="utf-8") == invalid
+    assert capsys.readouterr().err.count("Se conservará el archivo original.") == 2
+
+
+def test_invalid_home_warning_uses_session_without_reading_working_directory(
+    installed_profile, monkeypatch, capsys,
+):
+    from raveneye_pkg import state
+
+    monkeypatch.setenv("HOME", "PRIVATE")
+    monkeypatch.setattr(state, "config", {"language": "es"})
+    cfg = config_io.load_config()
+    warning = capsys.readouterr().err
+    assert cfg["_config_unreadable"] and cfg["language"] == "es"
+    assert "ruta absoluta" in warning and "PRIVATE" not in warning
+    assert not list(installed_profile.iterdir())
+
+
+def test_wrong_type_warning_respects_session_without_changing_saved_language(
+    tmp_path, monkeypatch, capsys,
+):
+    from raveneye_pkg import state
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(state, "config", {"language": "ru"})
+    settings = tmp_path / CONFIG_FILE
+    original = '{"language":"es","verbose":"PRIVATE"}'
+    settings.write_text(original, encoding="utf-8")
+    assert config_io.load_config()["language"] == "es"
+    warning = capsys.readouterr().err
+    assert "Неверный тип" in warning and "PRIVATE" not in warning
+    assert settings.read_text(encoding="utf-8") == original

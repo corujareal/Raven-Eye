@@ -21,6 +21,14 @@ class InvalidHome(OSError):
         super().__init__(self.message)
 
 
+class InvalidStoragePath(ValueError):
+    """Keep the language hint for the warning without accepting a damaged profile."""
+
+    def __init__(self, language: object) -> None:
+        super().__init__("Invalid storage path")
+        self.language = language.strip() if isinstance(language, str) else None
+
+
 class StorageConflict(ValueError):
     """Two local writers would use the same file or a file as a directory."""
 
@@ -100,7 +108,7 @@ def read_settings(path: Path | None = None) -> dict:
         if key not in data or (key == "log_file" and data[key] == ""):
             continue
         if not isinstance(data[key], str) or "\0" in data[key] or not data[key].strip():
-            raise ValueError("Invalid storage path")
+            raise InvalidStoragePath(data.get("language"))
     return data
 
 
