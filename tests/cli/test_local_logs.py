@@ -155,3 +155,70 @@ def test_watch_errors_use_the_live_language(tmp_path, monkeypatch, capsys, code,
     monkeypatch.setattr(menus, "read_log_lines", lambda *_args, **_kwargs: [])
     menus._log_file_viewer(str(alias))
     assert denied in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("language,notice", [
+    ("pt", "Ação cancelada. O arquivo não foi movido."),
+    ("en", "Cancelled. The file was not moved."),
+    ("es", "Acción cancelada. El archivo no se movió."),
+    ("ru", "Действие отменено. Файл не перемещён."),
+])
+@pytest.mark.parametrize("interface", ["click", "logs", "menu", "viewer"])
+def test_declined_log_move_keeps_file_and_explains_cancellation(
+    tmp_path, monkeypatch, capsys, language, notice, interface,
+):
+    import subprocess
+    import sys
+
+    monkeypatch.chdir(tmp_path)
+    saved = language if interface == "logs" else ("ru" if language == "en" else "en")
+    settings = Path(CONFIG_FILE)
+    original = json.dumps({"language": saved})
+    settings.write_text(original, encoding="utf-8")
+    monkeypatch.setattr(state, "config", {"language": language, "log_file": ""})
+    source = Path("local.log")
+    source.write_bytes(b"private-content\n")
+    before = source.stat()
+    if interface == "click":
+        result = CliRunner().invoke(main, ["log-delete", source.name, "--confirm", "no"])
+        assert result.exit_code == 1
+        output = result.output
+    elif interface == "logs":
+        script = Path(__file__).resolve().parents[2] / "RavenEye.py"
+        result = subprocess.run(
+            [sys.executable, str(script), "logs", "--delete", source.name],
+            input="no\n", text=True, capture_output=True, timeout=15,
+        )
+        assert result.returncode == 1
+        output = result.stdout + result.stderr
+    else:
+        monkeypatch.setattr(menus, "_clear_screen", lambda: None)
+        monkeypatch.setattr(menus, "ascii_book", lambda: None)
+        choice = "delete local.log" if interface == "menu" else "delete"
+        answers = iter([choice, "no", "00"])
+        monkeypatch.setattr("builtins.input", lambda *_: next(answers))
+        if interface == "menu":
+            menus.menu_logs()
+        else:
+            menus._log_file_viewer(source.name)
+        output = capsys.readouterr().out
+    assert source.read_bytes() == b"private-content\n"
+    assert source.stat().st_ino == before.st_ino and source.stat().st_mode == before.st_mode
+    assert settings.read_text(encoding="utf-8") == original
+    assert set(tmp_path.iterdir()) == {source.resolve(), settings.resolve()}
+    assert "private-content" not in output
+    assert notice in output and "PermissionError" not in output
+
+
+def test_refused_link_is_not_a_cancelled_move(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(state, "config", {"language": "en"})
+    source = Path("notes.log")
+    source.write_bytes(b"private-content")
+    alias = Path("alias.log")
+    alias.symlink_to(source)
+    result = CliRunner().invoke(main, ["log-delete", alias.name, "--confirm", "SIM"])
+    assert result.exit_code == 1 and "Cancelled" not in result.output
+    assert "private-content" not in result.output
+    assert alias.is_symlink() and source.read_bytes() == b"private-content"
+    assert not Path(".raveneye_trash").exists()

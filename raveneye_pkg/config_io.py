@@ -13,11 +13,11 @@ import sys
 from pathlib import Path
 from raveneye_pkg.terminal import Fore, Style
 from raveneye_pkg import state
-from raveneye_pkg.i18n import normalize_language, translate
+from raveneye_pkg.i18n import current_language, normalize_language, translate
 from raveneye.core.private_files import check_destination, file_version, prepare_parent, private_open
 from raveneye_pkg.local_settings import (
-    InvalidHome, StorageConflict, check_storage_paths, installed, read_settings, settings_allow_update,
-    settings_path,
+    InvalidHome, InvalidStoragePath, StorageConflict, check_storage_paths, installed, read_settings,
+    settings_allow_update, settings_path,
 )
 from raveneye_pkg.constants import CONFIG_FILE, DEFAULT_CONFIG
 
@@ -148,7 +148,7 @@ def load_config() -> dict:
         # Keep the profile and revision together even for a first run with
         # no file. Underscore-prefixed fields never go into the saved JSON.
         base["_settings_snapshot"] = (str(path), version)
-        locale = normalize_language(loaded.get("language"))
+        locale = current_language(fallback=normalize_language(loaded.get("language")))
         for key, value in loaded.items():
             if key.startswith("_") or key.startswith("scanner_") or key in {"scan_cache_ttl", "cve_records_path", "param_probe_limit"}:
                 continue
@@ -161,10 +161,12 @@ def load_config() -> dict:
             base[key] = value
     except InvalidHome:
         base["_config_unreadable"] = True
-        base["language"] = "en"
-        print(translate("en", InvalidHome.message), file=sys.stderr)
-    except (ValueError, OSError, RecursionError):
+        base["language"] = current_language(fallback="en")
+        print(translate(base["language"], InvalidHome.message), file=sys.stderr)
+    except (ValueError, OSError, RecursionError) as exc:
         base["_config_unreadable"] = True
+        hint = exc.language if isinstance(exc, InvalidStoragePath) else None
+        base["language"] = current_language(fallback=hint or base["language"])
         print(translate(base["language"], "Cannot read {path}. The original file will be preserved.").format(path=CONFIG_FILE), file=sys.stderr)
     base["language"] = normalize_language(base.get("language"))
     raw = base.get("shodan_api_key", "")
